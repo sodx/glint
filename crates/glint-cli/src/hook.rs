@@ -169,6 +169,13 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     let here = Checkouts::new(cwd);
     let programs: Vec<&Envelope> = events.iter().filter(|e| e.origin.lang.as_deref() != Some("agent") && here.owns(e)).collect();
     if programs.is_empty() {
+        // The command failed in its output, yet Glint recorded no failure for this project: Glint
+        // is blind here (errors caught and logged to a file, tests printed as text). Said once
+        // per session and project, so the agent tells the user on the first failure, not later.
+        if command_failed(hook) && first_blind(&turn, &project) {
+            record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &[], json!({ "event": event, "blind": true }));
+            return Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": BLIND } }).to_string());
+        }
         // A command that ran clean: the Stop guard's evidence that an earlier failure is fixed
         // even when the passing run recorded nothing (a script that prints and exits).
         write_mark(&turn.with_extension("clean"), &chrono::Utc::now().to_rfc3339());
@@ -196,6 +203,45 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     let code_n = code.matches('\n').count();
     record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": event, "failures": programs.len(), "code_lines": code_n }));
     Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string())
+}
+
+/// The blind-spot line: under 250 bytes.
+const BLIND: &str = "Glint recorded nothing during this failure: this project catches its errors or prints tests as text. Add temporary glint() calls in the catch or at the failing check, rerun, read them with glint_wait_for, then remove them.";
+
+/// Whether a Bash command failed by what it printed: failing tests (a runner's FAIL lines or
+/// summary counts, an AssertionError), or a non-zero exit whose output has an error line or an
+/// exception. A non-zero exit alone is not enough (`grep` with no match, `test -f`, `diff`).
+fn command_failed(hook: &Value) -> bool {
+    let r = &hook["tool_response"];
+    let text: String = [&r["stdout"], &r["stderr"], &hook["error"]].iter().filter_map(|v| v.as_str()).collect::<Vec<_>>().join("\n");
+    if text.is_empty() {
+        return false;
+    }
+    let mut scan = crate::testrun::OutputScan::default();
+    let mut error_line = false;
+    for line in text.lines().take(5000) {
+        scan.line(line);
+        if line.contains("AssertionError") || crate::lines::shows_test_failure(&crate::lines::strip_ansi(line)) {
+            return true;
+        }
+        error_line = error_line || crate::lines::sniff_level(line).is_some_and(|l| l >= glint_protocol::Level::Error) || crate::stack::is_head(line);
+    }
+    if !scan.fails.is_empty() || scan.counts.failed + scan.counts.errors > 0 {
+        return true;
+    }
+    let nonzero = hook["hook_event_name"] == "PostToolUseFailure" || r.get("exit_code").and_then(Value::as_i64).is_some_and(|c| c != 0);
+    nonzero && error_line
+}
+
+/// True the first time in this session for `project` (and remembers it).
+fn first_blind(turn: &std::path::Path, project: &str) -> bool {
+    let f = turn.with_extension("blind");
+    let seen = std::fs::read_to_string(&f).unwrap_or_default();
+    if seen.lines().any(|l| l == project) {
+        return false;
+    }
+    let _ = std::fs::write(&f, format!("{seen}{project}\n"));
+    true
 }
 
 /// Days of failures the file line looks back.
@@ -674,6 +720,32 @@ mod path_tests {
         assert_eq!(super::local_path("http://127.0.0.1:8409/js/gone.js", r), "http://127.0.0.1:8409/js/gone.js");
         assert_eq!(super::local_path("/elsewhere/a.py", r), "/elsewhere/a.py");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn blind_spot_is_told_once_and_only_for_a_failure() {
+        use serde_json::json;
+        let bash = |event: &str, out: &str, code: Option<i64>| {
+            let mut r = json!({"stdout": out, "stderr": "", "interrupted": false});
+            if let Some(c) = code {
+                r["exit_code"] = json!(c);
+            }
+            json!({"hook_event_name": event, "tool_name": "Bash", "tool_response": r})
+        };
+        assert!(super::command_failed(&bash("PostToolUse", "[selftest] ok a\n[selftest] FAIL b: expected 0, got 3", None)));
+        assert!(super::command_failed(&bash("PostToolUse", "===== 1 failed, 3 passed in 0.2s =====", None)));
+        assert!(super::command_failed(&bash("PostToolUseFailure", "Error: connect ECONNREFUSED 127.0.0.1:5432", None)));
+        assert!(!super::command_failed(&bash("PostToolUse", "4 passed in 0.1s", None)));
+        assert!(!super::command_failed(&bash("PostToolUseFailure", "", Some(1))), "grep with no match");
+        assert!(!super::command_failed(&bash("PostToolUse", "result: {\"ok\":true,\"error\":null}", Some(0))));
+        assert!(super::BLIND.len() < 250);
+        let dir = std::env::temp_dir().join(format!("glint-blind-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let turn = dir.join("s.last");
+        assert!(super::first_blind(&turn, "clickburst"));
+        assert!(!super::first_blind(&turn, "clickburst"));
+        assert!(super::first_blind(&turn, "shop"));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

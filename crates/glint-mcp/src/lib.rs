@@ -32,6 +32,9 @@ failing frame's values and what ran before it; glint_problems what keeps failing
 project (every reply names it).\n\
 - To see a value at runtime, add glint(value) (a global in PHP, Python and Node after `glint install`; \
 no import), run the program, and read it with glint_wait_for. Remove those calls when done.\n\
+- A failure shows in a command's output but not in Glint (errors caught and logged to a file, tests \
+printed as text): say so, add temporary glint() calls in the catch or at the failing check, read them with \
+glint_wait_for and remove them; a permanent hook (logger, glint tail, glint run) only with the user's OK.\n\
 - Before changing a function whose failure may come from a caller: glint_callers.\n\
 - Browser errors of a dev web page: add <script src=\"http://127.0.0.1:23600/v1/browser.js\" \
 data-project=\"<project>\"></script> to it.\n\

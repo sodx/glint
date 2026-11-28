@@ -43,7 +43,16 @@ After a shell command during which a program failed, it gets that failure: the e
 line, the values the failing frame held (`at convert.py:6  currency='gbp'`), and, when the bad value
 came in as a parameter, which caller passed it. When it opens or edits a file that failed in the
 last 7 days, it gets one line saying so ("this file failed 3 times, last KeyError: 'gbp' at line
-12, 2 h ago"), once per file per session; files that never failed get nothing.
+12, 2 h ago"), once per file per session; files that never failed get nothing. Failing tests read
+as the test's name with what it expected and what it got.
+
+When a command fails in its output (a test runner's FAIL lines or failure counts, an
+AssertionError, or a non-zero exit with an error line) and Glint recorded no failure for the
+project meanwhile, Glint is blind there: the app catches its errors and logs them to a file, or its
+tests print results as text. Claude Code then gets one line, once per session and project, saying
+so and suggesting temporary `glint()` calls in the catch or at the failing check, read with
+`glint_wait_for` and removed after. A permanent hook (a logger, `glint tail`, `glint run`) is
+something to offer you, not to add on its own.
 
 When it wants to finish a turn during which your programs failed, the Stop guard sends it back once
 to fix them or say why they are expected. A failure in a file it edited afterwards is left out only
