@@ -1,0 +1,64 @@
+# Lines of real test-runner and app output, and whether `glint pipe` / `glint tail` call them an
+# error. "E " = error, ". " = not an error. False positives are worse than misses.
+#
+# pytest
+. ============================= test session starts ==============================
+. tests/test_cart.py::test_known_item PASSED                                [ 25%]
+E tests/test_cart.py::test_total FAILED                                     [ 50%]
+E FAILED tests/test_cart.py::test_total - AssertionError: assert 40 == 42
+E ========================= 1 failed, 3 passed in 0.21s =========================
+. ============================== 4 passed in 0.12s ===============================
+. E       assert 40 == 42
+# jest
+. PASS src/cart.test.js
+E FAIL src/total.test.js
+E Tests:       1 failed, 2 passed, 3 total
+. Tests:       3 passed, 3 total
+.   ✓ prices a known item (2 ms)
+E   ✕ adds up (3 ms)
+# vitest
+.  ✓ src/cart.test.ts (3 tests) 4ms
+E  FAIL  src/cart.test.ts > cart > adds up
+E  × src/cart.test.ts > cart > adds up 2ms
+.       Tests  3 passed (3)
+E       Tests  1 failed | 2 passed (3)
+# mocha
+.   2 passing (8ms)
+E   1 failing
+.     ✔ prices a known item
+# node:test
+. ✔ prices a known item (0.4ms)
+E ✖ adds up (1.2ms)
+. ℹ fail 0
+. ℹ pass 3
+# PHPUnit
+. OK (3 tests, 3 assertions)
+E FAILURES!
+E Tests: 3, Assertions: 3, Failures: 1.
+E There was 1 failure:
+# go test
+. ok  	shop/cart	0.012s
+E --- FAIL: TestTotal (0.00s)
+E FAIL	shop/cart	0.013s
+. --- PASS: TestKnownItem (0.00s)
+# cargo test
+. test cart::known_item ... ok
+E test cart::adds_up ... FAILED
+E test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
+. test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+# custom "ok / FAIL" self-tests (the ClickBurst style)
+. [selftest] ok   click counter increments
+E [selftest] FAIL click counter resets: expected 0, got 3
+. [selftest] 22 ok, 0 failed
+E [selftest] 21 ok, 1 failed
+. result: {"ok":true,"error":null}
+. error: null
+. errors=0 warnings=2
+. Build finished with 0 errors
+. Compiled with no errors
+. handles the fail case ✓
+. check "error message shown" ... ok
+E ERROR: db down
+E Error: connect ECONNREFUSED 127.0.0.1:5432
+. INFO checkout started
+. retrying after a failure (attempt 2) ... ok

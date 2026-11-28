@@ -1,6 +1,9 @@
 //! Turning lines of program output into envelopes. Pure functions, no I/O.
 
+use std::sync::LazyLock;
+
 use glint_protocol::Level;
+use regex::Regex;
 use serde_json::{Map, Value, json};
 
 /// What one line of input says.
@@ -111,12 +114,67 @@ fn word_level(w: &str) -> Option<Level> {
 /// Looks for a level word among the first dozen words of a plain line: `ERROR`, `[warn]`,
 /// `level=info`, `production.ERROR:` (Laravel). Only whole words count, so "errors" or
 /// "information-rich" do not.
+///
+/// Conservative, because a passing line reported as a problem is worse than a missed one:
+/// - a test runner's failure is an error: an upper-case `FAIL`, `FAILED` or `FAILURE` token, a
+///   line that starts with ✗ or ✖, or a count above zero (`2 failed`, `1 error`);
+/// - an error word is not an error when the line says it is fine: `error: null`, `errors=0`,
+///   `no errors`, or ok, pass, passed, ✓ elsewhere on the line.
 pub fn sniff_level(line: &str) -> Option<Level> {
-    let head: String = line.chars().take(120).collect::<String>().to_ascii_lowercase();
-    head.split(|c: char| !c.is_ascii_alphabetic())
-        .filter(|w| !w.is_empty())
-        .take(12)
-        .find_map(word_level)
+    let head: String = line.chars().take(160).collect();
+    if FAILED_COUNT.is_match(&head) || UPPER_FAIL.is_match(&head) {
+        return Some(Level::Error);
+    }
+    let lower = head.to_ascii_lowercase();
+    let level = lower.split(|c: char| !c.is_ascii_alphabetic()).filter(|w| !w.is_empty()).take(12).find_map(word_level)?;
+    if level >= Level::Error && (NOT_AN_ERROR.is_match(&lower) || SAYS_OK.is_match(&lower)) {
+        return None;
+    }
+    Some(level)
+}
+
+/// A test runner's failure line: an upper-case FAIL / FAILED / FAILURES token, a line starting
+/// with ✗ ✖ ✕ ×, or a failure count above zero.
+pub fn shows_test_failure(line: &str) -> bool {
+    let head: String = line.chars().take(160).collect();
+    FAILED_COUNT.is_match(&head) || UPPER_FAIL.is_match(&head)
+}
+
+static FAILED_COUNT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)(?:(?:^|[\s(,|])[1-9]\d* (?:failed|failing|failures?|errors?)\b|\b(?:failures|errors): *[1-9])").expect("regex"));
+static UPPER_FAIL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:\b(?:FAIL|FAILED|FAILURES?)\b|^\s*[✗✖✕×]\s)").expect("regex"));
+static NOT_AN_ERROR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"\berr(?:or)?s?\b\s*[:=]\s*(?:null|none|nil|false|0|undefined|""|''|\[\]|\{\})(?:\W|$)|\bno errors?\b|\b0 errors?\b|\bwithout errors?\b"#).expect("regex")
+});
+static SAYS_OK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:\b(?:ok|pass|passed|passing|success|succeeded)\b|[✓✔])").expect("regex"));
+
+/// `--error-pattern` and `--ok-pattern`: for output Glint cannot read on its own. A line matching
+/// the ok pattern is never an error; one matching the error pattern always is.
+#[derive(Debug, Default, Clone)]
+pub struct Patterns {
+    pub error: Option<Regex>,
+    pub ok: Option<Regex>,
+}
+
+impl Patterns {
+    pub fn new(error: Option<&str>, ok: Option<&str>) -> Result<Self, String> {
+        let re = |p: Option<&str>, what: &str| p.map(|p| Regex::new(p).map_err(|e| format!("--{what}-pattern: {e}"))).transpose();
+        Ok(Self { error: re(error, "error")?, ok: re(ok, "ok")? })
+    }
+
+    /// The line's level after the patterns had their say.
+    pub fn apply(&self, line: Line, raw: &str) -> Line {
+        let Line::Log { message, level, fields } = line else { return line };
+        let first = raw.lines().next().unwrap_or("");
+        let level = if self.ok.as_ref().is_some_and(|r| r.is_match(first)) {
+            Some(Level::Info)
+        } else if self.error.as_ref().is_some_and(|r| r.is_match(first)) {
+            Some(Level::Error)
+        } else {
+            level
+        };
+        Line::Log { message, level, fields }
+    }
 }
 
 /// Removes ANSI escape sequences (colors, cursor moves) that dev servers print.
@@ -318,5 +376,39 @@ mod tests {
         assert_eq!(e["project"], "p");
         assert_eq!(e["meta"], json!({"label": "web", "tags": ["dev"], "level": "warn"}));
         assert_eq!(e["payload"], json!({"message": "x"}));
+    }
+}
+
+#[cfg(test)]
+mod corpus {
+    use super::*;
+
+    /// fixtures/levels.txt: real output of pytest, jest, vitest, mocha, node:test, PHPUnit, go test,
+    /// cargo test and custom self-tests, each line marked error or not.
+    #[test]
+    fn test_runner_output_levels() {
+        let mut wrong = Vec::new();
+        for l in include_str!("fixtures/levels.txt").lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+            let (want, line) = l.split_at(2);
+            let Line::Log { level, .. } = classify(line) else { panic!("{line}") };
+            let error = level.is_some_and(|l| l >= Level::Error);
+            if error != (want == "E ") {
+                wrong.push(format!("{want}{line}  (got {level:?})"));
+            }
+        }
+        assert!(wrong.is_empty(), "misread lines:\n{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn patterns_override() {
+        let p = Patterns::new(Some(r"^\[x\] BAD"), Some(r"^\[x\] fine")).unwrap();
+        let get = |raw: &str| match p.apply(classify(raw), raw) {
+            Line::Log { level, .. } => level,
+            Line::Envelope(_) => None,
+        };
+        assert_eq!(get("[x] BAD thing"), Some(Level::Error));
+        assert_eq!(get("[x] fine, though ERROR in the text"), Some(Level::Info));
+        assert_eq!(get("[x] other"), None);
+        assert!(Patterns::new(Some("("), None).is_err());
     }
 }

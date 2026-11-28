@@ -16,7 +16,7 @@ use glint_protocol::Level;
 use serde_json::{Value, json};
 
 use crate::client::Client;
-use crate::lines::{Base, Line, classify, is_continuation, log_envelope, sniff_level};
+use crate::lines::{Base, Line, Patterns, classify, is_continuation, log_envelope, sniff_level};
 use crate::stack;
 
 const POLL: Duration = Duration::from_millis(300);
@@ -75,11 +75,12 @@ pub struct Args {
     pub from_start: bool,
     /// Stop after reading what is there (tests, one-off imports).
     pub once: bool,
+    pub patterns: Patterns,
 }
 
 /// The event for one record of the log, or `None` when it is not an error.
-pub fn record_event(record: &str, base: &Base) -> Option<Value> {
-    let line = classify(record);
+pub fn record_event(record: &str, base: &Base, patterns: &Patterns) -> Option<Value> {
+    let line = patterns.apply(classify(record), record);
     let parsed = stack::parse(record);
     let level = match &line {
         Line::Log { level, .. } => *level,
@@ -110,9 +111,16 @@ pub fn record_event(record: &str, base: &Base) -> Option<Value> {
 
 pub fn run(args: &Args, base: &Base, client: &Client) -> Result<(), String> {
     let path = args.file.as_path();
-    let mut pos = if args.from_start { 0 } else { std::fs::metadata(path).map(|m| m.len()).map_err(|e| format!("cannot read {}: {e}", path.display()))? };
+    // A file the app creates later (an Electron app's userData log on its first start): wait for
+    // it, then read it whole.
+    let exists = path.is_file();
+    if !exists && args.once {
+        return Err(format!("cannot read {}: no such file", path.display()));
+    }
+    let mut pos = if args.from_start || !exists { 0 } else { std::fs::metadata(path).map(|m| m.len()).map_err(|e| format!("cannot read {}: {e}", path.display()))? };
     if !args.once {
-        eprintln!("glint: following {} (errors and their stacks go to Glint; Ctrl-C to stop)", path.display());
+        let wait = if exists { "" } else { " once it exists" };
+        eprintln!("glint: following {}{wait} (errors and their stacks go to Glint; Ctrl-C to stop)", path.display());
     }
     let mut id = file_id(path);
     let mut rest = Vec::new();
@@ -143,13 +151,13 @@ pub fn run(args: &Args, base: &Base, client: &Client) -> Result<(), String> {
             let line = String::from_utf8_lossy(&raw);
             let line = line.trim_end_matches(['\n', '\r']).to_owned();
             if let Some(rec) = folder.push(line, Instant::now()) {
-                batch.extend(record_event(&rec, base));
+                batch.extend(record_event(&rec, base, &args.patterns));
             }
         }
         let done = args.once && pos >= len;
         let pending = if done { folder.finish() } else { folder.tick(Instant::now()) };
         if let Some(rec) = pending {
-            batch.extend(record_event(&rec, base));
+            batch.extend(record_event(&rec, base, &args.patterns));
         }
         if !batch.is_empty() {
             match client.post(&batch) {
@@ -196,7 +204,7 @@ mod tests {
 
     #[test]
     fn errors_with_stacks_become_exceptions() {
-        let e = record_event("2026-11-28 10:00:01 [error] Save failed\nTypeError: x is undefined\n    at save (/app/src/store.js:12:7)", &base()).unwrap();
+        let e = record_event("2026-11-28 10:00:01 [error] Save failed\nTypeError: x is undefined\n    at save (/app/src/store.js:12:7)", &base(), &Patterns::default()).unwrap();
         assert_eq!(e["kind"], "core.exception");
         assert_eq!(e["payload"]["class"], "TypeError");
         assert_eq!(e["origin"]["file"], "/app/src/store.js");
@@ -207,13 +215,13 @@ mod tests {
 
     #[test]
     fn plain_error_lines_are_logs_and_the_rest_is_left_out() {
-        let e = record_event("[2026-11-28 10:00:01] ERROR Payment failed: card declined", &base()).unwrap();
+        let e = record_event("[2026-11-28 10:00:01] ERROR Payment failed: card declined", &base(), &Patterns::default()).unwrap();
         assert_eq!(e["kind"], "core.log");
         assert_eq!(e["meta"]["level"], "error");
         assert_eq!(e["meta"]["handled"], true);
-        assert!(record_event("[2026-11-28 10:00:01] INFO started on :3000", &base()).is_none());
-        assert!(record_event("warning: disk at 80%", &base()).is_none());
-        let j = record_event(r#"{"level":50,"msg":"db down","time":1}"#, &base()).unwrap();
+        assert!(record_event("[2026-11-28 10:00:01] INFO started on :3000", &base(), &Patterns::default()).is_none());
+        assert!(record_event("warning: disk at 80%", &base(), &Patterns::default()).is_none());
+        let j = record_event(r#"{"level":50,"msg":"db down","time":1}"#, &base(), &Patterns::default()).unwrap();
         assert_eq!(j["payload"]["message"], "db down");
     }
 
@@ -239,7 +247,7 @@ mod tests {
         let f = dir.join("app.log");
         std::fs::write(&f, "INFO ok\nERROR boom\nTraceback (most recent call last):\n  File \"/a.py\", line 2, in f\nValueError: bad\n").unwrap();
         // No glintd on this port: sending fails quietly, reading still completes.
-        let r = run(&Args { file: f, from_start: true, once: true }, &base(), &Client::new("http://127.0.0.1:9"));
+        let r = run(&Args { file: f, from_start: true, once: true, patterns: Patterns::default() }, &base(), &Client::new("http://127.0.0.1:9"));
         assert!(r.is_ok());
         std::fs::remove_dir_all(dir).ok();
     }

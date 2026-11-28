@@ -91,6 +91,8 @@ enum Command {
         #[arg(short, long)]
         quiet: bool,
         #[command(flatten)]
+        levels: LevelPatterns,
+        #[command(flatten)]
         common: Common,
     },
     /// Run a command (a test command, usually) as one Glint run, its output and exit code as they
@@ -116,6 +118,8 @@ enum Command {
         /// Stop at the end of the file instead of following it.
         #[arg(long)]
         once: bool,
+        #[command(flatten)]
+        levels: LevelPatterns,
         #[command(flatten)]
         common: Common,
     },
@@ -400,6 +404,23 @@ struct Common {
     tags: Vec<String>,
 }
 
+/// For output whose levels Glint cannot tell on its own.
+#[derive(Args)]
+struct LevelPatterns {
+    /// A line matching this regex is an error (as `^\[selftest\] FAIL`).
+    #[arg(long, value_name = "REGEX")]
+    error_pattern: Option<String>,
+    /// A line matching this regex is never an error (as `^\[selftest\] ok`).
+    #[arg(long, value_name = "REGEX")]
+    ok_pattern: Option<String>,
+}
+
+impl LevelPatterns {
+    fn get(&self) -> Result<lines::Patterns, String> {
+        lines::Patterns::new(self.error_pattern.as_deref(), self.ok_pattern.as_deref())
+    }
+}
+
 #[derive(Args)]
 struct Setup {
     /// Only these parts: service, login, php, python, node, agents (comma-separated).
@@ -508,16 +529,16 @@ fn main() -> ExitCode {
             let args = send::SendArgs { values, kind, level, raw, envelope, quiet };
             send::run(&args, &base(common, "send"), &client)
         }
-        Command::Pipe { quiet, common } => pipe::run(&pipe::PipeArgs { quiet }, &base(common, "pipe"), &client),
+        Command::Pipe { quiet, levels, common } => levels.get().and_then(|patterns| pipe::run(&pipe::PipeArgs { quiet, patterns }, &base(common, "pipe"), &client)),
         Command::Mcp => mcp::run(&cli.url),
         Command::Run { no_parse, common, command } => {
             return testrun::run(&cli.url, &testrun::RunArgs { command, no_parse }, &base(common, "run"), &client);
         }
-        Command::Tail { file, from_start, once, mut common } => {
+        Command::Tail { file, from_start, once, levels, mut common } => {
             if common.label.is_none() {
                 common.label = file.file_name().map(|n| n.to_string_lossy().into_owned());
             }
-            tail::run(&tail::Args { file, from_start, once }, &base(common, "tail"), &client)
+            levels.get().and_then(|patterns| tail::run(&tail::Args { file, from_start, once, patterns }, &base(common, "tail"), &client))
         }
         Command::Junit { files, common } => testrun::junit(&files, &base(common, "junit"), &client),
         Command::Hook { agent, print_config } => {

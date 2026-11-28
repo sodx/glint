@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::client::{Client, ClientError};
-use crate::lines::{Base, classify, is_continuation, log_envelope};
+use crate::lines::{Base, Patterns, classify, is_continuation, log_envelope};
 
 /// A record that sees no continuation line for this long is complete.
 const IDLE: Duration = Duration::from_millis(50);
@@ -21,6 +21,7 @@ const MAX_RECORD: usize = 64 * 1024;
 
 pub struct PipeArgs {
     pub quiet: bool,
+    pub patterns: Patterns,
 }
 
 /// Joins stack-trace and indented lines onto the line they belong to.
@@ -88,7 +89,7 @@ pub fn run(args: &PipeArgs, base: &Base, client: &Client) -> Result<(), String> 
         }
     });
 
-    let mut sink = Sink::new(client, base);
+    let mut sink = Sink::new(client, base, &args.patterns);
     let mut folder = Folder::default();
     loop {
         match rx.recv_timeout(IDLE) {
@@ -118,21 +119,22 @@ pub fn run(args: &PipeArgs, base: &Base, client: &Client) -> Result<(), String> 
 struct Sink<'a> {
     client: &'a Client,
     base: &'a Base,
+    patterns: &'a Patterns,
     batch: Vec<Value>,
     down: bool,
     dropped: u64,
 }
 
 impl<'a> Sink<'a> {
-    fn new(client: &'a Client, base: &'a Base) -> Self {
-        Self { client, base, batch: Vec::new(), down: false, dropped: 0 }
+    fn new(client: &'a Client, base: &'a Base, patterns: &'a Patterns) -> Self {
+        Self { client, base, patterns, batch: Vec::new(), down: false, dropped: 0 }
     }
 
     fn add(&mut self, record: String) {
         if record.trim().is_empty() {
             return;
         }
-        self.batch.push(log_envelope(classify(&record), self.base));
+        self.batch.push(log_envelope(self.patterns.apply(classify(&record), &record), self.base));
         if self.batch.len() >= BATCH {
             self.flush();
         }
