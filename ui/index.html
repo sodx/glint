@@ -87,9 +87,8 @@ kbd { font: 11px var(--mono); color: var(--faint); border: 1px solid var(--line-
 .say:not(.top):not(.quiet):not(.back):not(.down):not(.idle) .sub { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin: 0; }
 .say .actions .btn { height: 28px; padding: 0 11px; font-size: 13.5px; }
 .say .actions .icon-btn { width: 28px; height: 28px; }
-.here, .count { display: inline-block; font-size: 12px; font-weight: 500; letter-spacing: 0; line-height: 18px; padding: 0 7px; border-radius: 999px; vertical-align: 2px; white-space: nowrap; }
+.here { display: inline-block; font-size: 12px; font-weight: 500; letter-spacing: 0; line-height: 18px; padding: 0 7px; border-radius: 999px; vertical-align: 2px; white-space: nowrap; }
 .here { background: var(--hover); color: var(--text); border: 1px solid var(--line-strong); }
-.count { background: var(--red-soft); color: var(--red); }
 .more-need { justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-left: 20px; padding: 3px 8px; border-radius: 6px; color: var(--muted); font-size: 13.5px; }
 .more-need:hover { color: var(--text); background: var(--hover); }
 .more-need .kinds { color: var(--muted); }
@@ -1814,12 +1813,11 @@ function needs() {
 }
 const atFile = (file, line) => file ? `<span class="mono">${esc(base(file))}${line ? ":" + line : ""}</span>` : "";
 const agoSpan = t => `<span class="ago" data-t="${esc(t)}">${rel(t)}</span>`;
-function failLine(f, top, nFails) {
+function failLine(f, top) {
   const l = loc(f), away = f.project !== S.project, name = runTitle(f.run);
   const here = f.run === S.run ? ` <span class="here">this run</span>` : "";
-  const count = top && nFails > 1 ? ` <span class="count">${nFails} failures</span>` : "";
   const detail = `${esc(clip(failText(f), 200))}${l ? ` · <span class="mono">${esc(l)}</span>` : ""}`;
-  return `<div class="say fail${top ? " top" : ""}">${icon("x")}<div class="text"><span class="line"><b>${esc(name)}</b> <b class="verb">failed</b>${here}${inProj(f.project)} ${agoSpan(f.ts)}${count}</span>`
+  return `<div class="say fail${top ? " top" : ""}">${icon("x")}<div class="text"><span class="line"><b>${esc(name)}</b> <b class="verb">failed</b>${here}${inProj(f.project)} ${agoSpan(f.ts)}</span>`
     + `<span class="sub">${detail}</span></div>`
     + `<div class="actions"><button class="btn${top ? " primary" : ""}" data-act="show" data-id="${esc(f.id)}" title="${away ? `Open ${esc(f.project)} and show the failure` : "Show the failure"}${top ? " (E)" : ""}">Show${top ? "<kbd>E</kbd>" : ""}</button>`
     + `<button class="icon-btn dismiss" data-act="dismiss" data-id="${esc(f.id)}" aria-label="Dismiss: ${esc(name)} failed" title="Dismiss. It stays in its run."><svg class="i"><use href="#i-close"/></svg></button></div></div>`;
@@ -1846,7 +1844,13 @@ function answerPanel(pz) {
     + `<label class="ans-val"><span>Value to hand back, optional</span><input data-pval="${id}" placeholder='e.g. {"discount": 0.1}' autocomplete="off" spellcheck="false"></label>`
     + `<div class="ans-btns"><button class="btn primary" data-act="continue" data-id="${id}">Continue</button><button class="link" data-act="answer" data-id="${id}">Not now</button>${pz.run !== S.run ? `<button class="link" data-act="goto-pause" data-id="${id}">Open its run</button>` : ""}<span class="spacer"></span><button class="btn danger" data-act="stop" data-id="${id}">Stop the program…</button></div></div>`;
 }
-const restKinds = rest => { const f = rest.filter(x => x.t === "fail").length, p = rest.length - f; return [f ? plural(f, "failure") : "", p ? plural(p, "waiting program") : ""].filter(Boolean).join(", "); };
+// "7 more failures" when the rest is one kind; "3 more need you · 2 failures, 1 waiting program" when mixed.
+const moreLabel = rest => {
+  const f = rest.filter(x => x.t === "fail").length, p = rest.length - f;
+  if (!p) return `${f} more failure${f === 1 ? "" : "s"}`;
+  if (!f) return `${p} more waiting program${p === 1 ? "" : "s"}`;
+  return `${rest.length} more need you<span class="kinds"> · ${plural(f, "failure")}, ${plural(p, "waiting program")}</span>`;
+};
 let statusKey = "";
 function status() {
   const el = $("status"), out = [];
@@ -1854,12 +1858,12 @@ function status() {
   if (!S.loaded) { setStatus(el, ""); return; }
   if (S.cameFrom && S.cameFrom.to === S.project) out.push(`<div class="say back"><svg class="i glyph"><use href="#i-back"/></svg><div class="text">Opened <b>${esc(S.project)}</b>.</div><div class="actions"><button class="btn" data-act="go-back">Back to ${esc(S.cameFrom.project)}</button><button class="icon-btn dismiss" data-act="back-hide" aria-label="Stay in ${esc(S.project)}" title="Stay here"><svg class="i"><use href="#i-close"/></svg></button></div></div>`);
   const all = needs(), nFails = all.filter(x => x.t === "fail").length;
-  const line = (x, top) => x.t === "fail" ? failLine(x.e, top, nFails) : pauseLine(x.e, top);
+  const line = (x, top) => x.t === "fail" ? failLine(x.e, top) : pauseLine(x.e, top);
   if (all.length) {
     out.push(line(all[0], true));
     const rest = all.slice(1);
     if (rest.length) {
-      out.push(`<button class="more-need" data-act="more-need" aria-expanded="${!!S.moreOpen}" aria-controls="moreNeed"><svg class="i"><use href="#i-down"/></svg>${rest.length} more need${rest.length === 1 ? "s" : ""} you<span class="kinds"> · ${restKinds(rest)}</span></button>`);
+      out.push(`<button class="more-need" data-act="more-need" aria-expanded="${!!S.moreOpen}" aria-controls="moreNeed"><svg class="i"><use href="#i-down"/></svg>${moreLabel(rest)}</button>`);
       if (S.moreOpen) out.push(`<div class="more-list" id="moreNeed">${rest.map(x => line(x, false)).join("")}${nFails > 1 ? `<button class="link" data-act="dismiss-all">Dismiss all ${nFails} failures</button>` : ""}</div>`);
     }
   } else {
