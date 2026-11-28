@@ -3,7 +3,157 @@
 Measured 2026-11-28 against glintd 0.1.9 (this branch for the "after" numbers), Claude Code
 2.1.317 in Claude Desktop, models `claude-haiku-5-5` and `claude-sonnet-5-5`.
 
-## Answers first
+## After: round 2 (same day, branch `claude/mcp-adoption-755ba3`)
+
+Round 1 (below) found that Claude saw Glint and never used it. Round 2 changed what Claude sees,
+closed four recording gaps, added two tasks that need runtime evidence, and ran the A/B again.
+
+### Answers first
+
+- **Does Claude use Glint now? Yes, at the moment something fails.** Glint shaped the fix in
+  4 of 5 runs with Glint, against 0 of 5 in round 1. In three of them the agent made glint MCP
+  calls (4 calls in all: `glint_last_error` twice, `glint_problems`, `glint_events`). In the
+  fourth (py-import) it made no call but went straight to the failing row that the PostToolUse
+  report named. The fifth (py-flaky) never ran into a failure, so Glint had nothing to say.
+  What brought Claude to Glint was the report after its own failing command, not the tool
+  descriptions or the session-start text.
+- **Does it help? Not measurably on these tasks.** All 10 runs passed in both arms. With Glint
+  the runs were slower:
+  - median 34 s against 24 s;
+  - median 8 tool calls against 6;
+  - 12.5k output tokens against 8.4k in all.
+
+  Most of the extra cost came from a Stop-guard false alarm: 4 of 5 Glint agents were sent back
+  after they had already fixed the bug. That is now fixed (below) but not yet re-measured.
+  Where Glint did shorten the path:
+  - **py-import:** the agent never opened the log file.
+  - **node-shop:** the agent saw `TypeError … shipping.mjs:12`, which the check shows only as
+    "HTTP 500".
+- **The fixed cost per session is lower.** Over round 1:
+  - **Tool list:** 14.8 KB to 8.2 KB (about 2k tokens instead of 3.7k).
+  - **MCP instructions:** 1.8k to 1.0k characters.
+  - **Session-start text:** about 760 to 343 characters.
+
+  Measured per session, the prompt with Glint was 0.3–4.4k tokens larger than without, against
+  about 5k in round 1. Part of that remainder is the installed 0.1.9 hook's old intro, which the
+  test setup could not remove (see Caveats).
+
+### What changed
+
+1. **10 MCP tools instead of 20.** Nothing was lost; folded tools take an argument instead:
+   - `glint_events id=` reads one event in full;
+   - `glint_wait_for expect=` runs the check;
+   - `glint_fragile tree=` shows the code map;
+   - `glint_pauses id=` resumes a program;
+   - `glint_show` also annotates an event (`id`, `note`) or clears the view (`clear`);
+   - `glint_llm action=` covers LLM calls and the eval actions.
+
+   Every description starts with "Call this …", saying when to use it. The old names still
+   answer, unlisted. A test keeps the list under 8.5 KB.
+2. **Hooks speak at the moment of failure.**
+   - **Session start:** two sentences.
+   - **After each Bash command (PostToolUse):** one line per distinct failure, then the tool
+     to call. A request's 500 is folded into the exception behind it, and a logged Python
+     error shows its log message:
+
+     ```
+     Glint: a program in glint-eval-node-shop-new-1 failed while that command ran:
+     - TypeError: Cannot read properties of undefined (reading 'base') at …/services/shipping.mjs:12 (…)
+     Its output may not show this. Call glint_last_error for the stack, the values and what ran before it.
+     ```
+3. **The four gaps from round 1 are closed.**
+   - **PHP router scripts:** `glint php-serve` runs `php -S` through a wrapper router that
+     loads Glint first. `glint doctor` names a project script that uses a router script.
+   - **Python logged errors:** the global shim watches `logging`. Outside framework requests,
+     ERROR records are recorded; with `exc_info` they become `core.exception` labelled
+     `logged`. Nothing is imported below ERROR.
+   - **Startup polling:** a request refused by this machine is now a warning, not a failure
+     (`refused: true`; Node fetch, requests, httpx).
+   - **Other worktrees:** every hook leaves out failures from another git checkout of the same
+     repository.
+4. **The Stop guard trusts a clean rerun.**
+   - A later passing run of the same program clears a failure, wherever the fix went.
+   - A Bash command that records no failure, run after the last change to the working tree,
+     clears failures older than that change.
+   - Both came out of these runs; the second (`c11b34c`) was written after them.
+
+### Method
+
+Same harness as round 1 (`examples/agent-eval/desktop.py`), with two new arms:
+
+- **`new`:** the agent talks to a sandbox glintd built from this branch, on port 23761 with
+  its own HOME and database. The pieces that point there:
+  - a project `.mcp.json` with the `glint` MCP server;
+  - this branch's `glint hook` on every hook event;
+  - this branch's Python and Node shims, through `PYTHONPATH` and `NODE_OPTIONS`.
+
+  Nothing went to the owner's glintd.
+- **`off`:** the owner's other hooks stay, unlike round 1's plain arm. The `glint` MCP server
+  is pointed at a closed port, so neither its tools nor its instructions arrive. Glint tools
+  are denied, and the programs send nothing.
+
+Tasks, one run per arm:
+
+- **Haiku** (simple): py-billing and php-shop.
+- **Sonnet** (harder): node-shop, and two new tasks where the code alone does not show the
+  cause:
+  - **`py-import`:** 6 of 2000 CSV rows use a narrow no-break space (U+202F) as thousands
+    separator. The job logs each error to a file and carries on.
+  - **`py-flaky`:** a `set()` loses the routing table's preference order. Depending on
+    Python's hash seed, a `KeyError` appears in another module (stock), and only in some runs.
+    The check runs 10 seeds and rejects fallback warehouses.
+
+Rows: [`data/agent-runs-after.jsonl`](data/agent-runs-after.jsonl).
+
+### Results
+
+| Task | Model | With Glint: pass, tools, s, out tokens | Without | glint calls | What brought Claude to Glint |
+|---|---|---|---|---|---|
+| py-billing | Haiku | ✓ 19, 46 s, 5.5k | ✓ 6, 24 s, 2.6k | `glint_last_error`, `glint_problems` | the PostToolUse report after its first run |
+| php-shop | Haiku | ✓ 8, 34 s, 3.3k | ✓ 4, 18 s, 2.2k | `glint_events` | the Stop guard (a false alarm, after it had fixed the bug) |
+| node-shop | Sonnet | ✓ 10, 39 s, 1.5k | ✓ 8, 38 s, 1.5k | `glint_last_error` | its first `node check.mjs` answered 500; it called Glint next |
+| py-import | Sonnet | ✓ 4, 24 s, 1.2k | ✓ 7, 28 s, 1.2k | none | the PostToolUse report named the failing orders; it opened row 100 (O-00099) with `xxd` straight away |
+| py-flaky | Sonnet | ✓ 5, 29 s, 1.0k | ✓ 5, 19 s, 0.9k | none | nothing failed while it worked: it read the code, found `set()`, and the check passed |
+
+The Stop guard sent 4 of 5 Glint agents back after they had fixed the bug. In each case the
+failures came from the agent's own first run, and the passing rerun recorded nothing for the
+guard to see. That cost each of those runs one turn. The fix is in `c11b34c`.
+
+### Caveats
+
+- **One run per cell, so no differences are significant.** All tasks remained solvable by
+  reading the code and the log files. A task whose evidence exists only at runtime (no log on
+  disk, a browser, a background worker) has not been tried.
+- **The installed 0.1.9 `glint hook` cannot be removed per project.** Its SessionStart intro
+  ignores `GLINT_AGENT_CONTEXT`. So the `new` arm received two intros (old and new) and the
+  `off` arm received the old "not running" one.
+- **`NODE_OPTIONS` also reaches other Node hooks** (the context-mode plugin), whose runs were
+  then recorded under the eval project. A real install with `NODE_OPTIONS` in the shell profile
+  has the same noise. They do not count as failures, but they crowd `glint_runs`.
+
+### Conclusion
+
+Claude now uses Glint when its own command fails and Glint tells it what failed. That one change
+(a sharp report at the moment of failure) moved Glint from 0 to 4 of 5 runs. Fewer tools and
+first sentences that say when to call each tool did not by themselves make agents call Glint
+before something failed. On these tasks the Glint arm was not faster: these agents find small
+bugs by reading code and log files. Glint only adds value once the evidence exists only at
+runtime, and the false Stop alarm, now fixed, cost more than Glint saved.
+
+Next:
+- re-run with `c11b34c` and two or three runs per cell;
+- add a task whose evidence never reaches a file or the terminal;
+- silence the old hook's intro: SessionStart should honour `agent_context` too, once users have
+  this build;
+- keep Glint's shim out of Claude Code's own hook processes.
+
+Cleanup: the runs used the sandbox glintd. `desktop.py clear` on the owner's glintd removed
+`glint-eval-py-import-new-0`, a dry-run project. No other `glint-eval-*` project was there, and
+nothing else in the real database was touched.
+
+## Round 1: before (20 tools, installed 0.1.9 hooks)
+
+### Answers first
 
 - **Reach: yes, but Claude never used it.** In every run with Glint, Claude Code listed all 20
   glint tools, received the server's instructions, and got the SessionStart context
@@ -27,9 +177,9 @@ Measured 2026-11-28 against glintd 0.1.9 (this branch for the "after" numbers), 
   size: the tool list costs about 3.7k tokens in every session, and `glint_callers` for a common
   name returned up to 15.6 KB (about 3.9k tokens). The second is fixed on this branch (5.7 KB).
 
-## Method
+### Method
 
-### Speed: `examples/agent-eval/bench_mcp.py`
+#### Speed: `examples/agent-eval/bench_mcp.py`
 
 The script starts a private glintd with its own HOME, database and port, and OTLP off. It seeds a
 few events into each repository's project: an exception whose stack points at real files, a slow
@@ -57,7 +207,7 @@ Results: [`data/mcp-speed-before.json`](data/mcp-speed-before.json) and
 [`data/mcp-speed-after.json`](data/mcp-speed-after.json). File and symbol names of the private
 repositories are removed from both files.
 
-### Reach and help: Claude Desktop sessions as the agent under test
+#### Reach and help: Claude Desktop sessions as the agent under test
 
 Headless `claude -p` could not log in on this machine. `claude auth status` reports not logged
 in, and the desktop app's token is rejected in a child process. So the agent under test was a
@@ -107,9 +257,9 @@ Haiku ran the small tasks and Sonnet the call-graph ones (`py-billing`, `node-re
 The two arms therefore differ by more than Glint, though not in a way that would explain zero
 glint calls.
 
-## Results
+### Results
 
-### Reach and help (10 runs, [`data/agent-runs.jsonl`](data/agent-runs.jsonl))
+#### Reach and help (10 runs, [`data/agent-runs.jsonl`](data/agent-runs.jsonl))
 
 | Task | Model | With Glint: pass, tools, s | Without: pass, tools, s | glint calls | Glint context received |
 |---|---|---|---|---|---|
@@ -145,7 +295,7 @@ about 10 of the planned 30 sessions.
 - **py-billing and py-worker:** the exceptions are caught and logged by the program, so Glint
   recorded nothing in either arm.
 
-### Speed
+#### Speed
 
 Worst numbers over the three repositories, on this branch:
 
@@ -184,7 +334,7 @@ first call in one project took 340 ms while its index was refreshed).
 | `glint_problems` | 0.9 KB |
 | `glint_fragile` | 0.9 KB |
 
-## What was broken, and what this branch changes
+### What was broken, and what this branch changes
 
 1. **Nothing spoke up when the agent's own command made a program fail.** The SessionStart text
    arrives before anything has failed, and the prompt hook only on the next user message. Now
@@ -213,7 +363,7 @@ first call in one project took 340 ms while its index was refreshed).
    - php-shop's check used a router script that Glint cannot see; it now serves the folder.
    - The new tasks and `desktop.py` were added.
 
-## Not fixed: found, worth doing next
+### Not fixed: found, worth doing next
 
 - **PHP's built-in server never runs `auto_prepend_file` for a router script.** So
   `php -S host:port router.php` (php-shop before this branch, and any app served that way)
@@ -237,7 +387,7 @@ first call in one project took 340 ms while its index was refreshed).
   `desktop.py prep` plus a Desktop session per folder (Sonnet for node-shop), then
   `desktop.py collect` and `desktop.py clear`.
 
-## Recommendations
+### Recommendations
 
 **Tool descriptions and the tool list.** 20 tools cost ~3.7k tokens per session, and the
 debugging path uses four of them (`glint_last_error`, `glint_problems`, `glint_events`,
@@ -270,7 +420,7 @@ task. Keep the one-line fragile hint in SessionStart; it costs nothing when noth
 Cap a folder listing at about 60 lines with a count of the rest, as `files_line` already does for
 imports.
 
-## Cleanup
+### Cleanup
 
 The runs wrote to the owner's real glintd under `glint-eval-*` projects only. After collecting
 the results, `desktop.py clear` removed every `glint-eval-*` project that held events:
