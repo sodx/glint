@@ -29,7 +29,7 @@ M2 in progress: MCP server (`/mcp`, `glint mcp`), control plane (pause/resume fr
 MCP tool list (`crates/glint-mcp/src/tools.rs`): 10 tools, each description starting "Call this …"
 (when to call it), under 8.5 KB in all (a test checks); the pre-0.1.10 names still answer, unlisted.
 `glint hook` speaks only when something failed: one line at SessionStart (silent with no failures in 24 h or glintd down), after each Bash command (PostToolUse:
-what failed while it ran, file:line, the failing function's callers and what they pass from the code index (`glint-index::at`, `GET /v1/graph/failure`; also in `glint_last_error`), "call glint_last_error"), and the Stop guard; all of them only
+what failed while it ran, file:line, the failing frame's values (`frames[].vars`, captured by the Python, PHP and Node SDKs; `glint-core::values`), the caller that passed the bad value from the code index (`glint-index::at`, `GET /v1/graph/failure`; callers too in `glint_last_error`), "call glint_last_error"), and the Stop guard; all of them only
 count failures from the agent's own git checkout (`Checkouts` in `hook.rs`). `glint php-serve` runs
 `php -S` with a wrapper router, because PHP skips auto_prepend_file for router scripts. Python's
 global shim also watches `logging` (ERROR and up outside framework requests); a fetch/requests call
@@ -89,7 +89,7 @@ test mentions. Lexical index (regex per language family, no tree-sitter) of the 
 event points into, cached in memory by checkout and HEAD, built on blocking threads. Served as
 `GET /v1/fragile`, MCP `glint_fragile`, `glint fragile`, the Code section (`f`, with a Code map
 tab: every file as a tree, levels in `glint-index::map`, `GET /v1/codemap`, MCP `glint_fragile tree=true`), and one quiet line
-in `glint hook`'s session start (`cached=1`, never waits). `/v1/source` and `/v1/open` also take
+in `glint hook` when an agent opens or edits a file that failed in the last 7 days (`GET /v1/failures/file`, once per file per session). `/v1/source` and `/v1/open` also take
 `project` + `file` for indexed files only. Since ADR 0007 the index is a tree-sitter call and import
 graph (`parse.rs` 18 grammars via `tags.scm`, `graph.rs` name resolution, `nav.rs` callers/callees
 for `GET /v1/graph` and MCP `glint_callers`); requests start a background refresh that re-parses

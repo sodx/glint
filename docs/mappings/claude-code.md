@@ -54,6 +54,6 @@ Agents view can say whether Glint reached the agent:
 
 | Action | When | `detail` |
 |---|---|---|
-| `hook.context` | SessionStart, UserPromptSubmit with new failures, or PostToolUse of Bash when programs failed while the command ran | `{event, failures}`; `events` lists the failures shown |
+| `hook.context` | SessionStart when the checkout failed in the last 24 h, UserPromptSubmit with new failures, PostToolUse of Bash when programs failed while the command ran, or PostToolUse of Read/Edit/Write on a file that failed in the last 7 days | `{event, failures, file?}`; `events` lists the failures shown |
 | `hook.stop_guard` | Stop sent the agent back | `{failures}`; `events` lists them |
 | `hook.stop_outcome` | the next Stop after a guard | `{outcome: fixed}` when a file a failure came from changed since, else `explained` |

@@ -39,6 +39,12 @@ since the previous one, so when you write "it's broken" it already has the error
 list shows the newest five problems, identical failures as one line that says how many times, and
 says how many more there are (`glint_problems` groups them all).
 
+After a shell command during which a program failed, it gets that failure: the error, the file and
+line, the values the failing frame held (`at convert.py:6  currency='gbp'`), and, when the bad value
+came in as a parameter, which caller passed it. When it opens or edits a file that failed in the
+last 7 days, it gets one line saying so ("this file failed 3 times, last KeyError: 'gbp' at line
+12, 2 h ago"), once per file per session; files that never failed get nothing.
+
 When it wants to finish a turn during which your programs failed, the Stop guard sends it back once
 to fix them or say why they are expected. A failure in a file it edited afterwards is left out only
 when a later run of the same program passed; otherwise it is listed as possibly fixed. If the

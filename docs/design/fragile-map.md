@@ -15,8 +15,8 @@ Goals:
   plain words: "failed 4× in 7 days (KeyError in `fee_for`, last 2 h ago)", "changed in 7 commits
   in 90 days", "used by 12 files", "no test mentions it".
 - Visible in the app (a Fragile sheet, key `f`), readable by agents (`glint_fragile`), by scripts
-  (`GET /v1/fragile`, `glint fragile`), and mentioned to Claude Code at session start when a
-  file both fails at runtime and ranks high.
+  (`GET /v1/fragile`, `glint fragile`), and mentioned to Claude Code when it opens a file that
+  failed at runtime.
 - Works with nothing extra installed. Local only.
 
 Non-goals: precise call graphs, type resolution, a code search engine, coverage from a test
@@ -90,8 +90,9 @@ wait.
 - MCP `glint_fragile {project?, path?, limit?}`: one line per file, under ~150 bytes, default 10
   (max 50); `path` gives one file's functions and up to 5 failing event ids.
 - `glint fragile [path] [-p project] [--limit] [--json]`.
-- `glint hook` (session start): when the cache is warm and a top-3 file failed at runtime, one line
-  "Fragile here: a.py (failed 4×), b.ts …; glint_fragile for why". Quiet otherwise.
+- `glint hook`: no longer at session start (round 3 of docs/benchmarks/mcp.md: agents never acted
+  on it). When an agent opens or edits a file that failed lately, one line names its failures
+  (`GET /v1/failures/file`).
 - UI: Fragile sheet (`f`, header button, palette). Answer first: one sentence on top (what fails
   most, or "nothing failed in 30 days, ranked by churn and tests"), then one row per file: score,
   path, reason chips; failing rows open their last failure, every row can open the file in the
