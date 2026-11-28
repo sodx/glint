@@ -510,6 +510,23 @@ import glint from "glint-sdk/vite"; // sdks/js in the Glint repository, or ~/.gl
 export default { plugins: [glint()] };""", "js")}
 <p>Options: <code>glint({{ project: "shop", url: "http://127.0.0.1:23600" }})</code>. Without them the project is the git repository's name and the address comes from <code>GLINT_URL</code>.</p>
 """))
+    s.append(("d-rn", "React Native", f"""
+<h2>React Native</h2>
+<p>An Expo or React Native app in development reports uncaught errors, unhandled promise rejections, <code>console.error</code> and <code>console.warn</code>, failed <code>fetch</code> and XHR requests, and <code>glint()</code> markers. Stacks are mapped back to your source files by Metro, and each event names the platform and device, such as <code>iOS 18.2 simulator (iPhone)</code>. Syntax errors and imports that do not resolve, the red box, come from Metro itself with the file and line. A release build has nothing of Glint in it.</p>
+{code("""// metro.config.js
+const {{ getDefaultConfig }} = require("expo/metro-config"); // bare React Native: @react-native/metro-config
+const {{ withGlint }} = require("glint-sdk/metro"); // npm i -D ~/.glint/sdk/js
+
+module.exports = withGlint(getDefaultConfig(__dirname));""", "js")}
+<p>Restart Metro after changing its config. If you cannot change <code>metro.config.js</code>, put <code>import "glint-sdk/react-native";</code> on the first line of <code>index.js</code> instead.</p>
+<table class="ref">
+<tr><td>iOS simulator</td><td>works as is: it shares this Mac's network</td></tr>
+<tr><td>Android emulator</td><td>works as is: the app reaches glintd at <code>10.0.2.2</code>. Metro also runs <code>adb reverse tcp:23600 tcp:23600</code> for attached devices.</td></tr>
+<tr><td>Android phone on USB</td><td>works after <code>adb reverse</code>, which Metro runs when it starts; run it again for a phone plugged in later</td></tr>
+<tr><td>Phone on Wi-Fi</td><td>needs glintd's events-only listener: <code>remote_addr = "0.0.0.0:23601"</code> in <code>~/.glint/config.toml</code>, then restart glintd and Metro (macOS may ask whether glintd may accept incoming connections). Anyone on that network can then add events, though nobody can read them. Set it back to <code>off</code> when you are done.</td></tr>
+</table>
+<p>Hermes does not let a program read its own local variables, so exceptions arrive without frame values; put <code>glint(value)</code> where you need one.</p>
+"""))
     s.append(("d-tree", "Call tree", f"""
 <h2>Call tree and timing</h2>
 <p>Wrap work in <code>measure()</code> and everything it sends nests under it. A checkout request then reads <code>checkout → load order → select …</code> instead of a flat list. Click the arrow left of a row to fold it. The bars on the right are a small waterfall: where in the run each piece started and how long it took. OpenTelemetry spans nest the same way.</p>

@@ -17,6 +17,7 @@ python3 examples/frameworks/check.py --keep /tmp/fw   # keep the installs and re
 | `express/` | node, npm (PostgreSQL optional, for the pg check) | express, pg |
 | `nextjs/` | node, npm | next, react |
 | `vite/` | node, npm | vite |
+| `react-native/` | node, npm | expo, react-native (Metro only: no simulator is started) |
 
 It needs a glintd binary (`cargo build --release -p glintd`, or `--glintd PATH`), and never
 touches your own glintd, `~/.glint` or shell profile.
