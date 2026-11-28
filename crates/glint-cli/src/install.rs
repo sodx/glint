@@ -1133,14 +1133,32 @@ pub(crate) fn php_router_warning(dir: &Path) -> String {
     )
 }
 
+/// The phones listener (`glint devices`): named while it is on, since it listens beyond this Mac.
+fn phones_step(d: &serde_json::Value) -> Step {
+    if d["enabled"].as_bool() != Some(true) {
+        return done("phones", "off: glintd listens on this Mac only (`glint devices on` lets phones on Wi-Fi send events)".into());
+    }
+    done(
+        "phones",
+        format!(
+            "ON: phones on this network may send events to {}:{} with this session's token ({} so far); `glint devices off` stops it",
+            d["address"].as_str().unwrap_or("0.0.0.0"),
+            d["port"],
+            d["accepted"]
+        ),
+    )
+}
+
 pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
     let mut steps = Vec::new();
     let info = crate::client::builder().build().get(&format!("{}/v1/info", base_url.trim_end_matches('/'))).timeout(std::time::Duration::from_secs(1)).call();
     let mut answering_pid = None;
+    let mut phones = None;
     steps.push(match info {
         Ok(r) => {
             let v: serde_json::Value = r.into_json().unwrap_or_default();
             answering_pid = v["pid"].as_u64();
+            phones = Some(phones_step(&v["devices"]));
             let d = &v["data"];
             let data = if d.is_object() {
                 format!(
@@ -1168,6 +1186,7 @@ pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
         });
         out.ok().map(|o| String::from_utf8_lossy(&o.stdout).trim() == "yes")
     };
+    steps.extend(phones);
     steps.push(doctor_service(a, answering_pid));
     steps.push(doctor_login(a));
     // `php -r` skips auto_prepend_file; a script on stdin does not.
