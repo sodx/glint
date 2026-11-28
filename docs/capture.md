@@ -79,29 +79,56 @@ command wrote under the current folder, and as a last resort the common `FAIL` l
 lines of its output (pytest, jest, vitest, go test, cargo test, PHPUnit, `node --test`, mocha,
 rspec). `glint junit` sends JUnit XML files you already have.
 
-## Errors a program catches and logs
+## Apps that log to files instead of throwing
 
 An app that catches its errors and writes them to a log never crashes, so nothing of it reached
-Glint. These arrive with `meta.handled: true`: they are failures, grouped into problems by
-signature like any other, and the UI and the hook say the program caught them.
+Glint. Glint takes only errors from those logs, never info, debug or warning lines: it is not a log
+collector. What it takes carries `meta.handled: true`: a failure, grouped into problems by
+signature like any other, shown in Problems as "handled: caught and logged, not a crash", and left
+out of the status line's "what needs you".
+
+Logger hooks, with no code:
 
 | Language | What |
 | --- | --- |
 | Python | `logging` at ERROR and up, `logger.exception()` with its traceback |
 | Node | `console.error` called from the app's own code (a library's own messages stay out), pino at error and fatal, winston at error, electron-log at error. At most 30 a second. |
-| PHP | Laravel's log with no setup; another Monolog logger needs `$logger->pushHandler(new \Glint\MonologHandler());` |
+| PHP | Laravel's log |
 
-An app that writes errors to a file of its own, and PHP's `error_log()` going to a file, are read
-with `glint tail`:
+One line of integration, where the app builds its logger:
+
+```php
+$logger->pushHandler(new \Glint\MonologHandler()); // Monolog outside Laravel
+```
+
+An app that reports failures with `console.log` or `console.warn` (a self-test printing
+`[selftest] FAIL …`): set `GLINT_LOG_PATTERN` to a regex, and matching lines count as handled
+errors too.
 
 ```bash
-glint tail ~/Library/Logs/MyApp/main.log
+GLINT_LOG_PATTERN='\] FAIL' npm start
+```
+
+An app that writes errors to a file of its own (an Electron app's `background.log` in its
+userData folder), and PHP's `error_log()` going to a file, are read with `glint tail`:
+
+```bash
+glint tail ~/Library/Application\ Support/MyApp/background.log
+glint tail app.log --error-pattern '^\[selftest\] FAIL' --ok-pattern '^\[selftest\] ok'
 ```
 
 It follows the file from its end (`--from-start` to read what is there, `--once` to stop at the
-end), keeps a stack trace with the line it belongs to (Python tracebacks, JavaScript, PHP and Java
-stacks), and sends each record at error level, or holding an exception, as an event marked
-handled. A record with a stack becomes a `core.exception` with its frames. Rotation and truncation
-start the reading over.
+end), waits for a file the app creates later, and starts over when the file is rotated or
+truncated. Everything one `glint tail` sends is one run. It keeps a stack trace with the line it
+belongs to (Python tracebacks, JavaScript, PHP and Java stacks), and sends each record at error
+level, or holding an exception, as a handled event; a record with a stack becomes a
+`core.exception` with its frames.
+
+`glint tail` and `glint pipe` read levels conservatively, because a passing line listed as a
+problem is worse than a missed failure: an upper-case `FAIL`, `FAILED` or `FAILURES`, a line
+starting with ✗ or ✖, a failure count above zero (`2 failed`, `Failures: 1`), or an error word
+(`ERROR`, `Exception`, `fatal`) are errors; `error: null`, `errors=0`, `no errors`, `0 failed`, and
+lines that also say ok, pass or ✓ are not. For formats it cannot read, `--error-pattern` and
+`--ok-pattern` decide.
 
 [Back to the README](../README.md)

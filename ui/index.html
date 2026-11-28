@@ -1270,6 +1270,7 @@ glint junit build/test-results/test/*.xml</code><button class="cc" data-cc aria-
 </table>
 <p>An app that writes errors to its own file, or <code>error_log()</code> going to a file: follow that file, and each error line with the stack under it becomes an event.</p>
 <pre class="code cmd"><code data-lang="bash">glint tail ~/Library/Logs/MyApp/main.log</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
+<p>It waits for a file the app creates later and starts over after rotation. Only error lines count: an upper-case <code>FAIL</code>, a failure count above zero or an error word, never a line that says <code>error: null</code>, <code>0 errors</code> or ok. For other formats, <code>--error-pattern</code> and <code>--ok-pattern</code> decide. A Node app that prints failures with <code>console.log</code>: set <code>GLINT_LOG_PATTERN</code> to a regex, and matching lines count too. Handled errors stay out of the status line; Glint keeps no info or debug lines.</p>
 </section><section id="d-wp">
 <h2>WordPress</h2>
 <p>A WordPress site on this machine needs no plugin. Glint recognises a WordPress request and hooks in before WordPress loads, so every page, admin screen, REST call and cron run reports on its own:</p>
@@ -2195,7 +2196,7 @@ function quietProject(p) {
 }
 function failItems() {
   const runs = new Set(), sigs = new Set(), out = [];
-  for (let i = S.fails.length - 1; i >= 0; i--) { const f = S.fails[i], k = failSig(f); if (S.ack.has(f.id) || runs.has(f.run) || sigs.has(k) || quietProject(f.project)) continue; runs.add(f.run); sigs.add(k); out.push(f); }
+  for (let i = S.fails.length - 1; i >= 0; i--) { const f = S.fails[i], k = failSig(f); if (S.ack.has(f.id) || runs.has(f.run) || sigs.has(k) || quietProject(f.project) || f.meta?.handled) continue; runs.add(f.run); sigs.add(k); out.push(f); }
   const rank = f => f.run === S.run ? 0 : canon(f.project) === S.project ? 1 : 2;
   return out.sort((a, b) => rank(a) - rank(b) || (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
 }
@@ -2543,7 +2544,7 @@ function probRow(p) {
   const at = p.file ? `<span class="mono">${esc(base(p.file))}${p.line ? ":" + p.line : ""}</span> · ` : "";
   const times = `<span class="cnt">${p.count === 1 ? "once" : p.count.toLocaleString() + " times"}</span>${p.runs > 1 ? ` in ${p.runs.toLocaleString()} runs` : ""}`;
   const old = Date.now() - Date.parse(p.last) > 864e5;
-  return `<li class="prob${old ? " old" : ""}">${icon("x")}<div><span class="t">${esc(p.title)}</span><span class="m">${at}${times} · seen ${agoSpan(p.last)}${p.count > 1 ? ` · first ${agoSpan(p.first)}` : ""}${p.system ? " · a system tool" : ""}</span></div>`
+  return `<li class="prob${old ? " old" : ""}">${icon("x")}<div><span class="t">${esc(p.title)}</span><span class="m">${at}${times} · seen ${agoSpan(p.last)}${p.count > 1 ? ` · first ${agoSpan(p.first)}` : ""}${p.system ? " · a system tool" : ""}${p.handled ? " · handled: caught and logged, not a crash" : ""}</span></div>`
     + `<button class="btn" data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}">Open latest</button></li>`;
 }
 let probKey = "";

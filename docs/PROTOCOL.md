@@ -246,6 +246,20 @@ tool call is the agent's business and never counts as a program failure. Failure
 without its query, and where it was reported. A problem is open while it was seen in the last 7
 days. Rules: `crates/glint-core/src/grouping.rs`.
 
+**Handled errors.** An error the program caught and logged (`logger.exception()`, `console.error`
+from the app's own code, a Monolog record at error level, an error line in a file read by `glint
+tail`) carries `meta.handled: true` on top of level `error` or `fatal`. It is a failure and groups
+into a problem by signature like any other; it is not a crash. Problems lists it with "handled:
+caught and logged, not a crash" (`handled: true` in `/v1/problems` when the problem's newest
+occurrence is handled), and the status line's "what needs you" leaves it out. Only error level and
+worse is captured this way: info, debug and warning records are not collected by default.
+
+**Test failures.** A failing test is a `core.exception` labelled `test failed` with `payload.test`
+(§4). Passing tests are never sent one by one; a test run ends with one root `core.measure` whose
+`payload.test` holds `runner`, `failed`, `errors`, `passed` and `skipped`, and whose name
+(`pytest: 2 failed, 41 passed in 3.2 s`) makes the run's kind `test`. The summary has no error
+level: the failing tests are the failures.
+
 Agent activity is stored next to the events, pruned with them (none outlives the oldest event),
 and never sent anywhere.
 

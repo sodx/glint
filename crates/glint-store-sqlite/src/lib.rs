@@ -596,6 +596,7 @@ impl Store for SqliteStore {
                     file: e.origin.file.clone(),
                     line: e.origin.line,
                     system: e.origin.extra.get("system") == Some(&Value::Bool(true)),
+                    handled: e.meta.extra.get("handled") == Some(&Value::Bool(true)),
                     project: e.project,
                 });
             }

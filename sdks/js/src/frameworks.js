@@ -157,6 +157,28 @@ function patchConsole() {
     }
     return original.apply(this, args);
   };
+  // GLINT_LOG_PATTERN: an app that reports its failures with console.log or console.warn
+  // ("[selftest] FAIL …"): lines matching this regex count as handled errors too.
+  let pattern = null;
+  try {
+    if (process.env.GLINT_LOG_PATTERN) pattern = new RegExp(process.env.GLINT_LOG_PATTERN);
+  } catch {
+    pattern = null; // not a valid regex: nothing changes
+  }
+  if (!pattern) return;
+  for (const name of ["log", "warn", "info"]) {
+    const orig = console[name];
+    if (typeof orig !== "function") continue;
+    console[name] = function (...args) {
+      try {
+        const text = args.map((a) => (typeof a === "string" ? a : a instanceof Error ? a.message : safeJson(a))).join(" ");
+        if (!current().req && pattern.test(text)) reportHandled(`console.${name}`, args, new Error().stack);
+      } catch {
+        // ignore
+      }
+      return orig.apply(this, args);
+    };
+  }
 }
 
 // ---------------------------------------------------------------- handled errors

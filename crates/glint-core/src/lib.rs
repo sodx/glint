@@ -148,6 +148,10 @@ pub struct Problem {
     pub line: Option<u32>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub system: bool,
+    /// Its newest occurrence was caught and logged by the program (`meta.handled`): a failure, not
+    /// a crash.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub handled: bool,
 }
 
 /// One run (a process, request, test or agent session) at a glance.
