@@ -125,6 +125,8 @@ try {
   for (const dark of [true, false]) {
     await open(base, { dark, height: 620 });
     await js("sendSample().then(() => new Promise((r) => setTimeout(r, 2000)))");
+    // The status line and the run picked first cover every project now: open the example's run.
+    await js(`(location.hash = "#/project/example/runs", new Promise((r) => setTimeout(r, 1500)))`);
     await js(`(async () => {
       const li = [...document.querySelectorAll("li.entry")].find((r) => r.textContent.trim().startsWith("UnexpectedValueException"));
       (li?.querySelector("button:not(.twig)") || li)?.click();
