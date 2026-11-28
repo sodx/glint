@@ -31,15 +31,13 @@ it searched.
 
 ## What the hooks tell Claude Code
 
-The hooks also let Glint talk to Claude Code. At the start of a session it learns that Glint
-records the project, how `glint()` works and which tools to use. When glintd is not running it
-learns the same, plus that Glint is off and how to start it. With each of your prompts it gets the
-failures that happened since the previous one, so when you write "it's broken" it already has the
-error and the line. A list shows the newest five problems, identical failures as one line that
-says how many times, and says how many more there are (`glint_problems` groups them all).
-When the fragile map of the project is already built and one of its top three files failed at
-runtime, the session start also names those files (`glint_fragile` says why); otherwise it stays
-quiet and never waits for the map.
+The hooks also let Glint talk to Claude Code, and only when there is something to say. At the
+start of a session it says nothing, unless programs of this checkout failed in the last 24 hours:
+then one line names the newest failure (`glint_last_error` has its stack and values). Nothing is
+said when glintd is not running. With each of your prompts it gets the failures that happened
+since the previous one, so when you write "it's broken" it already has the error and the line. A
+list shows the newest five problems, identical failures as one line that says how many times, and
+says how many more there are (`glint_problems` groups them all).
 
 When it wants to finish a turn during which your programs failed, the Stop guard sends it back once
 to fix them or say why they are expected. A failure in a file it edited afterwards is left out only

@@ -125,7 +125,7 @@ pub fn definitions() -> Value {
         {
             "name": "glint_last_error",
             "title": "Last error",
-            "description": "Call this first when a program failed, crashed or answered an error (a traceback, an HTTP 500, a failing check or test): the newest failure's stack, values and the events of the same run before it, which the terminal usually does not show. Never a coding agent's own failed tool call.",
+            "description": "Call this after a program you ran failed, crashed or answered an error, or when a Glint hook named a failure: the newest failure's stack, the failing frame's values and the events of the same run before it, which the terminal usually does not show. Never a coding agent's own failed tool call.",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
                 "context": { "type": "integer", "minimum": 0, "maximum": 100, "default": 20, "description": "Earlier events of the run to include." }

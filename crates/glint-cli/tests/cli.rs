@@ -191,17 +191,13 @@ fn post(addr: SocketAddr, body: Value) {
 }
 
 #[test]
-fn session_start_still_explains_glint_when_it_is_down() {
+fn session_start_says_nothing_when_glint_is_down() {
     let home = sandbox_home("down");
-    let out = glint_home("http://127.0.0.1:9", &home, &[], &["hook"], r#"{"hook_event_name":"SessionStart","session_id":"s","cwd":"/a/shop"}"#);
-    assert!(out.status.success());
-    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
-    assert!(text.contains("project `shop`") && text.contains("glint_last_error"), "{text}");
-    assert!(text.contains("Glint is not running right now") && text.contains("glintd"), "{text}");
-    // Other events stay silent.
-    let out = glint_home("http://127.0.0.1:9", &home, &[], &["hook"], r#"{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"/a/shop","prompt":"x"}"#);
-    assert!(out.stdout.is_empty());
+    for ev in [r#"{"hook_event_name":"SessionStart","session_id":"s","cwd":"/a/shop"}"#, r#"{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"/a/shop","prompt":"x"}"#] {
+        let out = glint_home("http://127.0.0.1:9", &home, &[], &["hook"], ev);
+        assert!(out.status.success());
+        assert!(out.stdout.is_empty(), "{}", String::from_utf8_lossy(&out.stdout));
+    }
     std::fs::remove_dir_all(&home).unwrap();
 }
 
@@ -406,7 +402,7 @@ async fn a_clean_command_after_the_last_edit_clears_earlier_failures_for_the_sto
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_failure_report_names_the_callers_and_a_fresh_checkout_names_its_fragile_files() {
+async fn a_failure_report_names_the_callers_and_a_new_session_names_the_failure() {
     let addr = start().await;
     let url = format!("http://{addr}");
     let home = sandbox_home("code-lines");
@@ -427,7 +423,8 @@ async fn a_failure_report_names_the_callers_and_a_fresh_checkout_names_its_fragi
         let failure = serde_json::json!({"kind": "core.exception", "project": "shopgraph", "payload": {"class": "KeyError", "message": "'eur'", "frames": [
             {"file": fees, "line": 4, "fn": "fee_for"}, {"file": ledger, "line": 4, "fn": "post"}]}});
         post(addr, serde_json::json!({"kind": "core.log", "project": "shopgraph", "payload": {"message": "before"}}));
-        glint_home(&url, &home, &[], &["hook"], &start);
+        // Nothing failed yet: SessionStart adds nothing.
+        assert!(glint_home(&url, &home, &[], &["hook"], &start).stdout.is_empty());
         post(addr, failure.clone());
         // glintd indexes the checkout as the failure arrives (a debug build takes about a second
         // for its first index; the hook waits 300 ms and says nothing about code until then).
@@ -444,11 +441,14 @@ async fn a_failure_report_names_the_callers_and_a_fresh_checkout_names_its_fragi
         assert!(text.contains("`currency` on the failing line is a parameter: billing/ledger.py:4 passes `row['cur'].lower()`"), "{text}");
         assert!(t0.elapsed() < std::time::Duration::from_secs(2), "the report never waits long for the index");
         assert!(text.len() < 700, "short: {} bytes\n{text}", text.len());
-        // A new session in this checkout: the failure ranks its file, index or not.
+        // A new session in this checkout: one line naming the failure, nothing else.
         let out = glint_home(&url, &home, &[], &["hook"], &start.replace("g1", "g2"));
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();
         let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
-        assert!(text.contains("Most fragile files here: billing/fees.py (failed once"), "{text}");
+        assert!(text.starts_with("Glint saw 1 failure in shopgraph in the last 24 h; newest KeyError: 'eur' at billing/fees.py:4 ("), "{text}");
+        assert_eq!(text.lines().count(), 1, "{text}");
+        // Agent context off: silent even with failures.
+        assert!(glint_home(&url, &home, &[("GLINT_AGENT_CONTEXT", "0")], &["hook"], &start.replace("g1", "g3")).stdout.is_empty());
     })
     .await;
     let _ = std::fs::remove_dir_all(sandbox_home("code-lines"));

@@ -68,7 +68,7 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
     let project = glint_core::project::resolve(cwd).map(|r| r.project).or_else(|| glint_core::project::folder_name(cwd))?;
     let seen = state_file(session);
     let last_seen = seen.as_deref().and_then(read_mark);
-    if !settings.agent_context && event == "UserPromptSubmit" {
+    if !settings.agent_context {
         // Nothing to say, but the Stop guard counts from where this turn began.
         if let (Some(f), Some(id)) = (&seen, newest_id(http, base)) {
             write_mark(f, &id);
@@ -82,20 +82,8 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
     {
         url.push_str(&format!("&after={}", enc(id)));
     }
-    let got: Value = match http.get(&url).call() {
-        Ok(r) => r.into_json().ok()?,
-        // Not running: the agent should still learn what Glint is, and that it is off.
-        Err(ureq::Error::Transport(_)) if event == "SessionStart" => {
-            let text = format!(
-                "{}\nGlint is not running right now (nothing answers at {base}), so nothing is being recorded and the \
-                 glint_* MCP tools will fail until it runs. Start it: open the Glint app, or run `glintd` (`glint install --only service` \
-                 keeps it running at login). `glint doctor` checks the setup.",
-                intro(&project, false)
-            );
-            return Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string());
-        }
-        Err(_) => return None,
-    };
+    // Not running: nothing to say (an agent cannot act on it, and it costs every session tokens).
+    let got: Value = http.get(&url).call().ok()?.into_json().ok()?;
     let events: Vec<Envelope> = serde_json::from_value(got["events"].clone()).ok()?;
     let capped = events.len() >= FETCH;
     // The agent's own failed tool calls are already in front of it; only programs count, and only
@@ -128,14 +116,9 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
     let listed = grouped(&fails);
     let more = more_line(listed.len(), capped, &project, if event == "UserPromptSubmit" { last_seen.as_deref() } else { None });
     let text = if event == "SessionStart" {
-        let mut t = intro(&project, true);
-        if !fails.is_empty() {
-            t.push_str(&format!("\nRecent failures in {project} (last 24 h):\n{}{more}", list(&listed)));
-        }
-        if let Some(f) = fragile_line(http, base, &project, cwd) {
-            t.push_str(&f);
-        }
-        t
+        // Silent unless this checkout has failures: then one line naming the newest, so an agent
+        // asked to fix "what broke last night" knows Glint saw it.
+        session_line(&project, &listed, fails.len(), cwd)?
     } else {
         if fails.is_empty() || last_seen.is_none() {
             return None;
@@ -214,46 +197,35 @@ fn code_lines(http: &ureq::Agent, base: &str, id: &str, cwd: &str) -> String {
     r["lines"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|l| format!("\n{l}")).collect()
 }
 
-/// One line naming the project's most fragile files, only when one of its top three failed at
-/// runtime: quiet otherwise, and never waits for an index (before the first one is built, the
-/// recorded failures rank the files alone).
-fn fragile_line(http: &ureq::Agent, base: &str, project: &str, cwd: &str) -> Option<String> {
-    let url = format!("{base}/v1/fragile?project={}&root={}&limit=3&cached=1", enc(project), enc(cwd));
-    // While a fresh checkout is still being indexed the ranking stands on the recorded failures
-    // alone, which is what this line is about.
-    let r: Value = http.get(&url).call().ok()?.into_json().ok()?;
-    let spots = r["spots"].as_array()?;
-    if !spots.iter().any(|s| s["broke_here"].as_u64().unwrap_or(0) > 0) {
-        return None;
-    }
-    let named: Vec<String> = spots
-        .iter()
-        .map(|s| {
-            let mut why = Vec::new();
-            match s["failures"].as_u64().unwrap_or(0) {
-                0 => {}
-                1 => why.push("failed once".to_owned()),
-                n => why.push(format!("failed {n}×")),
-            }
-            if s["tested"] == false {
-                why.push("no test".into());
-            }
-            let path = s["path"].as_str().unwrap_or("?");
-            if why.is_empty() { path.to_owned() } else { format!("{path} ({})", why.join(", ")) }
+/// SessionStart's one line, or `None` when nothing failed: "Glint saw 3 failures in shop in the
+/// last 24 h; newest KeyError: 'gbp' at fx/convert.py:6 (2 h ago, 3 times). glint_last_error has
+/// its stack and values."
+fn session_line(project: &str, listed: &[(&Envelope, Option<String>)], n: usize, cwd: &str) -> Option<String> {
+    let (e, note) = listed.last()?;
+    let p = &e.payload;
+    let what = match (p["class"].as_str(), p["message"].as_str()) {
+        (Some(c), Some(m)) => format!("{c}: {m}"),
+        (None, Some(m)) => m.to_owned(),
+        (Some(c), None) => c.to_owned(),
+        _ => p["name"].as_str().map_or_else(|| e.kind.clone(), str::to_owned),
+    };
+    let what: String = what.chars().take(100).collect();
+    let (file, line) = throw_site(e);
+    let at = file
+        .map(|f| {
+            let root = Checkouts::new(cwd).root;
+            let short = root.as_ref().and_then(|r| std::path::Path::new(&f).strip_prefix(r).ok().map(|x| x.display().to_string())).unwrap_or(f);
+            format!(" at {short}{}", line.map(|l| format!(":{l}")).unwrap_or_default())
         })
-        .collect();
-    Some(format!("\nMost fragile files here: {}. glint_fragile says why before you change them.", named.join(", ")))
-}
-
-/// What a session learns at its start, whether or not Glint is running. Offline, it says what Glint
-/// records when it runs, so the next sentence (that it is not running) does not contradict it.
-fn intro(project: &str, running: bool) -> String {
-    let records = if running { "records" } else { "records, while it runs," };
-    format!(
-        "Glint (MCP server `glint`) {records} what programs in project `{project}` do: exceptions with their stack and \
-         values, logs, SQL, HTTP calls. When a program, check or test fails, call glint_last_error before reading the \
-         code; to see a value at runtime, add glint(value) (no import in PHP, Python and Node) and read it with glint_wait_for."
-    )
+        .unwrap_or_default();
+    let mins = (chrono::Utc::now() - e.ts).num_minutes();
+    let ago = if mins < 60 { format!("{mins} min ago") } else { format!("{} h ago", mins / 60) };
+    let times = note.as_deref().map(|t| format!(", {t}")).unwrap_or_default();
+    let kinds = if listed.len() > 1 { format!(" ({} kinds)", listed.len()) } else { String::new() };
+    Some(format!(
+        "Glint saw {n} failure{} in {project} in the last 24 h{kinds}; newest {what}{at} ({ago}{times}). glint_last_error has its stack and values.",
+        if n == 1 { "" } else { "s" }
+    ))
 }
 
 /// `\n(12 more not shown: …)` when a list was cut, with the query that lists them all.

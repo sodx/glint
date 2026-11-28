@@ -27,8 +27,9 @@ pub const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05
 const INSTRUCTIONS: &str = "Glint records what programs on this machine actually did: exceptions with their \
 stack and values, logs (also errors a program caught and logged), SQL, HTTP calls, timings, LLM calls. \
 Use it instead of guessing from the code or adding print statements:\n\
-- A program failed, a check or test failed, or a request answered 500: call glint_last_error first, \
-then glint_problems for what keeps failing. Tools read this agent's project (every reply names it).\n\
+- After a program you ran failed, or a Glint hook named a failure: glint_last_error gives the stack, the \
+failing frame's values and what ran before it; glint_problems what keeps failing. Tools read this agent's \
+project (every reply names it).\n\
 - To see a value at runtime, add glint(value) (a global in PHP, Python and Node after `glint install`; \
 no import), run the program, and read it with glint_wait_for. Remove those calls when done.\n\
 - Before changing a function whose failure may come from a caller: glint_callers.\n\
