@@ -48,7 +48,7 @@ macro_rules! sdk_files {
 }
 pub(crate) const JS: &[(&str, &str)] = sdk_files![
     "js/src/index.js", "js/src/encode.js", "js/src/frameworks.js", "js/src/vite.js", "js/src/index.d.ts", "js/package.json",
-    "js/src/react-native-core.js", "js/src/react-native.js", "js/src/metro.cjs", "js/src/metro-transformer.cjs", "js/react-native.js",
+    "js/src/react-native-core.js", "js/src/react-native.js", "js/src/metro.cjs", "js/src/metro-transformer.cjs", "js/src/react-native.d.ts", "js/react-native.js",
 ];
 pub(crate) const PYTHON: &[(&str, &str)] = sdk_files![
     "python/glint/__init__.py", "python/glint/_config.py", "python/glint/_encode.py",

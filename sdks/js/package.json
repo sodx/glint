@@ -15,6 +15,7 @@
       "default": "./src/vite.js"
     },
     "./react-native": {
+      "types": "./src/react-native.d.ts",
       "default": "./src/react-native.js"
     },
     "./metro": {

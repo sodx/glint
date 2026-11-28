@@ -61,7 +61,9 @@ appends Glint's module to React Native's `InitializeCore` in development bundles
 your `index.js` and sees errors from the first line. Release bundles are built exactly as before.
 When `metro.config.js` cannot change, put `import "glint-sdk/react-native";` on the first line of
 `index.js` (with Expo Router, of `app/_layout.tsx`); a release build drops it too. Options:
-`withGlint(config, { project, url, deviceUrl, lanPort, adbReverse })`.
+`withGlint(config, { project, url, deviceUrl, lanPort, adbReverse })`. In TypeScript, add `"glint-sdk/react-native"` to
+`compilerOptions.types` for the global `glint()`. In a release bundle `glint` is not defined, so
+markers that may ship belong behind `if (__DEV__)`.
 
 The app sends events to glintd the way it reached Metro:
 
