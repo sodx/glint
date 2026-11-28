@@ -65,7 +65,8 @@ Fragile code map (`crates/glint-index`, ADR 0006, `docs/design/fragile-map.md`):
 files by runtime failures (where they broke, stacks, recency), slow queries, git churn, fan-in and
 test mentions. Lexical index (regex per language family, no tree-sitter) of the git checkout an
 event points into, cached in memory by checkout and HEAD, built on blocking threads. Served as
-`GET /v1/fragile`, MCP `glint_fragile`, `glint fragile`, the Fragile view (`f`), and one quiet line
+`GET /v1/fragile`, MCP `glint_fragile`, `glint fragile`, the Fragile view (`f`, with a Code map
+tab: every file as a tree, levels in `glint-index::map`, `GET /v1/codemap`, MCP `glint_code_map`), and one quiet line
 in `glint hook`'s session start (`cached=1`, never waits). `/v1/source` and `/v1/open` also take
 `project` + `file` for indexed files only.
 

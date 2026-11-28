@@ -550,10 +550,10 @@ export default { plugins: [glint()] };""", "js")}
 <tr><td><code>glint_pauses</code>, <code>glint_resume</code></td><td>answer a program stopped at <code>pause()</code></td></tr>
 <tr><td><code>glint_annotate</code>, <code>glint_show</code></td><td>leave a note on an event; show you markdown or a diagram</td></tr>
 <tr><td><code>glint_llm_calls</code>, <code>glint_clear</code></td><td>LLM calls with tokens and cost; start a clean view</td></tr>
-<tr><td><code>glint_fragile</code></td><td>the project's files most likely to break next, and why</td></tr>
+<tr><td><code>glint_fragile</code>, <code>glint_code_map</code></td><td>the project's files most likely to break next, and why; the folder tree with them marked</td></tr>
 </table>
 <h3>Fragile code</h3>
-<p>Press <kbd>F</kbd> for the files of this project most likely to break next. Glint ranks them by what failed when they ran (where a failure broke counts most, then the files on its stack, recent ones more than old ones), slow queries, how often git says they changed in 90 days, how many other files use them, and whether any test mentions them. Each row says why in words; <b>Last failure</b> opens the newest failure, the arrow opens the file in your editor. Glint reads the git checkout that your events point into, only on this machine; nothing is sent anywhere. Agents ask with <code>glint_fragile</code>, and when a session starts Claude Code hears the top files if one of them failed.</p>
+<p>Press <kbd>F</kbd> for the files of this project most likely to break next. Glint ranks them by what failed when they ran (where a failure broke counts most, then the files on its stack, recent ones more than old ones), slow queries, how often git says they changed in 90 days, how many other files use them, and whether any test mentions them. Each row says why in words; <b>Last failure</b> opens the newest failure, the arrow opens the file in your editor. <b>Code map</b> shows the same evidence as a tree of every file in the repository: <i>high</i> where something broke, <i>medium</i> on a failing stack, with slow queries or a very high score, <i>low</i> for files that change a lot, are used widely or have no test. Click a marked file for its reasons. Glint reads the git checkout that your events point into, only on this machine; nothing is sent anywhere. Agents ask with <code>glint_fragile</code>, and when a session starts Claude Code hears the top files if one of them failed.</p>
 {cmd("glint fragile")}
 {cmd("glint fragile app/services/pricing.py")}
 <h3>Does the agent use it?</h3>

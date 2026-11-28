@@ -262,6 +262,16 @@ pub fn definitions() -> Value {
             "annotations": { "readOnlyHint": true }
         },
         {
+            "name": "glint_code_map",
+            "title": "Code map",
+            "description": "The project's source files as a folder tree with the fragile ones highlighted (HIGH / medium / low, from runtime failures, slow queries, git churn, use and missing tests) and why. Folders with nothing fragile are summed up; pass path=<folder> to list one folder in full.",
+            "inputSchema": { "type": "object", "properties": {
+                "project": { "type": "string", "description": "Project to map. Default: the project this agent works in." },
+                "path": { "type": "string", "description": "A folder (relative to the repository) to list in full." }
+            }},
+            "annotations": { "readOnlyHint": true }
+        },
+        {
             "name": "glint_clear",
             "title": "Start a fresh view",
             "description": "Clear the human's live view (stored events are kept) and get a cursor: pass it as `after` to glint_events to see only what happens next.",
@@ -318,6 +328,7 @@ pub async fn call(hub: &Hub, name: &str, a: Value, ctx: &Ctx) -> Result<String, 
         "glint_clear" => clear(hub, args(a)?, ctx).await,
         "glint_llm_calls" => llm_calls(hub, args(a)?, ctx).await,
         "glint_fragile" => fragile(hub, args(a)?, ctx).await,
+        "glint_code_map" => code_map(hub, args(a)?, ctx).await,
         other => Err(format!("unknown tool `{other}`")),
     }
 }
@@ -734,4 +745,18 @@ async fn fragile(hub: &Hub, a: FragileArgs, ctx: &Ctx) -> Result<String, String>
     let req = glint_index::Request { project, root, path: path.clone(), limit: Some(a.limit.unwrap_or(10).clamp(1, 50)), cached: false };
     let r = glint_index::report(hub, &req).await?;
     Ok(format!("{}{}", s.head(), glint_index::text::render(&r, path.as_deref())))
+}
+
+async fn code_map(hub: &Hub, a: FragileArgs, ctx: &Ctx) -> Result<String, String> {
+    let s = scope(hub, a.project.clone(), ctx).await?;
+    let project = match s {
+        Scope::Unknown(t) => return Ok(t),
+        Scope::All { .. } => return Ok("The code map is per project: call again with project=<name>.".into()),
+        Scope::One { ref project, .. } => project.clone(),
+    };
+    let root = if a.project.as_deref().is_none_or(|p| Some(p) == ctx.project.as_deref()) { ctx.root.clone() } else { None };
+    let path = a.path.filter(|p| !p.trim().is_empty());
+    let req = glint_index::Request { project, root, path: path.clone(), limit: None, cached: false };
+    let m = glint_index::map::code_map(hub, &req).await?;
+    Ok(format!("{}{}", s.head(), glint_index::map::render(&m, path.as_deref())))
 }

@@ -239,6 +239,7 @@ cost. Every tool returns compact projections first and full payloads only on req
 | `glint_llm_calls` | Lists LLM calls with tokens, cost and latency. Diffs the prompts of two calls. |
 | `glint_annotate` | Pins or notes an event or run ("root cause here"), visible to the human in the UI. |
 | `glint_clear` | Marks a fresh start ("everything after this is my experiment"). |
+| `glint_code_map` | The project's files as a folder tree with the fragile ones marked high / medium / low. |
 | `glint_fragile` | Ranks the project's files by how likely they are to break next: runtime failures plus a light static map of the git checkout (`glint-index`, ADR 0006, `docs/design/fragile-map.md`). |
 
 MCP resources expose `glint://run/<id>` and `glint://event/<id>`, so agents can attach them as context. A

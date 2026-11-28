@@ -43,7 +43,7 @@ async fn handshake_and_listing() {
     assert!(s.handle(json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).await.is_none());
     let tools = s.handle(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).await.unwrap();
     let names: Vec<_> = tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names.len(), 13);
+    assert_eq!(names.len(), 14);
     assert!(names.contains(&"glint_last_error") && names.contains(&"glint_resume") && names.contains(&"glint_fragile"));
     for t in tools["result"]["tools"].as_array().unwrap() {
         assert_eq!(t["inputSchema"]["type"], "object", "{}", t["name"]);
@@ -338,4 +338,9 @@ async fn fragile_ranks_failing_files_in_a_few_lines() {
     assert!(t.len() < 1200, "token-budgeted: {} bytes", t.len());
     let (t, _) = call(&s, "glint_fragile", json!({"project": "*"})).await;
     assert!(t.contains("per project"), "{t}");
+    let (t, err) = call(&s, "glint_code_map", json!({"project": "shop"})).await;
+    assert!(!err, "{t}");
+    assert!(t.contains("Fragile: 1 high, 1 medium, 0 low."), "{t}");
+    assert!(t.contains("/srv/shop/app/ (2 files)\n  medium checkout.py "), "{t}");
+    assert!(t.contains("\n  HIGH pricing.py 4.4 — 2 failures"), "{t}");
 }

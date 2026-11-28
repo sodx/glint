@@ -28,7 +28,8 @@ Each milestone ends with something a person can use. The order is a guide, not a
 - Tree view of agent steps → tool calls in the UI (events carry `parent` already).
 - ✅ Fragile code map (`glint-index`, ADR 0006): files ranked by runtime failures, churn, fan-in
   and test mentions; Fragile view (`f`), MCP `glint_fragile`, `GET /v1/fragile`, `glint fragile`,
-  one line in Claude Code's session start. Next: fan-in from graphify / codebase-memory when present,
+  one line in Claude Code's session start; Code map view (tree with fragile files marked),
+  `GET /v1/codemap`, MCP `glint_code_map`. Next: fan-in from graphify / codebase-memory when present,
   function-level churn, score history.
 
 ## M3: LLM observability (in progress)

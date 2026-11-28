@@ -106,6 +106,25 @@ async fn ranks_the_failing_file_first_with_reasons() {
     assert!(d.contains("discount:7 no test"), "{d}");
     assert!(d.contains("Failing events, newest first: "), "{d}");
 
+    let m = map::code_map(&hub, &Request { project: name.into(), ..Request::default() }).await.unwrap();
+    let paths: Vec<&str> = m.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["app/checkout.py", "app/orders.py", "app/pricing.py", "tests/test_checkout.py"], "every file, tests marked");
+    let pricing = m.files.iter().find(|f| f.path == "app/pricing.py").unwrap();
+    assert_eq!(pricing.level, Some(map::Level::High));
+    let checkout = m.files.iter().find(|f| f.path == "app/checkout.py").unwrap();
+    assert_eq!(checkout.level, Some(map::Level::Medium), "on a failing stack");
+    let orders = m.files.iter().find(|f| f.path == "app/orders.py").unwrap();
+    assert_eq!(orders.level, Some(map::Level::Medium), "slow queries");
+    assert!(pricing.spot.as_ref().is_some_and(|s| s.failures == 3));
+    assert!(m.files[3].test && m.files[3].spot.is_none());
+    let t = map::render(&m, None);
+    assert!(t.contains("app/ (3 files)\n"), "{t}");
+    assert!(t.contains("  HIGH pricing.py "), "{t}");
+    assert!(t.contains("1 other folders (1 files) have nothing fragile."), "{t}");
+    let sub = map::code_map(&hub, &Request { project: name.into(), path: Some("tests".into()), ..Request::default() }).await.unwrap();
+    assert_eq!(sub.files.len(), 1);
+    assert!(map::render(&sub, Some("tests")).contains("  test_checkout.py (test)"));
+
     assert_eq!(resolve_file(name, "app/pricing.py"), Some(dir.join("app/pricing.py")));
     assert_eq!(resolve_file(name, "../etc/passwd"), None);
     assert_eq!(resolve_file("other", "app/pricing.py"), None);

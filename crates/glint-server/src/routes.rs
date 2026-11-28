@@ -83,6 +83,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/open", post(crate::source::open))
         .route("/v1/editors", get(crate::source::editors))
         .route("/v1/fragile", get(fragile))
+        .route("/v1/codemap", get(codemap))
         .route("/v1/agents/stats", get(agent_stats))
         .route("/v1/agents/reads", get(agent_reads))
         .route("/v1/agents/activity", post(agent_activity))
@@ -119,6 +120,20 @@ async fn fragile(State(hub): State<Hub>, QueryParams(r): QueryParams<glint_index
         Ok(rep) => {
             let text = glint_index::text::render(&rep, r.path.as_deref());
             let mut body = serde_json::to_value(&rep).unwrap_or_default();
+            body["text"] = json!(text);
+            Json(body).into_response()
+        }
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+/// `GET /v1/codemap?project=&root=&path=&cached=`: every source file of the project's checkout as
+/// a tree, the fragile ones highlighted (same evidence as `/v1/fragile`), with the agents' `text`.
+async fn codemap(State(hub): State<Hub>, QueryParams(r): QueryParams<glint_index::Request>) -> Response {
+    match glint_index::map::code_map(&hub, &r).await {
+        Ok(m) => {
+            let text = glint_index::map::render(&m, r.path.as_deref());
+            let mut body = serde_json::to_value(&m).unwrap_or_default();
             body["text"] = json!(text);
             Json(body).into_response()
         }

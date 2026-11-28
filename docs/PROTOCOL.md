@@ -154,7 +154,7 @@ continues.
 `POST /mcp` speaks the Model Context Protocol (Streamable HTTP, JSON responses). Tools:
 `glint_runs`, `glint_events`, `glint_event`, `glint_last_error`, `glint_wait_for`,
 `glint_pauses`, `glint_resume`, `glint_annotate`, `glint_show`, `glint_clear`, `glint_llm_calls`,
-`glint_fragile`. `glint mcp` serves
+`glint_fragile`, `glint_code_map`. `glint mcp` serves
 the same tools over stdio. Agent annotations are `core.update` events with `meta.note`.
 
 The answer to `initialize` carries an `Mcp-Session-Id` of the form `glint-<n>-<client name>`;
@@ -189,6 +189,7 @@ Each of these needs `X-Glint: 1` (§1).
 | `GET /v1/projects` | every project with stored events, most recently active first: `{project, runs, failing, last}` (`failing`: runs with an error) |
 | `GET /v1/source?event=&frame=` | the lines around an event's call site, or around `payload.frames[frame]`: `{file, line, start, lines}`. Only files an event names, or `?project=&file=&line=` for a source file of the project's checkout that the fragile map indexed (ADR 0006). |
 | `GET /v1/fragile?project=&root=&path=&limit=&cached=` | the fragile code map (`docs/design/fragile-map.md`): `{project, root, root_from, files, git, truncated, pending, indexed_at, failures, window_days, headline, more, spots: [{path, score, parts: {runtime, churn, fan_in, untested}, reasons, failures, broke_here, slow_queries, last_failure?, last_event?, last_frame?, last_line?, last_what?, events, commits, last_change?, fan_in, tested, lines, functions: [{name, line?, failures, tested}], indexed}], text}`. `root`: a folder of the project's checkout (else the newest event's); `path`: one file's detail or a folder prefix; `cached=1` never waits for indexing (`pending` says one is running); `text` is what `glint_fragile` returns. |
+| `GET /v1/codemap?project=&root=&path=&cached=` | every source file of the project's checkout (or under the folder `path`), sorted: `{project, root, root_from, git, pending, indexed_at, headline, counts: {high, medium, low}, truncated, files: [{path, level?, test?, lines?, spot?}], text}`. `level` is `high` (broke there), `medium` (on a failing stack, slow queries, or score ≥ 7) or `low` (score ≥ 5); `spot` is that file's `/v1/fragile` entry. `text` is what `glint_code_map` returns. |
 | `POST /v1/open?event=&frame=&editor=` | opens that place in the editor (vscode, cursor, windsurf, zed, phpstorm, idea, webstorm, pycharm, sublime; default `GLINT_EDITOR`, else the first installed) |
 | `POST /v1/expect` | `{expect: [..], ordered?, no_errors?, project?, run?, after?, lookback_s?, timeout_s?}` returns `{pass, steps: [{expect, met, matched, needed, events}], failure?, events_seen, report}`. It waits until decided or timeout (syntax: `crates/glint-core/src/expect.rs`). |
 | `GET /v1/editors` | editors found on this machine, the default first |

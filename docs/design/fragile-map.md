@@ -97,6 +97,16 @@ wait.
   path, reason chips; failing rows open their last failure, every row can open the file in the
   editor. Component in `/gallery`.
 
+## Code map view
+
+The same evidence as a tree: `GET /v1/codemap` lists every indexed file with a level (`high` where
+something broke; `medium` on a failing stack, with slow queries, or score ≥ 7; `low` for score ≥ 5),
+so a young repository where every file churns is not painted all over. The Fragile sheet has a
+Ranking / Code map switch; folders with a high or medium file start open, single-child folder chains
+are folded, a marked file opens its ranking row in place, a plain one opens in the editor. MCP
+`glint_code_map {project, path?}` prints folders with their file counts and only the marked files,
+sums the quiet folders in one line, and lists one folder in full when `path` names it.
+
 ## Left to the builder / later
 
 - graphify / codebase-memory fan-in when their index exists.

@@ -7,6 +7,7 @@
 
 pub mod git;
 pub mod index;
+pub mod map;
 pub mod runtime;
 pub mod scan;
 pub mod text;
@@ -273,12 +274,18 @@ pub async fn find_root(hub: &Hub, project: &str, hint: Option<&str>) -> (Option<
     (None, "no event of this project names a folder on this machine".into())
 }
 
-/// The fragile map of `req.project`.
-pub async fn report(hub: &Hub, req: &Request) -> Result<Report, String> {
-    let project = req.project.trim();
-    if project.is_empty() || project == "*" {
-        return Err("the fragile map is per project: name one".into());
-    }
+/// What both views stand on: the checkout's index (when there is one) and the runtime evidence.
+pub(crate) struct Evidence {
+    pub now: DateTime<Utc>,
+    pub root: Option<PathBuf>,
+    pub root_from: String,
+    pub ix: Option<std::sync::Arc<Index>>,
+    pub pending: bool,
+    pub rt: HashMap<String, FileRuntime>,
+    pub in_window: usize,
+}
+
+pub(crate) async fn evidence(hub: &Hub, project: &str, req: &Request) -> Result<Evidence, String> {
     let now = Utc::now();
     let (root, root_from) = find_root(hub, project, req.root.as_deref()).await;
     let (ix, pending) = match &root {
@@ -294,6 +301,16 @@ pub async fn report(hub: &Hub, req: &Request) -> Result<Report, String> {
     let queries = hub.query(slow).await.map_err(|e| e.to_string())?;
     let rt = runtime::collect(ix.as_deref(), &failures, &queries, now);
     let in_window = failures.iter().filter(|e| runtime::is_failure(e) && (now - e.ts).num_days() < runtime::WINDOW_DAYS).count();
+    Ok(Evidence { now, root, root_from, ix, pending, rt, in_window })
+}
+
+/// The fragile map of `req.project`.
+pub async fn report(hub: &Hub, req: &Request) -> Result<Report, String> {
+    let project = req.project.trim();
+    if project.is_empty() || project == "*" {
+        return Err("the fragile map is per project: name one".into());
+    }
+    let Evidence { now, root, root_from, ix, pending, rt, in_window } = evidence(hub, project, req).await?;
     let mut spots = rank(ix.as_deref(), &rt, now);
 
     if let Some(p) = req.path.as_deref().map(|p| p.trim().trim_start_matches("./")).filter(|p| !p.is_empty()) {
@@ -345,7 +362,7 @@ pub async fn report(hub: &Hub, req: &Request) -> Result<Report, String> {
     })
 }
 
-fn headline(spots: &[Spot], failures: usize, indexed: bool, pending: bool, have_root: bool, now: DateTime<Utc>) -> String {
+pub(crate) fn headline(spots: &[Spot], failures: usize, indexed: bool, pending: bool, have_root: bool, now: DateTime<Utc>) -> String {
     let failing: Vec<&Spot> = spots.iter().filter(|s| s.broke_here > 0).collect();
     if let Some(top) = failing.iter().max_by(|a, b| a.broke_here.cmp(&b.broke_here).then(a.score.total_cmp(&b.score))) {
         let last = top.last_failure.as_deref().and_then(|t| DateTime::parse_from_rfc3339(t).ok()).map(|t| format!(", last {}", ago(t.with_timezone(&Utc), now))).unwrap_or_default();
