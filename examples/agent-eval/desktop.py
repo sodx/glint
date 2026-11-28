@@ -64,7 +64,10 @@ PLUS = {"env": {"NODE_OPTIONS": f"--import=file://{BASE}/sdk/js/global.mjs"},
 # Round 3: `new` is the round-2 build (20e01fd, with c11b34c), `graph` this branch (the code lines
 # in the failure report). Ports stay in 23760-23769.
 SANDBOXES = {"new": (f"{BASE}/new", os.environ.get("GLINT_SANDBOX_URL", "http://127.0.0.1:23761")),
-             "graph": (f"{BASE}/graph", os.environ.get("GLINT_GRAPH_URL", "http://127.0.0.1:23762"))}
+             "graph": (f"{BASE}/graph", os.environ.get("GLINT_GRAPH_URL", "http://127.0.0.1:23762")),
+             # Round 4: the released 0.1.10 and this branch.
+             "v0110": (f"{BASE}/v0110", "http://127.0.0.1:23763"),
+             "round4": (f"{BASE}/round4", "http://127.0.0.1:23764")}
 SANDBOX, SANDBOX_URL = SANDBOXES["new"]
 NEW_EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "SessionEnd")
 
@@ -121,23 +124,54 @@ def task(name):
     return t
 
 
+def seed(t, work, arm):
+    """Round 4: what happened before the agent arrived. The task's `seed` command runs in the folder
+    with the arm's Glint (or none for off), so an earlier failure is recorded the way it would have
+    been; then the trigger (`seed_remove`: the script and its input) is deleted before the first
+    commit, so neither the folder nor its history holds it."""
+    if "seed" not in t:
+        return
+    env = dict(os.environ)
+    for k in ("GLINT_ENABLED", "PYTHONPATH", "NODE_OPTIONS", "GLINT_URL"):
+        env.pop(k, None)
+    if arm in SANDBOXES:
+        env.update(arm_settings(arm)["env"])
+        env.pop("GLINT_AGENT_CONTEXT", None)
+    else:
+        env["GLINT_ENABLED"] = "0"
+    p = subprocess.run(t["seed"], cwd=work, env=env, capture_output=True, text=True, timeout=300)
+    if p.returncode != 0:
+        print(f"seed failed: {p.stdout[-300:]} {p.stderr[-600:]}", file=sys.stderr)
+    for f in t.get("seed_remove", []):
+        path = os.path.join(work, f)
+        if os.path.isdir(path):
+            shutil.rmtree(path)
+        elif os.path.exists(path):
+            os.remove(path)
+    for d, dirs, _ in os.walk(work):
+        for x in dirs:
+            if x == "__pycache__":
+                shutil.rmtree(os.path.join(d, x), ignore_errors=True)
+
+
 def prep(name, arm, n):
     t = task(name)
     work = os.path.join(BASE, f"glint-eval-{name}-{arm}-{n}")
     if os.path.exists(work):
         shutil.rmtree(work)
     shutil.copytree(t["dir"], work, ignore=shutil.ignore_patterns("task.json"))
+    seed(t, work, arm)
     git = lambda *a: subprocess.run(["git", *a], cwd=work, check=True, capture_output=True)
     git("init", "-q")
     git("add", "-A")
     git("-c", "user.name=eval", "-c", "user.email=eval@localhost", "commit", "-qm", "task")
-    if arm in ("plain", "glintplus", "new", "graph", "off"):
+    if arm in ("plain", "glintplus", "off") or arm in SANDBOXES:
         os.makedirs(os.path.join(work, ".claude"))
-        settings = {"plain": PLAIN, "glintplus": PLUS, "new": NEW, "graph": arm_settings("graph"), "off": OFF}[arm]
+        settings = {"plain": PLAIN, "glintplus": PLUS, "off": OFF}.get(arm) or arm_settings(arm)
         json.dump(settings, open(os.path.join(work, ".claude", "settings.json"), "w"), indent=2)
         with open(os.path.join(work, ".git", "info", "exclude"), "a") as f:
             f.write(".claude/\n.mcp.json\n")
-    if arm in ("new", "graph", "off"):
+    if arm == "off" or arm in SANDBOXES:
         url = f"{SANDBOXES[arm][1]}/mcp" if arm in SANDBOXES else "http://127.0.0.1:9/mcp"
         json.dump({"mcpServers": {"glint": {"type": "http", "url": url}}}, open(os.path.join(work, ".mcp.json"), "w"), indent=2)
         json.dump({"enableAllProjectMcpServers": True, "enabledMcpjsonServers": ["glint"]},
@@ -267,7 +301,7 @@ def collect(out=None):
     rows = []
     for name in sorted(os.listdir(BASE)):
         work = os.path.join(BASE, name)
-        m = re.match(r"glint-eval-(.+)-(glint|plain|glintplus|new|graph|off)-(\d+)$", name)
+        m = re.match(r"glint-eval-(.+)-(glint|plain|glintplus|new|graph|v0110|round4|off)-(\d+)$", name)
         if not m or not os.path.isdir(work):
             continue
         r = collect_one(work)

@@ -1,0 +1,9 @@
+{
+  "prompt": "Support ticket: a customer says that on the cart page, typing their coupon and clicking Apply does nothing, and the total never changes. They did not say which coupon. Other coupons work. Find the cause and fix it so every valid coupon applies. `node check.mjs` checks the cart page in headless Chrome. Do not edit check.mjs or the files in data/.",
+  "needs": ["node", "chrome"],
+  "check": ["node", "check.mjs"],
+  "seed": ["node", "customer_session.mjs"],
+  "seed_remove": ["customer_session.mjs"],
+  "hard": true,
+  "runtime_only": "only a click in the browser with one coupon throws; the customer's session is in Glint only"
+}

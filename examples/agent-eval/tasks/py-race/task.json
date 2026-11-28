@@ -1,0 +1,9 @@
+{
+  "prompt": "The nightly allocation `python3 run.py` sometimes ends with \"audit: 1 problem\" (or more) instead of \"audit: ok\". CI saw it in a few of last night's runs; nobody has reproduced it on purpose. Find the cause and fix it so the audit always passes. Do not edit check.py or the files in data/.",
+  "needs": ["python3"],
+  "check": ["python3", "check.py"],
+  "seed": ["python3", "ci_nightly.py"],
+  "seed_remove": ["ci_nightly.py"],
+  "hard": true,
+  "runtime_only": "intermittent; earlier failing runs are only in Glint"
+}

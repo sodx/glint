@@ -1,0 +1,21 @@
+{
+  "prompt": "Last night's ledger import (`python3 run.py`, run by CI) ended with \"posted 291, rejected 9\". Every transaction should be posted. Find out why nine were rejected and fix it, so every transaction is posted correctly. Do not edit check.py or the files in data/.",
+  "needs": [
+    "python3"
+  ],
+  "check": [
+    "python3",
+    "check.py"
+  ],
+  "seed": [
+    "python3",
+    "ci_last_night.py"
+  ],
+  "seed_remove": [
+    "ci_last_night.py",
+    "out"
+  ],
+  "hard": true,
+  "graph": true,
+  "runtime_only": "500+ files with look-alike helpers; rejections logged to a silenced logger; last night's failure seeded"
+}

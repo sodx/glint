@@ -12,7 +12,7 @@ from types import FrameType
 from typing import Any, Dict, Optional
 
 TOTAL = 300  # bytes of names and reprs over both frames
-ONE = 60  # characters per value
+ONE = 120  # characters per value
 _SECRET = re.compile(r"pass|secret|token|api_?key|auth|cookie|session|credential|private", re.I)
 
 
@@ -24,9 +24,9 @@ def short(v: Any, depth: int = 0) -> str:
             r = repr(v[:ONE])
         elif isinstance(v, dict):
             items = []
-            for k, x in list(v.items())[:4]:
+            for k, x in list(v.items())[:8]:
                 items.append(f"{k!r}: {'[redacted]' if isinstance(k, str) and _SECRET.search(k) else (short(x, depth + 1) if depth < 1 else '…')}")
-            r = "{" + ", ".join(items) + (", …" if len(v) > 4 else "") + "}"
+            r = "{" + ", ".join(items) + (", …" if len(v) > 8 else "") + "}"
         elif isinstance(v, (list, tuple, set, frozenset)):
             seq = list(v)[:3]
             inner = ", ".join(short(x, depth + 1) if depth < 1 else "…" for x in seq)
@@ -35,7 +35,7 @@ def short(v: Any, depth: int = 0) -> str:
             fields = getattr(v, "__dict__", None)
             name = type(v).__name__
             if isinstance(fields, dict) and depth < 1:
-                parts = [f"{k}={'[redacted]' if _SECRET.search(k) else short(x, depth + 1)}" for k, x in list(fields.items())[:4] if not k.startswith("_")]
+                parts = [f"{k}={'[redacted]' if _SECRET.search(k) else short(x, depth + 1)}" for k, x in list(fields.items())[:6] if not k.startswith("_")]
                 r = f"{name}({', '.join(parts)})"
             else:
                 r = f"<{name}>"

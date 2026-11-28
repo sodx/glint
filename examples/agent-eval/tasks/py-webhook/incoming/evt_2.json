@@ -1,0 +1,1 @@
+{"id": "evt_1Pq9F", "type": "payment.succeeded", "data": {"object": {"id": "pay_3Kr2", "amount": 6490, "currency": "eur", "payment_link": "plink_77", "metadata": {}, "client_reference_id": "o-1042"}}}

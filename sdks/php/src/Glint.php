@@ -236,18 +236,18 @@ final class Glint
         } elseif (is_int($v) || is_float($v)) {
             $r = (string) $v;
         } elseif (is_string($v)) {
-            $r = "'" . substr($v, 0, 60) . "'";
+            $r = "'" . substr($v, 0, 120) . "'";
         } elseif (is_array($v)) {
             $parts = [];
-            foreach (array_slice($v, 0, 4, true) as $k => $x) {
+            foreach (array_slice($v, 0, 8, true) as $k => $x) {
                 $val = is_string($k) && preg_match(self::SECRET, $k) ? '[redacted]' : ($depth < 1 ? self::short($x, $depth + 1) : '…');
                 $parts[] = (is_string($k) ? "'{$k}' => " : '') . $val;
             }
-            $r = '[' . implode(', ', $parts) . (count($v) > 4 ? ', …' : '') . ']';
+            $r = '[' . implode(', ', $parts) . (count($v) > 8 ? ', …' : '') . ']';
         } elseif (is_object($v)) {
             $parts = [];
             if ($depth < 1) {
-                foreach (array_slice(get_object_vars($v), 0, 4, true) as $k => $x) {
+                foreach (array_slice(get_object_vars($v), 0, 6, true) as $k => $x) {
                     $parts[] = $k . '=' . (preg_match(self::SECRET, (string) $k) ? '[redacted]' : self::short($x, $depth + 1));
                 }
             }
@@ -255,7 +255,7 @@ final class Glint
         } else {
             $r = get_debug_type($v);
         }
-        return strlen($r) <= 60 ? $r : substr($r, 0, 59) . '…';
+        return strlen($r) <= 120 ? $r : substr($r, 0, 119) . '…';
     }
 
     /** @return array<string, mixed> */

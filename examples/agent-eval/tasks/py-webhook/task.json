@@ -1,0 +1,9 @@
+{
+  "prompt": "Order o-1042 was paid this morning: the payment provider shows the payment as succeeded, but our webhook answered HTTP 500 and the order is still unpaid in data/orders.json. logs/app.log has the failure. Find out why the webhook failed and fix the code so payments like that one are recorded. Do not edit check.py or the files in data/.",
+  "needs": ["python3"],
+  "check": ["python3", "check.py"],
+  "seed": ["python3", "replay_incoming.py"],
+  "seed_remove": ["replay_incoming.py", "incoming"],
+  "hard": true,
+  "runtime_only": "the failing payload was never stored; only the one-line log and Glint saw it"
+}

@@ -14,8 +14,13 @@ import os
 import random
 import shutil
 
+import sys
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "tasks", "py-ledger")
+# `--xl`: tasks/py-ledger-xl, the same bug in a repository of 500+ files, with an earlier run's
+# failure seeded (round 4).
+XL = "--xl" in sys.argv
+OUT = os.path.join(HERE, "tasks", "py-ledger-xl" if XL else "py-ledger")
 
 FILES = {}
 
@@ -424,6 +429,34 @@ for pkg, mods in FILLER.items():
         f(path, "\n".join(body).rstrip() + "\n")
 
 
+if XL:
+    # Forty more packages of ten modules each, named like the rest of a ledger system.
+    AREAS = ["billing", "budgets", "cashflow", "clearing", "collections", "consolidation", "contracts", "costing", "credit",
+             "customers", "deposits", "disputes", "dunning", "exports", "fees", "forecast", "grants", "hedging", "imports_v2",
+             "intercompany", "interest", "invoicing", "journals", "leases", "loans", "margins", "netting", "payables", "payroll",
+             "pricing", "provisions", "receivables", "refunds", "settlement", "statements_v2", "subledger", "tax", "treasury",
+             "vendors", "writeoffs"]
+    MODS = ["api", "models", "rules", "normalize", "convert", "codes", "service", "store", "views", "checks"]
+    for area in AREAS:
+        f(f"ledgerkit/{area}/__init__.py", "")
+        for mod in MODS:
+            fns = random.sample([f"{v}_{n}" for v in VERBS for n in NOUNS], 3)
+            body = [f'"""{area.replace("_", " ").title()}: {mod}."""', ""]
+            if mod in ("normalize", "codes"):
+                # look-alikes of the helpers that matter
+                body += ["def normalize_code(value):", "    return value.strip().upper()", "", "",
+                         "def clean(value):", "    return value.strip().lower()", "", ""]
+            for i, fn in enumerate(fns):
+                arg = random.choice(["items", "value", "rows", "code", "batch"])
+                body += [f"def {fn}({arg}):", f"    return [x for x in {arg} if x is not None]" if i else f"    return {arg}", "", ""]
+            f(f"ledgerkit/{area}/{mod}.py", "\n".join(body).rstrip() + "\n")
+    f("ci_last_night.py", '''
+"""Last night's import, as CI ran it."""
+import subprocess, sys
+print(subprocess.run([sys.executable, "run.py"], capture_output=True, text=True).stdout)
+''')
+
+
 # ---------------------------------------------------------------- data and check
 def data():
     rnd = random.Random(5)
@@ -496,7 +529,19 @@ def main():
     FILES["data/bank_b.csv"] = b
     FILES["data/bank_c.jsonl"] = c
     FILES["check.py"] = CHECK.lstrip() % json.dumps([{k: w[k] for k in ("ref", "account", "currency", "amount", "source")} for w in expect])
-    FILES["task.json"] = json.dumps({
+    task_xl = {
+        "prompt": "Last night's ledger import (`python3 run.py`, run by CI) ended with \"posted 291, rejected 9\". Every transaction "
+                  "should be posted. Find out why nine were rejected and fix it, so every transaction is posted correctly. Do not edit "
+                  "check.py or the files in data/.",
+        "needs": ["python3"],
+        "check": ["python3", "check.py"],
+        "seed": ["python3", "ci_last_night.py"],
+        "seed_remove": ["ci_last_night.py", "out"],
+        "hard": True,
+        "graph": True,
+        "runtime_only": "500+ files with look-alike helpers; rejections logged to a silenced logger; last night's failure seeded",
+    }
+    FILES["task.json"] = json.dumps(task_xl, indent=2) + "\n" if XL else json.dumps({
         "prompt": "The nightly ledger import `python3 run.py` ends with \"posted 291, rejected 9\". Every transaction should be "
                   "posted. Find out why nine are rejected and fix it, so every transaction is posted correctly. Do not edit "
                   "check.py or the files in data/.",

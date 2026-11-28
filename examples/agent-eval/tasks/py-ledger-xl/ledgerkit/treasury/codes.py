@@ -1,0 +1,20 @@
+"""Treasury: codes."""
+
+def normalize_code(value):
+    return value.strip().upper()
+
+
+def clean(value):
+    return value.strip().lower()
+
+
+def resolve_period(items):
+    return items
+
+
+def split_items(items):
+    return [x for x in items if x is not None]
+
+
+def resolve_items(items):
+    return [x for x in items if x is not None]

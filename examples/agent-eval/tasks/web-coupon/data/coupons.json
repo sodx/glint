@@ -1,0 +1,6 @@
+{
+  "WELCOME10": {"kind": "percent", "value": 10, "min_order_cents": 5000},
+  "FIVEOFF": {"kind": "fixed", "value": 500, "min_order_cents": 3000},
+  "SPRING15": {"kind": "percent", "value": 15},
+  "OLD20": {"kind": "percent", "value": 20, "expired": true}
+}

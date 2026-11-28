@@ -11,7 +11,7 @@
 // an inspector is already attached (a developer's debugger) or in worker threads.
 export const VARS = Symbol.for("glint.vars");
 const TOTAL = 300;
-const ONE = 60;
+const ONE = 120;
 const SECRET = /pass|secret|token|api_?key|auth|cookie|session|credential|private/i;
 const MAX_PER_SECOND = 200;
 
@@ -44,11 +44,11 @@ export function short(v) {
       if (v.subtype === "null") return "null";
       const p = v.preview;
       if (!p || !p.properties) return clip(v.description || v.className || "Object");
-      const parts = p.properties.slice(0, 4).map((x) => {
+      const parts = p.properties.slice(0, 8).map((x) => {
         const val = SECRET.test(x.name) ? "[redacted]" : x.type === "string" ? JSON.stringify(x.value) : x.value ?? x.type;
         return v.subtype === "array" ? val : `${x.name}: ${val}`;
       });
-      const more = p.overflow || p.properties.length > 4 ? ", …" : "";
+      const more = p.overflow || p.properties.length > 8 ? ", …" : "";
       if (v.subtype === "array") return clip(`[${parts.join(", ")}${more}]`);
       const name = v.className && v.className !== "Object" ? v.className + " " : "";
       return clip(`${name}{${parts.join(", ")}${more}}`);
