@@ -285,3 +285,41 @@ async fn prompts_mark_the_turn_even_with_agent_context_off() {
     })
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shell_command_hears_what_failed_while_it_ran_and_the_stop_guard_still_does() {
+    let addr = start().await;
+    let url = format!("http://{addr}");
+    let home = sandbox_home("after-command");
+    blocking(move || {
+        let start = r#"{"hook_event_name":"SessionStart","session_id":"t1","cwd":"/a/shop"}"#;
+        let bash = r#"{"hook_event_name":"PostToolUse","session_id":"t1","cwd":"/a/shop","tool_name":"Bash","tool_input":{"command":"php check.php"}}"#;
+        let read = r#"{"hook_event_name":"PostToolUse","session_id":"t1","cwd":"/a/shop","tool_name":"Read","tool_input":{"file_path":"x"}}"#;
+        post(addr, serde_json::json!({"kind": "core.log", "project": "shop", "payload": {"message": "before"}}));
+        glint_home(&url, &home, &[], &["hook"], start);
+        // Nothing failed: silent.
+        assert!(glint_home(&url, &home, &[], &["hook"], bash).stdout.is_empty());
+
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "payload": {"class": "TypeError", "message": "discount(): Argument #1 must be of type array"}}));
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "other", "payload": {"class": "E", "message": "elsewhere"}}));
+        // Only shell commands run programs.
+        assert!(glint_home(&url, &home, &[], &["hook"], read).stdout.is_empty());
+        let out = glint_home(&url, &home, &[], &["hook"], bash);
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(v["hookSpecificOutput"]["hookEventName"], "PostToolUse");
+        let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+        assert!(text.contains("recorded 1 failure in shop while that command ran") && text.contains("TypeError: discount()"), "{text}");
+        assert!(!text.contains("elsewhere") && text.contains("glint_last_error"), "{text}");
+        // Told once.
+        assert!(glint_home(&url, &home, &[], &["hook"], bash).stdout.is_empty());
+        // The Stop guard counts from the turn's start, not from the last command.
+        let out = glint_home(&url, &home, &[], &["hook"], r#"{"hook_event_name":"Stop","session_id":"t1","cwd":"/a/shop"}"#);
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(v["decision"], "block");
+        // Settings can turn agent context off.
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "payload": {"class": "E", "message": "again"}}));
+        assert!(glint_home(&url, &home, &[("GLINT_AGENT_CONTEXT", "0")], &["hook"], bash).stdout.is_empty());
+    })
+    .await;
+    let _ = std::fs::remove_dir_all(sandbox_home("after-command"));
+}

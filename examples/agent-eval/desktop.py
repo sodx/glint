@@ -14,6 +14,7 @@ repository, so Glint names its project after it: glint-eval-<task>-<arm>-<n>.
 
 - glint arm: nothing added. The session gets the user's own setup: the glint MCP server, the Claude
   Code hooks, glint() in the programs, the user's real glintd.
+- glintplus arm: the glint arm plus this checkout's `glint hook` on PostToolUse (see PLUS).
 - plain arm: .claude/settings.json with "disableAllHooks": true and every glint tool denied. Note
   that this also turns off the user's other hooks; the transcript must be checked for any glint
   tool call or hook context. The programs still report to glintd (no agent reads it).
@@ -32,6 +33,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = "/private/tmp/glint-eval"
 URL = os.environ.get("GLINT_URL", "http://127.0.0.1:23600")
 PLAIN = {"disableAllHooks": True, "permissions": {"deny": ["mcp__glint"]}}
+# glintplus: the user's setup plus the `glint hook` of this checkout for PostToolUse (built and
+# copied to BASE/bin/glint), with its own HOME so its state files stay out of ~/.glint. Its
+# SessionStart run only sets the mark the PostToolUse report counts from.
+HOOK = f"HOME={BASE}/.hookhome {BASE}/bin/glint hook"
+PLUS = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": HOOK + " >/dev/null", "timeout": 5}]}],
+                  "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": HOOK, "timeout": 5}]}]}}
 
 
 def req(path, body=None):
@@ -57,9 +64,9 @@ def prep(name, arm, n):
     git("init", "-q")
     git("add", "-A")
     git("-c", "user.name=eval", "-c", "user.email=eval@localhost", "commit", "-qm", "task")
-    if arm == "plain":
+    if arm in ("plain", "glintplus"):
         os.makedirs(os.path.join(work, ".claude"))
-        json.dump(PLAIN, open(os.path.join(work, ".claude", "settings.json"), "w"), indent=2)
+        json.dump(PLAIN if arm == "plain" else PLUS, open(os.path.join(work, ".claude", "settings.json"), "w"), indent=2)
         with open(os.path.join(work, ".git", "info", "exclude"), "a") as f:
             f.write(".claude/\n")
     print(json.dumps({"folder": work, "project": os.path.basename(work), "prompt": t["prompt"]}))

@@ -9,7 +9,9 @@ import time
 import urllib.request
 
 port = 8600 + random.randint(0, 300)
-srv = subprocess.Popen(["php", "-d", "display_errors=0", "-S", f"127.0.0.1:{port}", "index.php"],
+# The folder as document root, not index.php as a router script: PHP's built-in server never runs
+# auto_prepend_file for a router script, so a router would hide the shop from Glint.
+srv = subprocess.Popen(["php", "-d", "display_errors=0", "-S", f"127.0.0.1:{port}", "-t", "."],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 for _ in range(50):
     try:
