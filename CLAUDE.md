@@ -68,7 +68,11 @@ event points into, cached in memory by checkout and HEAD, built on blocking thre
 `GET /v1/fragile`, MCP `glint_fragile`, `glint fragile`, the Fragile view (`f`, with a Code map
 tab: every file as a tree, levels in `glint-index::map`, `GET /v1/codemap`, MCP `glint_code_map`), and one quiet line
 in `glint hook`'s session start (`cached=1`, never waits). `/v1/source` and `/v1/open` also take
-`project` + `file` for indexed files only.
+`project` + `file` for indexed files only. Since ADR 0007 the index is a tree-sitter call and import
+graph (`parse.rs` 18 grammars via `tags.scm`, `graph.rs` name resolution, `nav.rs` callers/callees
+for `GET /v1/graph` and MCP `glint_callers`); requests start a background refresh that re-parses
+only changed files (mtime/size), and glintd saves each checkout's index in `~/.glint/index/`.
+Fixture: `crates/glint-index/tests/fixtures/polyglot`.
 
 M3 in progress: OTLP receiver on `:4318` mapping GenAI spans to `llm.call`
 (`docs/mappings/otlp.md`), LLM card in the UI, MCP `glint_llm_calls`.

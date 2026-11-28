@@ -9,10 +9,16 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["extra-languages"]
+# C#, Swift, Scala, Kotlin and Elixir in the code map; `--no-default-features` builds a glintd
+# about 18 MB smaller whose code map reads those files with the regex scanner.
+extra-languages = ["glint-server/extra-languages"]
+
 [dependencies]
 glint-core.workspace = true
 glint-store-sqlite.workspace = true
-glint-server.workspace = true
+glint-server = { workspace = true, default-features = false }
 anyhow.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["io-util"] }

@@ -9,6 +9,11 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["extra-languages"]
+# C#, Swift, Scala, Kotlin and Elixir in the code map (tree-sitter grammars, ~18 MB).
+extra-languages = ["glint-index/extra-languages"]
+
 [dependencies]
 glint-protocol.workspace = true
 glint-core.workspace = true

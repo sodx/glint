@@ -851,6 +851,30 @@ dialog.confirm .row-btns { display: flex; justify-content: flex-end; gap: var(--
 .cm-why { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fs-2) var(--sans); color: var(--muted); }
 .cm-detail { margin: var(--sp-1) 0 var(--sp-2) var(--sp-4); }
 .cm-quiet { font-size: var(--fs-3); color: var(--muted); margin: var(--sp-2) 0 0; }
+/* the graph of one file: imports, dependents, functions with callers and callees (links) */
+.cg { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2) 0 var(--sp-1); font-size: var(--fs-3); }
+.cg-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); margin: 0; }
+.cg-lbl { font: var(--fw-semibold) var(--fs-1) var(--sans); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--faint); min-width: 88px; }
+.cg-none { color: var(--faint); }
+.cg-link { all: unset; cursor: pointer; overflow-wrap: anywhere; font: var(--fs-2) var(--mono); color: var(--text); border-radius: var(--r-sm); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px;
+  transition: text-decoration-color var(--d-fast); }
+.cg-link:hover { text-decoration-color: currentColor; }
+.cg-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cg-link.failing { color: var(--red); }
+.cg-link .cg-amb { color: var(--faint); text-decoration: none; }
+.cg-fns { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.cg-fn { border-bottom: 1px solid var(--line); }
+.cg-f { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--ctl-sm); padding: 0 var(--sp-2); border-radius: var(--r-md); cursor: pointer;
+  font: var(--fs-3) var(--mono); color: var(--text); transition: background-color var(--d-fast); }
+.cg-f:hover { background: var(--hover); }
+.cg-f:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cg-f .cg-ln { color: var(--faint); }
+.cg-f .cg-n { margin-left: auto; font: var(--fs-2) var(--sans); color: var(--faint); font-variant-numeric: tabular-nums; flex: none; }
+.cg-warn { font: var(--fs-2) var(--sans); color: var(--red); flex: none; }
+.cg-fn.goal > .cg-f { background: var(--accent-soft); }
+.cg-io { display: grid; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2) var(--sp-2) var(--sp-6); }
+.cg-meta { color: var(--faint); font-size: var(--fs-2); margin: 0; display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.cg-meta .link { height: auto; font-size: var(--fs-2); padding: 0; }
 @media (max-width: 560px) { .fr-row { grid-template-columns: 32px minmax(0, 1fr); } .fr-acts { grid-column: 2; justify-content: flex-start; } }
 
 /* ===================== first run ===================== */
@@ -1064,7 +1088,7 @@ ol.gal-list { margin: 0; }
 <div class="docs sheet" id="fragile" role="dialog" aria-modal="true" aria-labelledby="frTitle" hidden>
   <div class="sheet-body">
     <div class="sheet-head"><h1 id="frTitle">Fragile code</h1><button class="link" data-act="fragile-close">Close <kbd>esc</kbd></button></div>
-    <p class="sheet-lead">Where this project is most likely to break next: its files ranked by what failed when they ran, how often they change, how many files use them and whether a test mentions them. <b>Code map</b> shows every file of the repository as a tree with the fragile ones marked. Coding agents read the same with <code>glint_fragile</code> and <code>glint_code_map</code>; <code>glint fragile</code> prints the ranking.</p>
+    <p class="sheet-lead">Where this project is most likely to break next: its files ranked by what failed when they ran, how often they change, how many files use them and whether a test mentions them. <b>Code map</b> shows every file of the repository as a tree with the fragile ones marked; open a file for what it imports, what imports it and who calls each function. Coding agents read the same with <code>glint_fragile</code>, <code>glint_code_map</code> and <code>glint_callers</code>; <code>glint fragile</code> prints the ranking.</p>
     <div class="ag-ctl"><label>Project <span class="sel"><select id="frProj"></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label></div>
     <div class="tabs fr-tabs" role="tablist" aria-label="View"><button role="tab" data-frview="rank" aria-selected="true">Ranking</button><button role="tab" data-frview="map" aria-selected="false">Code map</button></div>
     <div id="frBody">…</div>
@@ -1336,10 +1360,10 @@ export default { plugins: [glint()] };</code></pre>
 <tr><td><code>glint_pauses</code>, <code>glint_resume</code></td><td>answer a program stopped at <code>pause()</code></td></tr>
 <tr><td><code>glint_annotate</code>, <code>glint_show</code></td><td>leave a note on an event; show you markdown or a diagram</td></tr>
 <tr><td><code>glint_llm_calls</code>, <code>glint_clear</code></td><td>LLM calls with tokens and cost; start a clean view</td></tr>
-<tr><td><code>glint_fragile</code>, <code>glint_code_map</code></td><td>the project's files most likely to break next, and why; the folder tree with them marked</td></tr>
+<tr><td><code>glint_fragile</code>, <code>glint_code_map</code>, <code>glint_callers</code></td><td>the project's files most likely to break next, and why; the folder tree with them marked; who calls a function and what it calls</td></tr>
 </table>
 <h3>Fragile code</h3>
-<p>Press <kbd>F</kbd> for the files of this project most likely to break next. Glint ranks them by what failed when they ran (where a failure broke counts most, then the files on its stack, recent ones more than old ones), slow queries, how often git says they changed in 90 days, how many other files use them, and whether any test mentions them. Each row says why in words; <b>Last failure</b> opens the newest failure, the arrow opens the file in your editor. <b>Code map</b> shows the same evidence as a tree of every file in the repository: <i>high</i> where something broke, <i>medium</i> on a failing stack, with slow queries or a very high score, <i>low</i> for files that change a lot, are used widely or have no test. Click a marked file for its reasons. Glint reads the git checkout that your events point into, only on this machine; nothing is sent anywhere. Agents ask with <code>glint_fragile</code>, and when a session starts Claude Code hears the top files if one of them failed.</p>
+<p>Press <kbd>F</kbd> for the files of this project most likely to break next. Glint ranks them by what failed when they ran (where a failure broke counts most, then the files on its stack, recent ones more than old ones), slow queries, how often git says they changed in 90 days, how many other files use them, and whether any test mentions them. Each row says why in words; <b>Last failure</b> opens the newest failure, the arrow opens the file in your editor. <b>Code map</b> shows the same evidence as a tree of every file in the repository: <i>high</i> where something broke, <i>medium</i> on a failing stack, with slow queries or a very high score, <i>low</i> for files that change a lot, are used widely or have no test. Click a file for its reasons, what it imports, what imports it and each function's callers and callees; every name is a link. Glint parses with tree-sitter (Rust, Python, JavaScript, TypeScript, PHP, Go, Java, Kotlin, Scala, C#, C, C++, Ruby, Swift, Elixir, Lua, Bash), re-reads only files that changed, and keeps the index in <code>~/.glint/index</code>. Glint reads the git checkout that your events point into, only on this machine; nothing is sent anywhere. Agents ask with <code>glint_fragile</code>, and when a session starts Claude Code hears the top files if one of them failed.</p>
 <pre class="code cmd"><code data-lang="bash">glint fragile</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <pre class="code cmd"><code data-lang="bash">glint fragile app/services/pricing.py</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <h3>Does the agent use it?</h3>
@@ -3197,7 +3221,7 @@ function frRow(s, max) {
 function frHtml(r) {
   const failing = r.spots.some(s => s.broke_here), cls = r.pending ? "wait" : failing ? "fail" : "";
   const meta = r.root
-    ? [r.pending ? "indexing the checkout" : `${r.files.toLocaleString("en-US")} files in ${r.root}`, r.pending ? "" : r.git ? "git churn of 90 days" : "no git history", r.truncated ? "file limit reached" : "", r.indexed_at && !r.pending ? `indexed ${rel(r.indexed_at)}` : ""].filter(Boolean).join(" · ")
+    ? [r.pending ? "indexing the checkout" : `${r.files.toLocaleString("en-US")} files in ${r.root}`, r.pending ? "" : r.git ? "git churn of 90 days" : "no git history", r.truncated ? "file limit reached" : "", r.indexed_at && !r.pending ? `indexed ${rel(r.indexed_at)}` : "", r.stale ? "last saved index, checking the files" : ""].filter(Boolean).join(" · ")
     : `No checkout on this machine (${r.root_from}): runtime failures only.`;
   const max = Math.max(1, ...r.spots.map(s => s.score));
   const rows = r.spots.length ? `<section class="set-group"><ol class="fr-rows">${r.spots.map(s => frRow(s, max)).join("")}</ol>${r.more ? `<p class="fr-more">${plural(r.more, "more file")} below these.</p>` : ""}</section>`
@@ -3232,7 +3256,7 @@ function cmList(n, cls = "") {
   const files = n.files.map(f => {
     const cls = f.level || (f.test ? "plain test" : "plain"), why = f.spot ? f.spot.reasons[0] || "" : f.test ? "test" : "";
     if (f.spot) cmSpots.set(f.path, f.spot);
-    return `<li class="cm-file ${cls}"><button class="cm-f" data-act="cm-file" data-path="${esc(f.path)}"${f.spot ? ' aria-expanded="false"' : ""} title="${esc(f.spot ? f.spot.reasons.join(" · ") : f.path)}"><span class="cm-dot" aria-hidden="true"></span><span class="cm-name">${esc(f.name)}</span>${f.level ? `<span class="cm-lv ${f.level}">${f.level}</span>` : ""}${why ? `<span class="cm-why">${esc(why)}</span>` : ""}</button></li>`;
+    return `<li class="cm-file ${cls}"><button class="cm-f" data-act="cm-file" data-path="${esc(f.path)}" aria-expanded="false" title="${esc(f.spot ? f.spot.reasons.join(" · ") : f.path)}"><span class="cm-dot" aria-hidden="true"></span><span class="cm-name">${esc(f.name)}</span>${f.level ? `<span class="cm-lv ${f.level}">${f.level}</span>` : ""}${why ? `<span class="cm-why">${esc(why)}</span>` : ""}</button></li>`;
   }).join("");
   return `<ul${cls ? ` class="${cls}"` : ""}>${dirs}${files}</ul>`;
 }
@@ -3240,10 +3264,62 @@ function cmHtml(m) {
   cmSpots = new Map();
   const c = m.counts, any = c.high + c.medium + c.low;
   const cls = m.pending ? "wait" : c.high ? "fail" : "";
-  const meta = [m.root ? `${m.files.length.toLocaleString("en-US")} files in ${m.root}` : `No checkout on this machine (${m.root_from}): files that failed only`, any ? `${c.high} high, ${c.medium} medium, ${c.low} low` : "nothing marked", m.git ? "git churn of 90 days" : "", m.truncated ? "file limit reached" : ""].filter(Boolean).join(" · ");
+  const meta = [m.root ? `${m.files.length.toLocaleString("en-US")} files in ${m.root}` : `No checkout on this machine (${m.root_from}): files that failed only`, any ? `${c.high} high, ${c.medium} medium, ${c.low} low` : "nothing marked", m.git ? "git churn of 90 days" : "", m.truncated ? "file limit reached" : "", m.stale ? "last saved index, checking the files" : ""].filter(Boolean).join(" · ");
   const tree = m.files.length ? `<section class="set-group">${cmList(cmTree(m.files), "cm-tree")}</section>` : `<section class="set-group ag-empty"><p>No source files found.</p></section>`;
   return `<p class="fr-answer ${cls}">${m.pending ? '<span class="spin glyph"></span>' : icon(c.high ? "x" : "check")}<span>${esc(m.headline)}</span></p><p class="fr-meta">${esc(meta)}</p>${tree}`;
 }
+/* A file of the code map opens in place: its ranking row when it is marked, then its graph
+   (GET /v1/graph?file=): what it imports, what imports it, and each function with its callers
+   and callees. Every file and function is a link that reveals it in the tree. */
+const cgCache = new Map();
+const cgFile = p => `<button class="cg-link" data-act="cg-goto" data-file="${esc(p)}" title="${esc(p)}">${esc(p.split("/").pop())}</button>`;
+function cgLinks(ls) {
+  if (!ls.length) return `<span class="cg-none">none</span>`;
+  return ls.map(l => `<button class="cg-link${l.failures ? " failing" : ""}" data-act="cg-goto" data-file="${esc(l.file)}" data-fn="${esc(l.name || "")}" title="${esc(l.file)}:${l.at}${l.failures ? ` · failed ${l.failures}×` : ""}${l.ambiguous ? " · one of several with this name" : ""}">${esc(l.name || "top level")}${l.file !== cgCur ? ` <span class="cg-amb">${esc(l.file.split("/").pop())}</span>` : ""}${l.ambiguous ? '<span class="cg-amb">?</span>' : ""}</button>`).join("");
+}
+let cgCur = "";
+function cgHtml(f) {
+  cgCur = f.path;
+  const fns = f.functions.filter(x => x.kind === "function" || x.callers.length);
+  const files = (l, n) => `<p class="cg-row"><span class="cg-lbl">${n}</span>${l.length ? l.map(cgFile).join("") : `<span class="cg-none">none</span>`}</p>`;
+  const fn = x => `<li class="cg-fn" data-fn="${esc(x.name)}"><button class="cg-f" data-act="cg-fn" aria-expanded="false"><span class="cm-name">${esc(x.name)}</span><span class="cg-ln">:${x.line}</span>${x.failures ? `<span class="cm-lv high">failed ${x.failures === 1 ? "once" : x.failures + "×"}</span>` : ""}${x.failing_callers ? `<span class="cg-warn">called by ${plural(x.failing_callers, "function")} that failed</span>` : ""}<span class="cg-n" title="callers · callees">← ${x.callers.length} · → ${x.callees.length}</span></button>
+    <div class="cg-io" hidden><p class="cg-row"><span class="cg-lbl">Called by</span>${cgLinks(x.callers)}</p><p class="cg-row"><span class="cg-lbl">Calls</span>${cgLinks(x.callees)}</p><p class="cg-meta">${x.tested === false ? "No test calls it · " : x.tested ? "A test calls it · " : ""}<button class="link" data-act="cg-open" data-file="${esc(f.path)}" data-line="${x.line}">Open at line ${x.line}</button></p></div></li>`;
+  return `<div class="cg">${files(f.imports, "Imports")}${files(f.imported_by, "Imported by")}
+    ${fns.length ? `<ul class="cg-fns" aria-label="Functions">${fns.map(fn).join("")}</ul>` : ""}
+    <p class="cg-meta">${f.parser === "tree-sitter" ? "Calls and imports from tree-sitter" : "No grammar for this language: definitions only"} · <button class="link" data-act="cg-open" data-file="${esc(f.path)}">Open in editor</button></p></div>`;
+}
+async function cmToggle(b, fn) {
+  const li = b.parentElement, path = b.dataset.path, spot = cmSpots.get(path);
+  const open = b.getAttribute("aria-expanded") === "true";
+  if (open && !fn) { b.setAttribute("aria-expanded", "false"); li.querySelector(".cm-detail")?.remove(); return; }
+  b.setAttribute("aria-expanded", "true");
+  let d = li.querySelector(".cm-detail");
+  if (!d) {
+    li.insertAdjacentHTML("beforeend", `<div class="cm-detail">${spot ? `<ol class="fr-rows">${frRow(spot, Math.max(10, spot.score))}</ol>` : ""}<div class="cg-slot"><p class="cg-meta"><span class="spin"></span>Reading the call graph…</p></div></div>`);
+    d = li.querySelector(".cm-detail");
+    const key = $("frProj").value + "\n" + path;
+    try {
+      const g = cgCache.get(key) || await api(`/v1/graph?project=${encodeURIComponent($("frProj").value)}&file=${encodeURIComponent(path)}`);
+      cgCache.set(key, g);
+      d.querySelector(".cg-slot").innerHTML = g.file ? cgHtml(g.file) : `<p class="cg-meta">${esc(g.note || "No graph")}</p>`;
+    } catch (err) { d.querySelector(".cg-slot").innerHTML = `<p class="cg-meta">Could not load: ${esc(err.message)}</p>`; }
+  }
+  if (fn) {
+    d.querySelectorAll(".cg-fn.goal").forEach(x => x.classList.remove("goal"));
+    const row = [...d.querySelectorAll(".cg-fn")].find(x => x.dataset.fn === fn);
+    if (row) { row.classList.add("goal"); const fb = row.querySelector(".cg-f"); fb.setAttribute("aria-expanded", "true"); fb.nextElementSibling.hidden = false; row.scrollIntoView({ block: "center", behavior: "smooth" }); fb.focus({ preventScroll: true }); return; }
+  }
+  li.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+/* Opens the folders down to a file, opens the file and, when named, its function. */
+async function cmReveal(path, fn) {
+  const b = [...$("frBody").querySelectorAll(".cm-f")].find(x => x.dataset.path === path);
+  if (!b) return toast("That file is not in this map");
+  for (let el = b.parentElement; el && el !== $("frBody"); el = el.parentElement) if (el.tagName === "DETAILS") el.open = true;
+  await cmToggle(b, fn || "");
+  if (!fn) b.focus({ preventScroll: true });
+}
+
 async function drawFragile() {
   const proj = $("frProj").value, seq = ++frSeq;
   document.querySelectorAll("[data-frview]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.frview === frView)));
@@ -3252,7 +3328,7 @@ async function drawFragile() {
   let r;
   try { r = await api(frView === "map" ? `/v1/codemap?project=${encodeURIComponent(proj)}` : `/v1/fragile?project=${encodeURIComponent(proj)}&limit=30`); }
   catch (err) { if (seq === frSeq) $("frBody").innerHTML = `<p class="set-help">Could not load: ${esc(err.message)}</p>`; return; }
-  if (seq === frSeq) $("frBody").innerHTML = frView === "map" ? cmHtml(r) : frHtml(r);
+  if (seq === frSeq) { cgCache.clear(); $("frBody").innerHTML = frView === "map" ? cmHtml(r) : frHtml(r); }
 }
 document.querySelector(".fr-tabs").addEventListener("click", ev => {
   const b = ev.target.closest("[data-frview]"); if (!b || b.dataset.frview === frView) return;
@@ -3261,15 +3337,12 @@ document.querySelector(".fr-tabs").addEventListener("click", ev => {
 $("frBody").addEventListener("click", async ev => {
   const b = ev.target.closest("button"); if (!b) return;
   ev.stopPropagation();
-  if (b.dataset.act === "cm-file") {
-    const spot = cmSpots.get(b.dataset.path), li = b.parentElement;
-    // A marked file opens its ranking row (reasons, functions, Last failure, open); a plain one opens in the editor.
-    if (!spot) { const q = new URLSearchParams({ project: $("frProj").value, file: b.dataset.path });
-      try { const r = await api("/v1/open?" + q, { method: "POST" }); return toast(`Opened in ${EDITORS[r.editor] || r.editor}`); } catch (err) { return toast(`Could not open: ${err.message}`); } }
-    const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", String(!open));
-    li.querySelector(".cm-detail")?.remove();
-    if (!open) li.insertAdjacentHTML("beforeend", `<div class="cm-detail"><ol class="fr-rows">${frRow(spot, Math.max(10, spot.score))}</ol></div>`);
-    return;
+  if (b.dataset.act === "cm-file") return cmToggle(b);
+  if (b.dataset.act === "cg-fn") { const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", String(!open)); b.nextElementSibling.hidden = open; return; }
+  if (b.dataset.act === "cg-goto") return cmReveal(b.dataset.file, b.dataset.fn);
+  if (b.dataset.act === "cg-open") {
+    const q = new URLSearchParams({ project: $("frProj").value, file: b.dataset.file }); if (b.dataset.line) q.set("line", b.dataset.line);
+    try { const r = await api("/v1/open?" + q, { method: "POST" }); return toast(`Opened in ${EDITORS[r.editor] || r.editor}`); } catch (err) { return toast(`Could not open: ${err.message}`); }
   }
   if (b.dataset.act === "fr-event") {
     closeFragile();
@@ -3694,7 +3767,14 @@ function gallery() {
       { path: "app/services/pricing.py", level: "high", lines: 140, spot: frSample.spots[0] }, { path: "app/services/tax.py", lines: 60 },
       { path: "app/routes/checkout.py", level: "medium", lines: 90, spot: frSample.spots[1] }, { path: "app/routes/orders.py", lines: 70 },
       { path: "app/models/order.py", level: "low", lines: 50, spot: { ...frSample.spots[2], score: 2.9 } }, { path: "app/models/user.py", lines: 40 },
-      { path: "scripts/seed.py", lines: 20 }, { path: "tests/test_checkout.py", test: true, lines: 30 }] })}</div>`);
+      { path: "scripts/seed.py", lines: 20 }, { path: "tests/test_checkout.py", test: true, lines: 30 }] })}</div>
+    <h3 class="vh">Call graph of a file</h3>
+    <div class="gal-grid" style="margin-top:var(--sp-6)">${cell("a file opened in the code map: imports, imported by, functions (one open)", `<div style="width:100%">${cgHtml({ path: "app/services/pricing.py", parser: "tree-sitter", failures: 3,
+      imports: ["app/services/tax.py", "app/models/order.py"], imported_by: ["app/routes/checkout.py", "app/routes/orders.py", "tests/test_pricing.py"], top_level: [],
+      functions: [{ name: "fee_for", line: 42, end_line: 58, kind: "function", failures: 3, tested: false, failing_callers: 1,
+          callers: [{ name: "post_checkout", file: "app/routes/checkout.py", line: 27, at: 31, failures: 3 }, { name: "list_orders", file: "app/routes/orders.py", line: 12, at: 19 }],
+          callees: [{ name: "rate", file: "app/services/tax.py", line: 3, at: 44 }, { name: "region_of", file: "app/services/pricing.py", line: 61, at: 45 }, { name: "load", file: "app/models/order.py", line: 8, at: 47, ambiguous: true }] },
+        { name: "region_of", line: 61, end_line: 66, kind: "function", failures: 0, tested: true, failing_callers: 1, callers: [{ name: "fee_for", file: "app/services/pricing.py", line: 42, at: 45, failures: 3 }], callees: [] }] })}</div>`, "gal-wide")}</div>`);
 
   /* key hints */
   const keys = sec("keys", "Key hints", "A strip of its own at the foot of wide windows.",
@@ -3712,6 +3792,7 @@ function gallery() {
   root.querySelectorAll("ol[data-state]").forEach(ol => { const c = ol.dataset.state, li = ol.querySelector(".entry"), row = li?.querySelector(".row"); if (!c || !li) return;
     if (c === "new" || c === "muted") li.classList.add(c); else if (c !== "open") { row.classList.add(c); if (c === "is-hover") li.classList.add(c); }
     if (c === "is-hover") placeQa(li); });
+  root.querySelectorAll("#g-fragile .cg-f").forEach((b, i) => { if (i === 0) { b.setAttribute("aria-expanded", "true"); b.nextElementSibling.hidden = false; } });
   root.querySelectorAll("button, input, select, textarea").forEach(x => { if (!x.closest("[data-theme-pick], a, .gal-head")) x.tabIndex = -1; });
   const pick = () => { const p = document.documentElement.dataset.pin || "system"; root.querySelectorAll("[data-theme-pick]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themePick === p))); };
   root.querySelector(".gal-head").addEventListener("click", e => { const b = e.target.closest("[data-theme-pick]"); if (!b) return;

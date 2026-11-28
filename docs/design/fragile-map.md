@@ -107,6 +107,49 @@ are folded, a marked file opens its ranking row in place, a plain one opens in t
 `glint_code_map {project, path?}` prints folders with their file counts and only the marked files,
 sums the quiet folders in one line, and lists one folder in full when `path` names it.
 
+## Call graph (tree-sitter, ADR 0007)
+
+The static map is now a graph. `parse.rs` parses each file with tree-sitter (18 grammars: Rust,
+Python, JavaScript, TypeScript, TSX, PHP, Go, Java, Kotlin, Scala, C#, C, C++, Ruby, Swift,
+Elixir, Lua, Bash) using each grammar's `tags.scm`, plus our own queries for Kotlin, Scala and
+Bash and one extra Rust pattern for `Type::f()`. Imports are a regex per language. Other files
+(Vue, Svelte, Dart, …) keep the regex scanner and the name-mention fallback.
+
+- **Imports** resolve to files: relative paths (JS/TS with extensions and `index`, C/C++, Ruby,
+  Bash), modules (Python `a.b`, Lua), Rust `mod`/`use crate::`/`super::`/another workspace crate,
+  Go package folders, Java/Kotlin/Scala packages, C# namespaces, PHP namespaces (PSR-4 by
+  namespace, then path), Elixir `defmodule`.
+- **Calls** resolve by name: a definition in the same file; else in an imported file, or one a
+  barrel it imports (`lib.rs`, `mod.rs`, `__init__.py`, `index.ts`) imports; else the only one in the
+  repository (same language family). 2–5 candidates give edges marked ambiguous; more give none.
+  A call on a value (`x.f()`, a macro) with a name under five characters never goes through a
+  barrel, and one without a distinctive name (compound, ≥ 6 chars) never goes repository-wide;
+  universal names (`default`, `new`, `from`, …) stop at direct imports.
+- **Fan-in** = other non-test files that import the file or call into it (sure edges). **Tested** =
+  a test file imports it or calls into it (or Rust inline tests); per function: a test calls it.
+- **Auto-update**: each request (at most every 2 s) starts a background refresh: list the files,
+  stat them, re-parse only the changed ones, rebuild the graph (cheap, in memory), save. Churn is
+  re-read only when HEAD moves or after 10 minutes. The index is saved as JSON per checkout in
+  `~/.glint/index/` and loaded when glintd starts, marked `stale` until the first refresh.
+- **Surfaces**: `GET /v1/graph` (file or symbol), MCP `glint_callers {symbol?, file?, depth?}`;
+  the code map opens a file in place with Imports, Imported by and its functions, each with
+  "Called by" and "Calls" links (failing functions in red, ambiguous ones with "?", "called by N
+  functions that failed").
+
+Build cost (release `glintd`, macOS arm64, clean `target/`, same machine):
+
+| glintd | size | clean build |
+|---|---|---|
+| before tree-sitter (`main` + fragile map) | 10.9 MiB | 39 s |
+| all 18 grammars (default) | 42.9 MiB | 73 s |
+| `--no-default-features` (without C#, Swift, Scala, Kotlin, Elixir) | 25.2 MiB | — |
+
+Per grammar (static library): C# 5.1 MiB, Swift 4.0, Scala 3.9, Kotlin 3.3, C++ 3.3, TypeScript
++ TSX 2.8, Ruby 2.0, PHP 2.0, Elixir 1.4, Bash 1.3, Rust 1.1, C 0.6, Python, JavaScript, Java 0.4
+each, Go 0.2, Lua 0.1. The five biggest of the less common ones are cargo features
+(`extra-languages`, on by default: the ask was every language); a packager who wants a smaller
+glintd builds with `--no-default-features`, and those files fall back to the regex scanner.
+
 ## Left to the builder / later
 
 - graphify / codebase-memory fan-in when their index exists.

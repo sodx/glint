@@ -84,6 +84,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/editors", get(crate::source::editors))
         .route("/v1/fragile", get(fragile))
         .route("/v1/codemap", get(codemap))
+        .route("/v1/graph", get(code_graph))
         .route("/v1/agents/stats", get(agent_stats))
         .route("/v1/agents/reads", get(agent_reads))
         .route("/v1/agents/activity", post(agent_activity))
@@ -134,6 +135,21 @@ async fn codemap(State(hub): State<Hub>, QueryParams(r): QueryParams<glint_index
         Ok(m) => {
             let text = glint_index::map::render(&m, r.path.as_deref());
             let mut body = serde_json::to_value(&m).unwrap_or_default();
+            body["text"] = json!(text);
+            Json(body).into_response()
+        }
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+/// `GET /v1/graph?project=&root=&file=&symbol=&depth=`: a file's imports, dependents and
+/// functions with their callers and callees, or a symbol's callers and callees `depth` hops out,
+/// each with the runtime failures seen there; `text` is what `glint_callers` returns.
+async fn code_graph(State(hub): State<Hub>, QueryParams(r): QueryParams<glint_index::nav::GraphRequest>) -> Response {
+    match glint_index::nav::graph(&hub, &r).await {
+        Ok(a) => {
+            let text = glint_index::nav::render(&a);
+            let mut body = serde_json::to_value(&a).unwrap_or_default();
             body["text"] = json!(text);
             Json(body).into_response()
         }

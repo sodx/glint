@@ -239,6 +239,7 @@ cost. Every tool returns compact projections first and full payloads only on req
 | `glint_llm_calls` | Lists LLM calls with tokens, cost and latency. Diffs the prompts of two calls. |
 | `glint_annotate` | Pins or notes an event or run ("root cause here"), visible to the human in the UI. |
 | `glint_clear` | Marks a fresh start ("everything after this is my experiment"). |
+| `glint_callers` | Callers and callees of a function (a few hops), or a file's imports, dependents and functions; tree-sitter call graph with runtime failures on each step (ADR 0007). |
 | `glint_code_map` | The project's files as a folder tree with the fragile ones marked high / medium / low. |
 | `glint_fragile` | Ranks the project's files by how likely they are to break next: runtime failures plus a light static map of the git checkout (`glint-index`, ADR 0006, `docs/design/fragile-map.md`). |
 
@@ -309,7 +310,7 @@ glint/
 │   ├── glint-store-sqlite/   # SQLite + FTS5 implementation of Store
 │   ├── glint-ingest/         # adapters: native, otlp, pipe, tail, agent-hooks
 │   ├── glint-mcp/            # MCP server
-│   ├── glint-index/          # fragile code map: lexical index of a checkout + git churn + runtime failures
+│   ├── glint-index/          # code map: tree-sitter call/import graph of a checkout + git churn + runtime failures
 │   ├── glint-ai/             # optional LLM features (feature-gated)
 │   ├── glint-server/         # axum app wiring: HTTP, WS, static UI
 │   ├── glintd/               # daemon binary

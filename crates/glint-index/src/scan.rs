@@ -1,6 +1,7 @@
-//! The static half of the map: which source files a checkout has, what each defines, who
-//! mentions it, and whether a test does. Lexical on purpose (ADR 0006): one small regex family per
-//! language, identifier sets for references. Imprecise, cheap, and enough to rank.
+//! The static half of the map: which source files a checkout has and a record per file (its
+//! definitions, references and imports from tree-sitter, `parse.rs`), reused while the file is
+//! unchanged. Languages without a grammar fall back to one small regex family per language and
+//! identifier sets for references (the original lexical scanner, ADR 0006).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -8,6 +9,10 @@ use std::process::Command;
 use std::sync::LazyLock;
 
 use regex::Regex;
+
+use crate::graph::Graph;
+use crate::parse::{Grammar, Import, Parsed, Ref, grammar_of, parse, supported};
+use serde::{Deserialize, Serialize};
 
 /// At most this many files are indexed; the rest are left out and the report says so.
 pub const MAX_FILES: usize = 20_000;
@@ -21,7 +26,7 @@ const SKIP_DIRS: &[&str] = &[
     "bower_components", ".tox", ".mypy_cache", ".pytest_cache", "out",
 ];
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Lang {
     #[default]
     Rust,
@@ -35,9 +40,10 @@ pub enum Lang {
     C,
     Elixir,
     Lua,
+    Shell,
 }
 
-fn lang_of(path: &str) -> Option<Lang> {
+pub fn lang_of(path: &str) -> Option<Lang> {
     if path.ends_with(".min.js") || path.ends_with(".d.ts") {
         return None;
     }
@@ -54,20 +60,23 @@ fn lang_of(path: &str) -> Option<Lang> {
         "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" | "hh" | "m" | "mm" => Lang::C,
         "ex" | "exs" => Lang::Elixir,
         "lua" => Lang::Lua,
+        "sh" | "bash" => Lang::Shell,
         _ => return None,
     })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DefKind {
     Function,
     Type,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Def {
     pub name: String,
     pub line: u32,
+    /// Last line of its body (tree-sitter); the start line from the regex scanner.
+    pub end_line: u32,
     pub kind: DefKind,
 }
 
@@ -97,14 +106,39 @@ impl FileInfo {
     }
 }
 
+/// One file as indexed: what it defines, references and imports, and the size and mtime it had,
+/// so an unchanged file is not parsed again. Serialised into the on-disk cache.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct FileRecord {
+    /// Path relative to the checkout, `/`-separated.
+    pub path: String,
+    pub lang: Lang,
+    /// Parsed with tree-sitter; `None`: the regex scanner (definitions only).
+    pub grammar: Option<Grammar>,
+    pub mtime_ns: i64,
+    pub size: u64,
+    pub lines: u32,
+    pub is_test: bool,
+    pub inline_tests: bool,
+    pub defs: Vec<Def>,
+    pub refs: Vec<Ref>,
+    pub imports: Vec<Import>,
+    pub package: Option<String>,
+    /// Identifiers, kept only for files the graph cannot see into (regex-scanned ones) and test
+    /// files, for the name-mention fallback.
+    pub words: Option<Vec<String>>,
+}
+
 /// The static map of one checkout.
 #[derive(Debug, Default)]
 pub struct Scan {
-    pub files: Vec<FileInfo>,
+    pub records: Vec<FileRecord>,
     /// More source files than [`MAX_FILES`].
     pub truncated: bool,
     /// The file list came from `git ls-files`.
     pub git_listed: bool,
+    /// Files parsed this time (the rest were unchanged and reused).
+    pub parsed: usize,
 }
 
 const KEYWORDS: &[&str] = &[
@@ -113,7 +147,7 @@ const KEYWORDS: &[&str] = &[
 ];
 
 /// Names too common to count as a reference to one file.
-const COMMON: &[&str] = &[
+pub(crate) const COMMON: &[&str] = &[
     "main", "init", "__init__", "new", "get", "set", "run", "test", "setup", "teardown", "render", "handle", "call", "update",
     "default", "from", "into", "clone", "drop", "fmt", "iter", "next", "build", "create", "index", "show", "store", "load",
     "save", "read", "write", "open", "close", "start", "stop", "parse", "apply", "list", "find", "make", "value", "data",
@@ -197,6 +231,7 @@ fn family(l: Lang) -> &'static [(Regex, DefKind)] {
         Lang::C => &C,
         Lang::Elixir => &ELIXIR,
         Lang::Lua => &LUA,
+        Lang::Shell => &[],
     }
 }
 
@@ -212,7 +247,8 @@ fn definitions(lang: Lang, text: &str) -> Vec<Def> {
             if KEYWORDS.contains(&name) {
                 continue;
             }
-            out.push(Def { name: name.to_owned(), line: line_of(m.start()), kind: *kind });
+            let line = line_of(m.start());
+            out.push(Def { name: name.to_owned(), line, end_line: line, kind: *kind });
         }
     }
     out.sort_by(|a, b| a.line.cmp(&b.line).then(a.name.cmp(&b.name)));
@@ -335,42 +371,129 @@ fn list_files(root: &Path) -> (Vec<String>, bool) {
     (files, false)
 }
 
-/// Indexes the checkout at `root`. Blocking: call it off the async runtime.
-pub fn scan(root: &Path) -> Scan {
+fn mtime_ns(m: &std::fs::Metadata) -> i64 {
+    m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
+}
+
+/// The record of `rel`: `prev` again when size and mtime did not change, else the file parsed.
+/// `None` for a file that is gone, too big or binary.
+pub fn read_record(root: &Path, rel: &str, prev: Option<&FileRecord>) -> Option<(FileRecord, bool)> {
+    let full = root.join(rel);
+    let meta = std::fs::metadata(&full).ok()?;
+    if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
+        return None;
+    }
+    let mtime = mtime_ns(&meta);
+    if let Some(p) = prev
+        && p.mtime_ns == mtime
+        && p.size == meta.len()
+    {
+        return Some((p.clone(), false));
+    }
+    let bytes = std::fs::read(&full).ok()?;
+    if bytes.contains(&0) {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    Some((record(rel, &text, mtime, meta.len())?, true))
+}
+
+/// Parses one file's text into its record.
+pub fn record(rel: &str, text: &str, mtime_ns: i64, size: u64) -> Option<FileRecord> {
+    let lang = lang_of(rel)?;
+    let is_test = is_test_path(rel);
+    let grammar = grammar_of(rel).filter(|g| supported(*g));
+    let parsed = grammar.and_then(|g| parse(g, text));
+    let grammar = grammar.filter(|_| parsed.is_some());
+    let p = parsed.unwrap_or_else(|| Parsed { defs: definitions(lang, text), ..Parsed::default() });
+    let words = (grammar.is_none() || is_test).then(|| {
+        let mut w: Vec<String> = identifiers(text).into_iter().map(str::to_owned).collect();
+        w.sort_unstable();
+        w
+    });
+    Some(FileRecord {
+        path: rel.to_owned(),
+        lang,
+        grammar,
+        mtime_ns,
+        size,
+        lines: u32::try_from(text.lines().count()).unwrap_or(u32::MAX),
+        is_test,
+        inline_tests: lang == Lang::Rust && (text.contains("#[cfg(test)]") || text.contains("#[test]")),
+        defs: p.defs,
+        refs: p.refs,
+        imports: p.imports,
+        package: p.package,
+        words,
+    })
+}
+
+/// Indexes the checkout at `root`, reusing the records of `prev` for files whose size and mtime
+/// are unchanged. Blocking: call it off the async runtime.
+pub fn scan(root: &Path, prev: &HashMap<String, FileRecord>) -> Scan {
     let (mut list, git_listed) = list_files(root);
     let truncated = list.len() > MAX_FILES;
     list.truncate(MAX_FILES);
-
-    let mut files: Vec<FileInfo> = Vec::with_capacity(list.len());
-    let mut texts: Vec<String> = Vec::with_capacity(list.len());
+    let mut records = Vec::with_capacity(list.len());
+    let mut parsed = 0;
     for rel in list {
-        let full = root.join(&rel);
-        if std::fs::metadata(&full).map(|m| m.len() > MAX_FILE_BYTES).unwrap_or(true) {
-            continue;
+        if let Some((r, fresh)) = read_record(root, &rel, prev.get(&rel)) {
+            parsed += usize::from(fresh);
+            records.push(r);
         }
-        let Ok(bytes) = std::fs::read(&full) else { continue };
-        if bytes.contains(&0) {
-            continue;
-        }
-        let text = String::from_utf8_lossy(&bytes).into_owned();
-        let lang = lang_of(&rel).unwrap_or(Lang::C);
-        let defs = definitions(lang, &text);
-        let lines = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
-        let inline_tests = lang == Lang::Rust && (text.contains("#[cfg(test)]") || text.contains("#[test]"));
-        files.push(FileInfo { is_test: is_test_path(&rel), inline_tests, path: rel, lang, lines, defs, ..FileInfo::default() });
-        texts.push(text);
     }
-    link(&mut files, &texts);
-    Scan { files, truncated, git_listed }
+    Scan { records, truncated, git_listed, parsed }
 }
 
-/// Fan-in and test references from the files' identifier sets.
-fn link(files: &mut [FileInfo], texts: &[String]) {
-    let words: Vec<HashSet<&str>> = texts.iter().map(|t| identifiers(t)).collect();
+/// What the ranking reads per file: the graph's fan-in and test reach for parsed files, the
+/// name-mention heuristic for the rest.
+pub fn link(records: &[FileRecord], graph: &Graph) -> Vec<FileInfo> {
+    let mut files: Vec<FileInfo> = records
+        .iter()
+        .map(|r| FileInfo { path: r.path.clone(), lang: r.lang, lines: r.lines, defs: r.defs.clone(), is_test: r.is_test, inline_tests: r.inline_tests, ..FileInfo::default() })
+        .collect();
+    mentions(records, &mut files);
+    for (i, r) in records.iter().enumerate() {
+        if r.grammar.is_none() {
+            continue;
+        }
+        let fi = u32::try_from(i).unwrap_or(u32::MAX);
+        let f = &mut files[i];
+        f.fan_in = u32::try_from(graph.dependents(records, fi).len()).unwrap_or(u32::MAX);
+        let has_functions = f.defs.iter().any(|d| d.kind == DefKind::Function);
+        f.def_tested = (0..f.defs.len())
+            .map(|d| {
+                let d32 = u32::try_from(d).unwrap_or(u32::MAX);
+                if f.defs[d].kind == DefKind::Function {
+                    Some(f.inline_tests || graph.def_tested(records, fi, d32))
+                } else {
+                    f.inline_tests.then_some(true)
+                }
+            })
+            .collect();
+        f.tested = if f.is_test {
+            None
+        } else if f.inline_tests || graph.tested(records, fi) {
+            Some(true)
+        } else if has_functions {
+            Some(false)
+        } else {
+            None
+        };
+    }
+    files
+}
+
+/// The name-mention fallback for files the graph cannot see into: another file of the same
+/// language family saying one of a file's distinctive names counts as a reference, a test file
+/// saying it as a test.
+fn mentions(records: &[FileRecord], files: &mut [FileInfo]) {
+    let words: Vec<Option<HashSet<&str>>> = records.iter().map(|r| r.words.as_ref().map(|w| w.iter().map(String::as_str).collect())).collect();
     // how many files of each language mention a word: a name most of them say is no reference
     let mut df: HashMap<(Lang, &str), u32> = HashMap::new();
     let mut per_lang: HashMap<Lang, u32> = HashMap::new();
-    for (f, ws) in files.iter().zip(&words) {
+    for (f, ws) in records.iter().zip(&words) {
+        let Some(ws) = ws else { continue };
         *per_lang.entry(f.lang).or_default() += 1;
         for w in ws {
             *df.entry((f.lang, *w)).or_default() += 1;
@@ -380,10 +503,10 @@ fn link(files: &mut [FileInfo], texts: &[String]) {
         let total = per_lang.get(&lang).copied().unwrap_or(0);
         df.get(&(lang, n)).copied().unwrap_or(0) <= (total / 5).max(3)
     };
-    // name → files defining it (or named after it); distinctive when few files claim it
+    // name → regex-scanned files defining it (or named after it)
     let mut claims: HashMap<String, Vec<usize>> = HashMap::new();
-    for (i, f) in files.iter().enumerate() {
-        if f.is_test {
+    for (i, f) in records.iter().enumerate() {
+        if f.is_test || f.grammar.is_some() {
             continue;
         }
         let mut names: HashSet<&str> = f.defs.iter().map(|d| d.name.as_str()).filter(|n| distinctive(n)).collect();
@@ -402,14 +525,15 @@ fn link(files: &mut [FileInfo], texts: &[String]) {
     let mut referrers: Vec<HashSet<usize>> = vec![HashSet::new(); files.len()];
     let mut tested: Vec<bool> = vec![false; files.len()];
     let mut test_words: HashSet<(Lang, &str)> = HashSet::new();
-    for (j, words) in words.into_iter().enumerate() {
-        for w in &words {
+    for (j, ws) in words.iter().enumerate() {
+        let Some(ws) = ws else { continue };
+        for w in ws {
             if let Some(owners) = claims.get(*w) {
                 for &i in owners {
-                    if i == j || files[i].lang != files[j].lang {
+                    if i == j || records[i].lang != records[j].lang {
                         continue;
                     }
-                    if files[j].is_test {
+                    if records[j].is_test {
                         tested[i] = true;
                     } else {
                         referrers[i].insert(j);
@@ -417,11 +541,14 @@ fn link(files: &mut [FileInfo], texts: &[String]) {
                 }
             }
         }
-        if files[j].is_test {
-            test_words.extend(words.into_iter().map(|w| (files[j].lang, w)));
+        if records[j].is_test {
+            test_words.extend(ws.iter().map(|w| (records[j].lang, *w)));
         }
     }
     for (i, f) in files.iter_mut().enumerate() {
+        if records[i].grammar.is_some() {
+            continue;
+        }
         f.fan_in = u32::try_from(referrers[i].len()).unwrap_or(u32::MAX);
         let distinctive = |n: &str| claims.contains_key(n);
         f.def_tested = f
@@ -469,19 +596,25 @@ mod tests {
     }
 
     #[test]
-    fn links_references_and_tests() {
+    fn links_references_and_tests_through_the_graph() {
         let files = [("app/pricing.py", "def fee_for(region):\n    return RATES[region]\n"), ("app/checkout.py", "from app.pricing import fee_for\ndef post_checkout():\n    fee_for('EU')\n"), ("app/orders.py", "import pricing\ndef list_orders():\n    pass\n"), ("tests/test_checkout.py", "from app.checkout import post_checkout\ndef test_it():\n    post_checkout()\n")];
-        let mut infos: Vec<FileInfo> = files
-            .iter()
-            .map(|(p, t)| FileInfo { path: (*p).into(), lang: Lang::Python, defs: definitions(Lang::Python, t), is_test: is_test_path(p), ..FileInfo::default() })
-            .collect();
-        let texts: Vec<String> = files.iter().map(|(_, t)| (*t).to_owned()).collect();
-        link(&mut infos, &texts);
-        assert_eq!(infos[0].fan_in, 2, "checkout uses fee_for, orders imports pricing");
+        let records: Vec<FileRecord> = files.iter().map(|(p, t)| record(p, t, 0, 0).unwrap()).collect();
+        let infos = link(&records, &crate::graph::build(&records));
+        assert_eq!(infos[0].fan_in, 2, "checkout imports and calls it; orders imports it as a top-level module");
         assert_eq!(infos[0].tested, Some(false));
         assert_eq!(infos[1].tested, Some(true));
         assert_eq!(infos[1].def_tested, [Some(true)]);
         assert_eq!(infos[2].tested, Some(false));
         assert_eq!(infos[3].tested, None);
+    }
+
+    #[test]
+    fn regex_scanned_files_keep_the_mention_heuristic() {
+        let files = [("ui/Cart.vue", "function addItem(x) {}\n"), ("ui/Page.vue", "addItem(1)\n"), ("ui/cart.test.js", "test('x', () => addItem(2))\n")];
+        let records: Vec<FileRecord> = files.iter().map(|(p, t)| record(p, t, 0, 0).unwrap()).collect();
+        assert!(records[0].grammar.is_none() && records[0].words.is_some());
+        let infos = link(&records, &crate::graph::build(&records));
+        assert_eq!(infos[0].fan_in, 1);
+        assert_eq!(infos[0].tested, Some(true));
     }
 }

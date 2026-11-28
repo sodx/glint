@@ -6,8 +6,11 @@
 //! ADR 0006. Language knowledge lives here, never in `glint-core`.
 
 pub mod git;
+pub mod graph;
 pub mod index;
 pub mod map;
+pub mod nav;
+pub mod parse;
 pub mod runtime;
 pub mod scan;
 pub mod text;
@@ -21,7 +24,7 @@ use glint_protocol::Level;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub use index::{Cached, Index, checkout_of, index_for, resolve_file};
+pub use index::{Cached, Index, checkout_of, index_for, refresh_now, resolve_file, set_cache_dir};
 use runtime::FileRuntime;
 
 /// How many failures and queries a report reads, newest first.
@@ -121,6 +124,9 @@ pub struct Report {
     pub truncated: bool,
     /// The index is still being built (`cached=1`, first request): runtime-only for now.
     pub pending: bool,
+    /// The last saved index, not yet checked against the files (glintd just started); a refresh
+    /// runs in the background.
+    pub stale: bool,
     pub indexed_at: Option<String>,
     /// Program failures of the project in the window.
     pub failures: u32,
@@ -281,6 +287,7 @@ pub(crate) struct Evidence {
     pub root_from: String,
     pub ix: Option<std::sync::Arc<Index>>,
     pub pending: bool,
+    pub stale: bool,
     pub rt: HashMap<String, FileRuntime>,
     pub in_window: usize,
 }
@@ -288,12 +295,12 @@ pub(crate) struct Evidence {
 pub(crate) async fn evidence(hub: &Hub, project: &str, req: &Request) -> Result<Evidence, String> {
     let now = Utc::now();
     let (root, root_from) = find_root(hub, project, req.root.as_deref()).await;
-    let (ix, pending) = match &root {
+    let (ix, pending, stale) = match &root {
         Some(r) => match index_for(r.clone(), project.to_owned(), !req.cached).await {
-            Cached::Ready(ix) => (Some(ix), false),
-            Cached::Building => (None, true),
+            Cached::Ready { index, stale } => (Some(index), false, stale),
+            Cached::Building => (None, true, false),
         },
-        None => (None, false),
+        None => (None, false, false),
     };
     let failing = Query { project: Some(project.to_owned()), level: Some(Level::Error), limit: Some(EVENTS_READ), ..Query::default() };
     let failures = hub.query(failing).await.map_err(|e| e.to_string())?;
@@ -301,7 +308,7 @@ pub(crate) async fn evidence(hub: &Hub, project: &str, req: &Request) -> Result<
     let queries = hub.query(slow).await.map_err(|e| e.to_string())?;
     let rt = runtime::collect(ix.as_deref(), &failures, &queries, now);
     let in_window = failures.iter().filter(|e| runtime::is_failure(e) && (now - e.ts).num_days() < runtime::WINDOW_DAYS).count();
-    Ok(Evidence { now, root, root_from, ix, pending, rt, in_window })
+    Ok(Evidence { now, root, root_from, ix, pending, stale, rt, in_window })
 }
 
 /// The fragile map of `req.project`.
@@ -310,7 +317,7 @@ pub async fn report(hub: &Hub, req: &Request) -> Result<Report, String> {
     if project.is_empty() || project == "*" {
         return Err("the fragile map is per project: name one".into());
     }
-    let Evidence { now, root, root_from, ix, pending, rt, in_window } = evidence(hub, project, req).await?;
+    let Evidence { now, root, root_from, ix, pending, stale, rt, in_window } = evidence(hub, project, req).await?;
     let mut spots = rank(ix.as_deref(), &rt, now);
 
     if let Some(p) = req.path.as_deref().map(|p| p.trim().trim_start_matches("./")).filter(|p| !p.is_empty()) {
@@ -353,6 +360,7 @@ pub async fn report(hub: &Hub, req: &Request) -> Result<Report, String> {
         git: ix.as_ref().is_some_and(|ix| ix.git),
         truncated: ix.as_ref().is_some_and(|ix| ix.truncated),
         pending,
+        stale,
         indexed_at: ix.as_ref().map(|ix| ix.built.to_rfc3339_opts(SecondsFormat::Secs, true)),
         failures: u32::try_from(in_window).unwrap_or(u32::MAX),
         window_days: runtime::WINDOW_DAYS,

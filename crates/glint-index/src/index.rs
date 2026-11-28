@@ -1,21 +1,30 @@
-//! One checkout's map (static scan plus churn), how event paths find their file in it, and the
-//! in-memory cache that keeps indexing off every request.
+//! One checkout's map (records per file, the call and import graph, churn), how event paths find
+//! their file in it, and the caches that keep indexing off every request: in memory per checkout,
+//! and on disk (`set_cache_dir`) so a restarted glintd answers at once from the last index.
+//!
+//! Auto-update: every request after a short pause starts a background refresh that lists the
+//! files again, re-parses only those whose size or mtime changed, rebuilds the graph and saves.
+//! Requests never wait for it: they get the last index, marked `stale` while a refresh runs.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 
 use crate::git::{self, Churn};
-use crate::scan::{self, FileInfo};
+use crate::graph::{self, Graph};
+use crate::scan::{self, FileInfo, FileRecord};
 
-/// An index younger than this is used without asking git whether `HEAD` moved.
-const TRUST: Duration = Duration::from_secs(60);
-/// Older than this, it is rebuilt even when `HEAD` did not move (edits, new files).
-const MAX_AGE: Duration = Duration::from_secs(600);
+/// A request this soon after the last check is answered without looking at the files again.
+const RECHECK: Duration = Duration::from_secs(2);
+/// Churn is read again when HEAD moves, or after this long.
+const CHURN_MAX_AGE: Duration = Duration::from_secs(600);
 const MAX_CHECKOUTS: usize = 32;
+/// Bumped when the saved format changes; an old file is ignored.
+const SAVED_VERSION: u32 = 4;
 
 /// Path components that mark someone else's code in a stack frame.
 const FOREIGN: &[&str] = &[
@@ -28,54 +37,111 @@ pub struct Index {
     pub root: PathBuf,
     pub project: String,
     pub head: Option<String>,
+    pub records: Vec<FileRecord>,
+    pub graph: Graph,
     pub files: Vec<FileInfo>,
     pub churn: HashMap<String, Churn>,
+    churn_head: Option<String>,
+    churn_at: DateTime<Utc>,
     /// `git log` could be read.
     pub git: bool,
     pub truncated: bool,
     pub built: DateTime<Utc>,
     pub took_ms: u64,
+    /// Files parsed by the last refresh (the rest were reused).
+    pub parsed: usize,
     by_path: HashMap<String, usize>,
     by_name: HashMap<String, Vec<usize>>,
 }
 
+#[derive(Serialize, Deserialize)]
+struct Saved {
+    v: u32,
+    root: PathBuf,
+    project: String,
+    head: Option<String>,
+    git: bool,
+    truncated: bool,
+    built: DateTime<Utc>,
+    churn: HashMap<String, Churn>,
+    churn_head: Option<String>,
+    churn_at: DateTime<Utc>,
+    records: Vec<FileRecord>,
+}
+
 impl Index {
-    /// Scans the checkout at `root`. Blocking.
+    /// Scans the checkout at `root` from nothing. Blocking.
     pub fn build(root: &Path, project: String) -> Index {
+        Index::refresh(root, project, None)
+    }
+
+    /// Scans the checkout at `root`, reusing `prev`'s records of unchanged files and its churn
+    /// while HEAD has not moved. Blocking.
+    pub fn refresh(root: &Path, project: String, prev: Option<&Index>) -> Index {
         let t = Instant::now();
         let now = Utc::now();
-        let s = scan::scan(root);
-        let churn = git::churn(root, now);
-        let mut ix = Index {
-            root: root.to_path_buf(),
-            project,
-            head: git::head(root),
-            git: churn.is_some(),
-            churn: churn.unwrap_or_default(),
-            truncated: s.truncated,
-            files: s.files,
-            built: now,
-            took_ms: 0,
-            by_path: HashMap::new(),
-            by_name: HashMap::new(),
+        let old: HashMap<String, FileRecord> = prev.map(|p| p.records.iter().map(|r| (r.path.clone(), r.clone())).collect()).unwrap_or_default();
+        let s = scan::scan(root, &old);
+        let head = git::head(root);
+        let reuse = prev.filter(|p| p.git && p.churn_head == head && (now - p.churn_at).to_std().unwrap_or_default() < CHURN_MAX_AGE);
+        let (churn, git, churn_at) = match reuse {
+            Some(p) => (p.churn.clone(), true, p.churn_at),
+            None => match git::churn(root, now) {
+                Some(c) => (c, true, now),
+                None => (HashMap::new(), false, now),
+            },
         };
-        ix.reindex();
+        let mut ix = Index::assemble(root, project, head.clone(), s.records, churn, git, s.truncated, now);
+        ix.churn_head = head;
+        ix.churn_at = churn_at;
+        ix.parsed = s.parsed;
         ix.took_ms = u64::try_from(t.elapsed().as_millis()).unwrap_or(u64::MAX);
         ix
     }
 
-    /// An index from files already scanned (tests, and callers that scan elsewhere).
+    #[allow(clippy::too_many_arguments)]
+    fn assemble(root: &Path, project: String, head: Option<String>, records: Vec<FileRecord>, churn: HashMap<String, Churn>, git: bool, truncated: bool, built: DateTime<Utc>) -> Index {
+        let graph = graph::build(&records);
+        let files = scan::link(&records, &graph);
+        let mut ix = Index {
+            root: root.to_path_buf(),
+            project,
+            churn_head: head.clone(),
+            head,
+            records,
+            graph,
+            files,
+            churn,
+            churn_at: built,
+            git,
+            truncated,
+            built,
+            took_ms: 0,
+            parsed: 0,
+            by_path: HashMap::new(),
+            by_name: HashMap::new(),
+        };
+        ix.reindex();
+        ix
+    }
+
+    /// An index from files already linked (tests, and one-file views). No graph.
     pub fn from_files(root: &Path, project: &str, files: Vec<FileInfo>, churn: HashMap<String, Churn>) -> Index {
         let mut ix = Index {
             root: root.to_path_buf(),
             project: project.to_owned(),
             head: None,
+            records: Vec::new(),
+            graph: Graph::default(),
             git: !churn.is_empty(),
             churn,
+            churn_head: None,
+            churn_at: Utc::now(),
             truncated: false,
             files,
             built: Utc::now(),
             took_ms: 0,
+            parsed: 0,
             by_path: HashMap::new(),
             by_name: HashMap::new(),
         };
@@ -90,6 +156,50 @@ impl Index {
             let name = f.path.rsplit('/').next().unwrap_or(&f.path).to_owned();
             self.by_name.entry(name).or_default().push(i);
         }
+    }
+
+    /// Index of `rel` in `files` (and `records`, which share the order).
+    pub fn position(&self, rel: &str) -> Option<usize> {
+        self.by_path.get(rel).copied()
+    }
+
+    fn save(&self) {
+        let Some(path) = saved_path(&self.root) else { return };
+        let saved = Saved {
+            v: SAVED_VERSION,
+            root: self.root.clone(),
+            project: self.project.clone(),
+            head: self.head.clone(),
+            git: self.git,
+            truncated: self.truncated,
+            built: self.built,
+            churn: self.churn.clone(),
+            churn_head: self.churn_head.clone(),
+            churn_at: self.churn_at,
+            records: self.records.clone(),
+        };
+        let write = || -> std::io::Result<()> {
+            std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
+            let tmp = path.with_extension("tmp");
+            std::fs::write(&tmp, serde_json::to_vec(&saved).map_err(std::io::Error::other)?)?;
+            std::fs::rename(tmp, &path)
+        };
+        if let Err(e) = write() {
+            tracing::debug!(error = %e, path = %path.display(), "could not save the code index");
+        }
+    }
+
+    /// The last saved index of `root`, when there is one of this format and project.
+    fn load(root: &Path, project: &str) -> Option<Index> {
+        let bytes = std::fs::read(saved_path(root)?).ok()?;
+        let s: Saved = serde_json::from_slice(&bytes).ok()?;
+        if s.v != SAVED_VERSION || s.root != root || s.project != project {
+            return None;
+        }
+        let mut ix = Index::assemble(root, s.project, s.head, s.records, s.churn, s.git, s.truncated, s.built);
+        ix.churn_head = s.churn_head;
+        ix.churn_at = s.churn_at;
+        Some(ix)
     }
 
     pub fn get(&self, rel: &str) -> Option<&FileInfo> {
@@ -127,10 +237,28 @@ pub fn checkout_of(path: &str) -> Option<PathBuf> {
     p.ancestors().find(|d| d.join(".git").exists()).map(Path::to_path_buf)
 }
 
+static CACHE_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+/// Where indexes are saved between runs (glintd: `index/` next to its database). `None`: memory only.
+pub fn set_cache_dir(dir: Option<PathBuf>) {
+    *CACHE_DIR.write().unwrap_or_else(std::sync::PoisonError::into_inner) = dir;
+}
+
+/// `<cache dir>/<folder name>-<hash of the path>.json`.
+fn saved_path(root: &Path) -> Option<PathBuf> {
+    let dir = CACHE_DIR.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()?;
+    // FNV-1a: stable across runs and Rust versions, unlike DefaultHasher
+    let h = root.to_string_lossy().bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    let name: String = root.file_name().map(|n| n.to_string_lossy().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect()).unwrap_or_default();
+    Some(dir.join(format!("{name}-{h:016x}.json")))
+}
+
 struct Slot {
     index: Option<Arc<Index>>,
     building: bool,
     checked: Instant,
+    /// A refresh has confirmed the index matches the files (false for one loaded from disk).
+    verified: bool,
 }
 
 static CACHE: LazyLock<Mutex<HashMap<PathBuf, Slot>>> = LazyLock::new(Mutex::default);
@@ -141,81 +269,132 @@ fn cache() -> std::sync::MutexGuard<'static, HashMap<PathBuf, Slot>> {
 
 /// What [`index_for`] could give.
 pub enum Cached {
-    Ready(Arc<Index>),
-    /// Nothing cached yet; a build was started.
+    /// The newest index; `stale` until a refresh has confirmed it (an index loaded from disk, not
+    /// yet checked against the files).
+    Ready { index: Arc<Index>, stale: bool },
+    /// Nothing indexed yet; a build was started.
     Building,
 }
 
-/// The index of the checkout at `root`, from the cache when fresh. A stale one is served while a
-/// rebuild runs in the background. With nothing cached, `wait` builds it now (on a blocking
-/// thread); otherwise a build starts and the answer is [`Cached::Building`].
+/// The index of the checkout at `root`. Never waits for a refresh: an index in memory is
+/// returned at once, and (unless checked in the last two seconds) a background refresh starts.
+/// With nothing in memory, the saved index is loaded; with none saved, `wait` builds it now (on
+/// a blocking thread), else a build starts and the answer is [`Cached::Building`].
 pub async fn index_for(root: PathBuf, project: String, wait: bool) -> Cached {
-    let (cur, building, checked) = {
+    let (cur, building, checked, verified) = {
         let c = cache();
         match c.get(&root) {
-            Some(s) => (s.index.clone(), s.building, s.checked),
-            None => (None, false, Instant::now()),
+            Some(s) => (s.index.clone(), s.building, s.checked, s.verified),
+            None => (None, false, Instant::now(), false),
         }
     };
-    if let Some(ix) = &cur {
-        let age = Utc::now().signed_duration_since(ix.built).to_std().unwrap_or_default();
-        let fresh = checked.elapsed() < TRUST
-            || (age < MAX_AGE && {
-                let r = root.clone();
-                let head = tokio::task::spawn_blocking(move || git::head(&r)).await.ok().flatten();
-                head == ix.head
-            });
-        if fresh {
-            if let Some(s) = cache().get_mut(&root) {
-                s.checked = Instant::now();
-            }
-            return Cached::Ready(ix.clone());
+    if let Some(ix) = cur {
+        if !building && checked.elapsed() >= RECHECK {
+            spawn_refresh(root, project, Some(ix.clone()));
         }
-        if !building {
-            spawn_build(root, project);
-        }
-        return Cached::Ready(ix.clone());
-    }
-    if wait {
-        let r = root.clone();
-        let p = project.clone();
-        let Ok(ix) = tokio::task::spawn_blocking(move || Index::build(&r, p)).await else { return Cached::Building };
-        let ix = Arc::new(ix);
-        store(root, ix.clone());
-        return Cached::Ready(ix);
+        return Cached::Ready { index: ix, stale: !verified };
     }
     if !building {
-        spawn_build(root, project);
+        let (r, p) = (root.clone(), project.clone());
+        if let Ok(Some(ix)) = tokio::task::spawn_blocking(move || Index::load(&r, &p)).await {
+            let ix = Arc::new(ix);
+            store(root.clone(), ix.clone(), false);
+            spawn_refresh(root, project, Some(ix.clone()));
+            return Cached::Ready { index: ix, stale: true };
+        }
+    }
+    if wait && !building {
+        let r = root.clone();
+        let Ok(ix) = tokio::task::spawn_blocking(move || {
+            let ix = Index::build(&r, project);
+            ix.save();
+            ix
+        })
+        .await
+        else {
+            return Cached::Building;
+        };
+        let ix = Arc::new(ix);
+        store(root, ix.clone(), true);
+        return Cached::Ready { index: ix, stale: false };
+    }
+    if !building {
+        spawn_refresh(root, project, None);
     }
     Cached::Building
 }
 
-fn store(root: PathBuf, ix: Arc<Index>) {
+/// Rebuilds the index of `root` now and stores it (tests, and callers that just wrote files).
+pub async fn refresh_now(root: PathBuf, project: String) -> Option<Arc<Index>> {
+    let prev = cache().get(&root).and_then(|s| s.index.clone());
+    let r = root.clone();
+    let ix = tokio::task::spawn_blocking(move || {
+        let ix = Index::refresh(&r, project, prev.as_deref());
+        ix.save();
+        ix
+    })
+    .await
+    .ok()?;
+    let ix = Arc::new(ix);
+    store(root, ix.clone(), true);
+    Some(ix)
+}
+
+/// Forgets the in-memory index of `root` (tests: the next request loads the saved one).
+#[cfg(test)]
+pub(crate) fn forget(root: &Path) {
+    cache().remove(root);
+}
+
+fn store(root: PathBuf, ix: Arc<Index>, checked: bool) {
     let mut c = cache();
     if c.len() >= MAX_CHECKOUTS && !c.contains_key(&root) {
         c.clear();
     }
-    tracing::debug!(root = %root.display(), files = ix.files.len(), ms = ix.took_ms, "indexed checkout");
-    c.insert(root, Slot { index: Some(ix), building: false, checked: Instant::now() });
+    tracing::debug!(root = %root.display(), files = ix.files.len(), parsed = ix.parsed, ms = ix.took_ms, "indexed checkout");
+    // a loaded-from-disk index counts as never checked, so the next request refreshes it
+    let at = if checked { Instant::now() } else { Instant::now().checked_sub(RECHECK).unwrap_or_else(Instant::now) };
+    c.insert(root, Slot { index: Some(ix), building: false, checked: at, verified: checked });
 }
 
-fn spawn_build(root: PathBuf, project: String) {
+fn spawn_refresh(root: PathBuf, project: String, prev: Option<Arc<Index>>) {
     {
         let mut c = cache();
-        let s = c.entry(root.clone()).or_insert(Slot { index: None, building: false, checked: Instant::now() });
+        let s = c.entry(root.clone()).or_insert(Slot { index: None, building: false, checked: Instant::now(), verified: false });
         if s.building {
             return;
         }
         s.building = true;
+        s.checked = Instant::now();
     }
     let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
     rt.spawn(async move {
         let r = root.clone();
-        match tokio::task::spawn_blocking(move || Index::build(&r, project)).await {
-            Ok(ix) => store(root, Arc::new(ix)),
+        let res = tokio::task::spawn_blocking(move || {
+            let ix = Index::refresh(&r, project, prev.as_deref());
+            // nothing changed: keep the previous Arc (and skip writing the same file again)
+            let same = prev.as_ref().is_some_and(|p| ix.parsed == 0 && p.records.len() == ix.records.len() && p.head == ix.head && p.churn_at == ix.churn_at);
+            if same {
+                return None;
+            }
+            ix.save();
+            Some(ix)
+        })
+        .await;
+        match res {
+            Ok(Some(ix)) => store(root, Arc::new(ix), true),
+            Ok(None) => {
+                // checked: nothing changed
+                if let Some(s) = cache().get_mut(&root) {
+                    s.building = false;
+                    s.checked = Instant::now();
+                    s.verified = true;
+                }
+            }
             Err(_) => {
                 if let Some(s) = cache().get_mut(&root) {
                     s.building = false;
+                    s.checked = Instant::now();
                 }
             }
         }

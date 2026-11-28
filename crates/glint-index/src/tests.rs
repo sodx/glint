@@ -162,3 +162,161 @@ async fn cached_only_never_waits_for_the_index() {
     }
     panic!("the background build never finished");
 }
+
+/// Copies the polyglot fixture (tests/fixtures/polyglot) to a fresh folder that is a checkout.
+fn polyglot(name: &str) -> PathBuf {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/polyglot");
+    let dst = std::env::temp_dir().join(format!("glint-polyglot-{}-{name}", std::process::id())).join("polyglot");
+    let _ = std::fs::remove_dir_all(&dst);
+    fn copy(a: &Path, b: &Path) {
+        std::fs::create_dir_all(b).unwrap();
+        for e in std::fs::read_dir(a).unwrap().flatten() {
+            let t = b.join(e.file_name());
+            if e.file_type().unwrap().is_dir() { copy(&e.path(), &t) } else { std::fs::copy(e.path(), t).unwrap(); }
+        }
+    }
+    copy(&src, &dst);
+    std::fs::create_dir_all(dst.join(".git")).unwrap(); // a checkout by its folder; no git history needed
+    dst
+}
+
+fn call_edges(ix: &Index) -> Vec<(String, String, bool)> {
+    ix.graph
+        .calls
+        .iter()
+        .map(|c| {
+            let from = c.from.map_or(format!("{}:<top>", ix.records[c.from_file as usize].path), |f| format!("{}:{}", ix.records[f.file as usize].path, ix.records[f.file as usize].defs[f.def as usize].name));
+            let to = format!("{}:{}", ix.records[c.to.file as usize].path, ix.records[c.to.file as usize].defs[c.to.def as usize].name);
+            (from, to, c.ambiguous)
+        })
+        .collect()
+}
+
+fn import_edges(ix: &Index) -> Vec<(String, String)> {
+    ix.graph.imports.iter().map(|(a, b)| (ix.records[*a as usize].path.clone(), ix.records[*b as usize].path.clone())).collect()
+}
+
+#[test]
+fn the_polyglot_fixture_has_definitions_calls_and_imports_in_every_language() {
+    let root = polyglot("graph");
+    let ix = Index::build(&root, "polyglot".into());
+    let extra = crate::parse::supported(crate::parse::Grammar::Kotlin);
+    assert!(ix.records.iter().all(|r| r.grammar.is_some() || (!extra && r.path.ends_with(".kt"))), "every fixture file parsed with tree-sitter");
+    let calls = call_edges(&ix);
+    let imports = import_edges(&ix);
+    for (from, to) in [
+        ("app/checkout.py:post_checkout", "app/pricing.py:Pricing"),
+        ("app/checkout.py:post_checkout", "app/pricing.py:fee_for"),
+        ("app/pricing.py:fee_for", "app/tax.py:rate"),
+        ("tests/test_checkout.py:test_post_checkout", "app/checkout.py:post_checkout"),
+        ("web/cart.ts:renderCart", "web/total.ts:total"),
+        ("src/lib.rs:run", "src/hub.rs:start"),
+        ("src/hub.rs:start", "src/hub.rs:listen"),
+        ("cmd/shop/main.go:main", "tax/rate.go:Rate"),
+        ("scripts/build.sh:build", "scripts/lib.sh:compile_all"),
+        ("scripts/build.sh:<top>", "scripts/build.sh:build"),
+        ("jvm/shop/Cart.kt:total", "jvm/shop/Rates.java:rate"),
+        ("php/Http/OrderController.php:store", "php/Models/Order.php:create"),
+    ] {
+        if !extra && from.contains(".kt") {
+            continue;
+        }
+        assert!(calls.iter().any(|c| c.0 == from && c.1 == to && !c.2), "missing call {from} → {to} in {calls:#?}");
+    }
+    for (from, to) in [
+        ("app/checkout.py", "app/pricing.py"),
+        ("app/pricing.py", "app/tax.py"),
+        ("tests/test_checkout.py", "app/checkout.py"),
+        ("web/cart.ts", "web/total.ts"),
+        ("src/lib.rs", "src/hub.rs"),
+        ("cmd/shop/main.go", "tax/rate.go"),
+        ("scripts/build.sh", "scripts/lib.sh"),
+        ("jvm/shop/Cart.kt", "jvm/shop/Rates.java"),
+        ("php/Http/OrderController.php", "php/Models/Order.php"),
+    ] {
+        if !extra && from.contains(".kt") {
+            continue;
+        }
+        assert!(imports.iter().any(|i| i.0 == from && i.1 == to), "missing import {from} → {to} in {imports:#?}");
+    }
+    // fan-in and tests come from the graph now
+    let at = |p: &str| &ix.files[ix.position(p).unwrap()];
+    assert_eq!(at("app/pricing.py").fan_in, 1);
+    assert_eq!(at("app/tax.py").fan_in, 1);
+    assert_eq!(at("app/checkout.py").tested, Some(true), "a test calls it");
+    assert_eq!(at("app/pricing.py").tested, Some(false));
+    assert_eq!(at("src/hub.rs").tested, Some(false));
+}
+
+#[tokio::test]
+async fn an_edited_file_is_parsed_again_alone_and_the_index_survives_a_restart() {
+    let root = polyglot("incremental");
+    let cache = root.parent().unwrap().join("cache");
+    set_cache_dir(Some(cache.clone()));
+    let ix = refresh_now(root.clone(), "polyglot".into()).await.unwrap();
+    assert_eq!(ix.parsed, ix.records.len(), "first build parses everything");
+    assert!(std::fs::read_dir(&cache).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("polyglot-")), "saved to disk");
+
+    // nothing changed: nothing parsed
+    let again = refresh_now(root.clone(), "polyglot".into()).await.unwrap();
+    assert_eq!(again.parsed, 0);
+
+    // renderCart stops calling total and calls a new helper; mtime must move
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(root.join("web/cart.ts"), "import { total } from './total';\nexport function renderCart(items: number[]): string {\n  return fmt(items);\n}\nfunction fmt(x: number[]): string { return String(x); }\n").unwrap();
+    let after = refresh_now(root.clone(), "polyglot".into()).await.unwrap();
+    assert_eq!(after.parsed, 1, "only the edited file");
+    let calls = call_edges(&after);
+    assert!(!calls.iter().any(|c| c.0 == "web/cart.ts:renderCart" && c.1 == "web/total.ts:total"));
+    assert!(calls.iter().any(|c| c.0 == "web/cart.ts:renderCart" && c.1 == "web/cart.ts:fmt"));
+    assert!(import_edges(&after).iter().any(|i| i.0 == "web/cart.ts" && i.1 == "web/total.ts"), "the import is still there");
+
+    // a restarted glintd: nothing in memory, the saved index answers at once, marked stale
+    index::forget(&root);
+    match index_for(root.clone(), "polyglot".into(), false).await {
+        Cached::Ready { index, stale } => {
+            assert!(stale, "loaded from disk; a refresh runs");
+            assert!(call_edges(&index).iter().any(|c| c.1 == "web/cart.ts:fmt"), "the saved index is the latest");
+        }
+        Cached::Building => panic!("the saved index was not loaded"),
+    }
+    set_cache_dir(None);
+}
+
+#[tokio::test]
+async fn the_graph_answers_for_a_file_and_a_symbol_with_failures_on_the_path() {
+    let root = polyglot("nav");
+    let (hub, _w) = Hub::start(Arc::new(SqliteStore::open_in_memory().unwrap()), HubConfig::default());
+    put(&hub, json!({"kind": "core.exception", "project": "polyglot", "meta": {"level": "error"},
+        "payload": {"class": "KeyError", "message": "'XX'", "frames": [
+            {"file": root.join("app/pricing.py").to_string_lossy(), "line": 6, "fn": "Pricing.fee_for"},
+            {"file": root.join("app/checkout.py").to_string_lossy(), "line": 5, "fn": "post_checkout"}]},
+        "origin": {"file": root.join("app/pricing.py").to_string_lossy(), "line": 6}}).to_string()).await;
+    let req = |file: Option<&str>, symbol: Option<&str>, depth| nav::GraphRequest { project: "polyglot".into(), root: None, file: file.map(Into::into), symbol: symbol.map(Into::into), depth };
+
+    let a = nav::graph(&hub, &req(Some("app/pricing.py"), None, None)).await.unwrap();
+    let f = a.file.as_ref().unwrap();
+    assert_eq!(f.parser, "tree-sitter");
+    assert_eq!(f.imports, ["app/tax.py"]);
+    assert_eq!(f.imported_by, ["app/checkout.py"]);
+    let fee = f.functions.iter().find(|x| x.name == "fee_for").unwrap();
+    assert_eq!(fee.failures, 1);
+    assert_eq!(fee.callers.len(), 1);
+    assert_eq!(fee.callers[0].name.as_deref(), Some("post_checkout"));
+    assert_eq!(fee.failing_callers, 1, "post_checkout failed too (on the stack)");
+    assert_eq!(fee.callees[0].name.as_deref(), Some("rate"));
+    let t = nav::render(&a);
+    assert!(t.contains("fee_for:5 failed 1× ← 1 (post_checkout) · → 1 (rate) · called by 1 function that failed"), "{t}");
+
+    let a = nav::graph(&hub, &req(None, Some("Pricing.fee_for"), Some(2))).await.unwrap();
+    let m = &a.symbol.as_ref().unwrap()[0];
+    assert_eq!(m.file, "app/pricing.py");
+    let callers: Vec<(&str, usize)> = m.callers.iter().map(|l| (l.name.as_deref().unwrap_or("?"), l.depth)).collect();
+    assert_eq!(callers, [("post_checkout", 1), ("test_post_checkout", 2)]);
+    let t = nav::render(&a);
+    assert!(t.contains("  Callers (2):\n    post_checkout app/checkout.py:4 [failed 1×]\n      test_post_checkout tests/test_checkout.py:4\n"), "{t}");
+    assert!(t.len() < 600, "compact: {} bytes", t.len());
+
+    let a = nav::graph(&hub, &req(Some("nope.py"), None, None)).await.unwrap();
+    assert!(a.note.as_deref().unwrap().contains("not a source file"));
+}
