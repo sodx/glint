@@ -73,6 +73,10 @@ impl Default for Options {
 /// Builds the router for a server reachable at `addr`. Live streams end when `stop`
 /// turns true.
 pub fn router(hub: Hub, addr: SocketAddr, stop: watch::Receiver<bool>, opts: Options) -> Router {
+    router_for(hub, Allowlist::for_addr(addr), stop, opts)
+}
+
+fn router_for(hub: Hub, allow: Allowlist, stop: watch::Receiver<bool>, opts: Options) -> Router {
     source::set_default_editor(opts.editor.clone());
     let state = routes::AppState {
         mcp: glint_mcp::McpServer::new(hub.clone()),
@@ -81,7 +85,7 @@ pub fn router(hub: Hub, addr: SocketAddr, stop: watch::Receiver<bool>, opts: Opt
         adapters: Arc::new(opts.adapters),
         admin: opts.admin,
     };
-    routes::router(state).layer(axum::middleware::from_fn_with_state(Allowlist::for_addr(addr), guard::check))
+    routes::router(state).layer(axum::middleware::from_fn_with_state(allow, guard::check))
 }
 
 /// Serves the native API and UI until `shutdown` resolves, then closes live streams so
@@ -115,7 +119,7 @@ pub async fn serve_remote(
     let addr = listener.local_addr()?;
     let (stop_tx, stop_rx) = watch::channel(false);
     let opts = Options { adapters: vec!["native".to_owned()], admin: None, editor: None };
-    let app = router(hub, addr, stop_rx, opts).layer(axum::middleware::from_fn(guard::ingest_only));
+    let app = router_for(hub, Allowlist::for_remote(addr), stop_rx, opts).layer(axum::middleware::from_fn(guard::ingest_only));
     axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             shutdown.await;
