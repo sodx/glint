@@ -118,7 +118,10 @@ if (against) {
 } else console.log(`wrote ${shots.map((s) => join(out, s)).join(", ")}`);
 
 ws.close();
+// Chrome keeps writing its profile for a moment after the kill: remove it once Chrome has exited,
+// and never fail the run over a temp folder.
+const exited = new Promise((r) => chrome.once("exit", r));
 chrome.kill();
-if (!failed && check) rmSync(work, { recursive: true, force: true });
-else setTimeout(() => rmSync(join(work, "profile"), { recursive: true, force: true }), 500);
+await Promise.race([exited, sleep(3000)]);
+try { rmSync(!failed && check ? work : join(work, "profile"), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {}
 process.exit(failed ? 1 : 0);
