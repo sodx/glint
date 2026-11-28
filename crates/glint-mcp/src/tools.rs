@@ -135,7 +135,7 @@ pub fn definitions() -> Value {
         {
             "name": "glint_problems",
             "title": "Problems",
-            "description": "Call this to see what keeps failing in this project, including errors a program caught and logged: failures grouped by signature, one line each with how many times, in how many runs, where, and the newest id (pass it to glint_events id=).",
+            "description": "Call this to see what keeps failing in this project, including errors logged through Python logging, Laravel's Log or console.error: failures grouped by signature, one line each with how many times, in how many runs, where, and the newest id (pass it to glint_events id=).",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
                 "days": { "type": "integer", "minimum": 0, "default": 7, "description": "0: all kept." },

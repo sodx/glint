@@ -1,7 +1,7 @@
 # Coding agents
 
 `glint install` registers Glint's MCP server with the agents it finds, by their settings folder,
-their app or their command. Claude Code gets it at user scope, so every project sees it, plus hooks
+their app or their command (Claude Code also by its VS Code, Cursor or Windsurf extension). Claude Code gets it at user scope, so every project sees it, plus hooks
 that put its own session next to your program's events. Cursor, VS Code, Windsurf and Gemini CLI
 get the server over HTTP, and Codex over stdio. Existing settings are kept. Before each change Glint
 keeps a copy named `<file>.glint-backup-<time>` (the newest five per file), and it replaces a file
@@ -9,6 +9,34 @@ in one step, so an agent never reads half of one. A file that exists but cannot 
 plain JSON, is left alone with a hint. For Claude Code, Glint adds the new server entry before it
 removes an old one, and puts the old one back if the new one fails. `glint uninstall` removes
 exactly what was added. An agent loads Glint when a session starts, so start a new one after setup.
+
+## What Glint sees
+
+When an agent connects, the MCP server gives it the same short contract as this section, so it
+uses Glint for what Glint does. The text lives in `crates/glint-mcp/src/lib.rs` (`INSTRUCTIONS`),
+stays under 1.5 KB (a test checks), and the hook's lines never say otherwise.
+
+Recorded with no code, in development, once `glint install` has run: uncaught errors in PHP,
+Python and Node with the stack and the failing frame's values; requests that answered 5xx and
+outgoing HTTP calls that failed; SQL; errors logged through Python's `logging`, Laravel's `Log` or
+Node's `console.error`; browser errors of a dev page that loads
+`<script src="http://127.0.0.1:23600/v1/browser.js" data-project="<project>"></script>`; and LLM
+calls a program reports over OpenTelemetry.
+
+Not seen: errors the app catches and writes only to its own log file; test failures that a test
+runner prints as text; production builds; and processes started without Glint's shim, such as code
+on another machine, a container without `glint docker`, or a shell where NODE_OPTIONS was cleared.
+
+What to do: when a program failed and Glint has it, `glint_last_error` gives the stack, the values
+and what ran before it, `glint_problems` what keeps failing, and `glint_callers` the callers when
+the cause may sit in one. When the output shows a failure but Glint has nothing, the agent says so
+to the user and proposes one integration point, such as the app's error logger calling `glint()`
+or the command piped through `glint pipe`, instead of scattering `glint()` calls. To see a value,
+it adds one temporary `glint(value)`, runs the program, reads it with `glint_wait_for` and removes
+the call.
+
+What not to do: call Glint's tools before anything ran; add Glint to production code; change the
+user's project to make Glint work without asking.
 
 ## Which project the tools read
 

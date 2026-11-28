@@ -24,18 +24,30 @@ pub use tools::Ctx;
 /// Protocol revisions this server speaks, newest first.
 pub const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Glint records what programs on this machine actually did: exceptions with their \
-stack and values, logs (also errors a program caught and logged), SQL, HTTP calls, timings, LLM calls. \
-Use it instead of guessing from the code or adding print statements:\n\
-- After a program you ran failed, or a Glint hook named a failure: glint_last_error gives the stack, the \
-failing frame's values and what ran before it; glint_problems what keeps failing. Tools read this agent's \
-project (every reply names it).\n\
-- To see a value at runtime, add glint(value) (a global in PHP, Python and Node after `glint install`; \
-no import), run the program, and read it with glint_wait_for. Remove those calls when done.\n\
-- Before changing a function whose failure may come from a caller: glint_callers.\n\
-- Browser errors of a dev web page: add <script src=\"http://127.0.0.1:23600/v1/browser.js\" \
-data-project=\"<project>\"></script> to it.\n\
-Ids are opaque; glint_events id=<id> gives one event in full.";
+/// What the MCP client is told once, at `initialize`: a contract of what Glint sees and what to do
+/// in each case, so agents use it for what it does and nothing else. Keep it under 1.5 KB (a test
+/// checks) and in step with docs/agents.md ("What Glint sees") and the hook's lines.
+pub(crate) const INSTRUCTIONS: &str = "Glint records what programs on this machine did while they ran.\n\
+Recorded with no code, in development, after `glint install`: uncaught errors in PHP, Python and \
+Node with the stack and the failing frame's values; requests that answered 5xx and failed outgoing \
+HTTP calls; SQL; errors logged through Python logging, Laravel's Log or Node's console.error; \
+browser errors of a dev page that loads <script src=\"http://127.0.0.1:23600/v1/browser.js\" \
+data-project=\"<project>\"></script>; LLM calls a program reports over OpenTelemetry.\n\
+Not seen: errors the app catches and writes only to its own log file; test failures printed as \
+text; production builds; processes started without Glint's shim (another machine, a container \
+without `glint docker`, NODE_OPTIONS cleared).\n\
+What to do:\n\
+- A program failed and Glint has it: glint_last_error (stack, values, what ran before); \
+glint_problems for what keeps failing; glint_callers when the cause may be in a caller.\n\
+- The output shows a failure but Glint has nothing: say so to the user and propose one \
+integration point (the app's error logger calling glint(), or the command piped through \
+`glint pipe`). Never scatter glint() calls.\n\
+- To see a value: one temporary glint(value), run the program, read it with glint_wait_for, \
+remove the call.\n\
+Do not: call Glint's tools before anything ran; add Glint to production code; change the user's \
+project to make Glint work without asking.\n\
+Tools read this agent's project. Ids are opaque; glint_events id=<id> \
+gives one event in full.";
 
 #[derive(Clone)]
 pub struct McpServer {
