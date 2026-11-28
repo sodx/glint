@@ -1,0 +1,7 @@
+{
+  "name": "glint-example-electron",
+  "private": true,
+  "main": "main.js",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "^45.0.0" }
+}

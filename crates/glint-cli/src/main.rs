@@ -10,6 +10,7 @@
 //! glint install                          # glintd at login + glint() in PHP, Python, Node
 //! glint docker                           # the same inside a container (compose snippet)
 //! glint report                           # a diagnostics file in ~/Downloads, sent nowhere
+//! glint run --timeout 20 -- npx electron . # run hidden, stop it, say what failed
 //! ```
 
 mod agents;
@@ -26,6 +27,7 @@ mod mcp;
 mod php_serve;
 mod pipe;
 mod report;
+mod run;
 mod send;
 mod stats;
 
@@ -183,6 +185,41 @@ enum Command {
         /// Also print `GLINT_JSON:{"path":…}` (for the window).
         #[arg(long)]
         json: bool,
+    },
+    /// Run a program hidden for a while and say what failed in it (for coding agents).
+    ///
+    /// `glint run --timeout 20 -- npx electron .`. The program gets Glint in PHP, Python and Node
+    /// with no `glint install` (the variables `glint env` prints) and its own process group; an Electron app in development keeps its windows hidden and unfocused and
+    /// uses a temporary userData folder (--show leaves windows alone). At the time limit, on
+    /// Ctrl-C or when it exits, everything it started is stopped (only its own processes). Then a
+    /// summary of the failures Glint recorded from those processes. Exit status: the program's
+    /// when it failed, else 1 when a failure was recorded, else 0.
+    Run {
+        /// Stop the program after this many seconds (0: no limit).
+        #[arg(long, default_value_t = 60)]
+        timeout: u64,
+        /// Show the app's windows (Electron).
+        #[arg(long)]
+        show: bool,
+        /// Project name for the events (GLINT_PROJECT); default: the git repository's.
+        #[arg(short, long)]
+        project: Option<String>,
+        /// The program and its arguments, after `--`.
+        #[arg(last = true, required = true)]
+        command: Vec<String>,
+    },
+    /// Print the variables that give one shell Glint in PHP, Python and Node, with no install.
+    ///
+    /// `eval "$(glint env)"` (fish: `glint env | source`). They point at this build's copy of
+    /// the SDKs in a cache folder; nothing else on the machine changes. `glint run` sets the same
+    /// ones for its command.
+    Env {
+        /// Shell syntax: zsh, bash or fish (default: from $SHELL).
+        #[arg(long, value_parser = ["zsh", "bash", "sh", "fish"])]
+        shell: Option<String>,
+        /// Project name (GLINT_PROJECT); default: this folder's git repository.
+        #[arg(short, long)]
+        project: Option<String>,
     },
     /// A test from what programs did: wait for events matching each expectation, fail on errors.
     ///
@@ -507,6 +544,8 @@ fn main() -> ExitCode {
         Command::Eval { cmd } => eval::run(&cli.url, cmd.into_cmd()),
         Command::Fragile { path, project, limit, json } => fragile::run(&cli.url, &fragile::Args { path, project, limit, json }),
         Command::PhpServe { args } => return php_serve::run(&args),
+        Command::Env { shell, project } => run::print_env(&cli.url, project, shell.as_deref()),
+        Command::Run { timeout, show, project, command } => return run::run(&cli.url, &run::Args { command, timeout, show, project }),
         Command::Conformance { scenarios, command } => conformance::run(&conformance::Args { command, scenarios }),
     };
     match result {

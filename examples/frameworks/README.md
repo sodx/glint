@@ -17,6 +17,11 @@ python3 examples/frameworks/check.py --keep /tmp/fw   # keep the installs and re
 | `express/` | node, npm (PostgreSQL optional, for the pg check) | express, pg |
 | `nextjs/` | node, npm | next, react |
 | `vite/` | node, npm | vite |
+| `electron/` | node, npm (and a `glint` build for the `glint run` part) | electron |
+| `electron-vite/` | node, npm, a `glint` build | electron, electron-vite, vite |
+
+The Electron checks never open a window: they run the app hidden, once as `electron .` with the
+shim in `NODE_OPTIONS` and once under `glint run`.
 
 It needs a glintd binary (`cargo build --release -p glintd`, or `--glintd PATH`), and never
 touches your own glintd, `~/.glint` or shell profile.

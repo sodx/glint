@@ -350,6 +350,11 @@ def sections():
 {cmd("glint doctor")}
 <p>Building from source instead:</p>
 {cmd("cargo build --release -p glintd -p glint-cli && target/release/glint install")}
+<h2>Or try it on one project</h2>
+<p>To try Glint without changing your shell, PHP, Python or agent settings, open the app and give Glint to one command, or to one terminal window. The <code>glint</code> command carries its own copy of the SDKs:</p>
+{cmd("/Applications/Glint.app/Contents/Resources/bin/glint run -- npm test")}
+{cmd('eval "$(/Applications/Glint.app/Contents/Resources/bin/glint env)"')}
+<p>They set <code>NODE_OPTIONS</code>, <code>PYTHONPATH</code>, <code>PHP_INI_SCAN_DIR</code>, <code>GLINT_URL</code> and <code>GLINT_PROJECT</code> for that command or shell only. <code>glint run</code> stops the command after 60 seconds (<code>--timeout</code>) and prints what failed.</p>
 <p class="aside">SDKs send nothing in production: when <code>APP_ENV</code> or <code>NODE_ENV</code> is <code>production</code>, or <code>GLINT_ENABLED=0</code>. Events never leave this machine.</p>
 """))
     s.append(("d-api", "Methods", """
@@ -369,6 +374,7 @@ def sections():
 </table>
 {cmd('<script src="http://127.0.0.1:23600/v1/browser.js" data-project="shop"></script>', "html")}
 <p>Only pages on <code>localhost</code>, <code>127.0.0.1</code>, <code>*.localhost</code> or <code>*.test</code> can send. Leave the tag out of production builds.</p>
+<p>A wrapper around <code>fetch</code> or a logger that only passes its arguments on is skipped, so an event names the line that called it, and requests and logs keep the next five callers. Name a wrapper the SDK misses with <code>GLINT_ORIGIN_SKIP=ledgered,withRetry</code> (in the browser: <code>data-origin-skip</code> on the tag).</p>
 <p>A request to this machine that finds nothing listening (a script polling a server that is still starting) is recorded as a warning, not a failure.</p>
 <p class="aside">Frameworks catch exceptions to render an error page, so those are never uncaught. Glint hooks into WordPress, Laravel, Django, Flask, FastAPI, Express and Next.js to report them anyway (see each one's page). For another framework, call <code>glint($e)</code> in its error handler.</p>
 """))
@@ -510,6 +516,21 @@ import glint from "glint-sdk/vite"; // sdks/js in the Glint repository, or ~/.gl
 export default { plugins: [glint()] };""", "js")}
 <p>Options: <code>glint({{ project: "shop", url: "http://127.0.0.1:23600" }})</code>. Without them the project is the git repository's name and the address comes from <code>GLINT_URL</code>.</p>
 """))
+    s.append(("d-electron", "Electron", f"""
+<h2>Electron</h2>
+<p>An Electron app in development reports with nothing added to it. Electron reads <code>NODE_OPTIONS</code> while it runs unpackaged, so Glint's Node shim loads into <code>electron .</code>, <code>npm start</code>, electron-forge and <code>electron-vite dev</code>, and from the main process it reaches the rest.</p>
+<table class="ref">
+<tr><td>Main process</td><td><code>glint()</code>, uncaught errors with the failing frame's values, unhandled promise rejections, renderers and helpers that crash</td></tr>
+<tr><td>Renderers</td><td>uncaught errors, <code>console.error</code>, failed requests and <code>window.glint()</code>, like a dev web page</td></tr>
+<tr><td>Utility processes</td><td><code>glint()</code> and uncaught errors with values</td></tr>
+</table>
+<p>Each process is a run of its own: <code>Electron main</code>, <code>Electron renderer: index.html</code> (or the dev server address) and <code>Electron utility: worker.js</code>. Pages send their events to the main process, so context isolation, sandboxed renderers and a strict Content-Security-Policy all work. Only the app's own pages get the script, never a website a window opens.</p>
+<p>A packaged app ignores <code>NODE_OPTIONS</code>, so nothing of this runs in a build you ship. <code>GLINT_ELECTRON=off</code> turns it off in development too.</p>
+<h3>Run it hidden</h3>
+<p><code>glint run</code> starts a program for a while, stops it, and prints what failed. Coding agents use it to try an Electron app without opening windows over your work:</p>
+{cmd("glint run --timeout 20 -- npm start")}
+<p>Windows stay hidden and unfocused, the app stays out of the Dock, an uncaught main-process error goes to the terminal instead of a dialog box, and <code>userData</code> is a temporary folder, so it runs next to your own copy. At the time limit, on Ctrl-C or when it exits, Glint stops only the processes the program started. The exit status is the program's when it failed, else 1 when Glint recorded a failure, else 0. <code>--show</code> leaves the windows alone.</p>
+"""))
     s.append(("d-tree", "Call tree", f"""
 <h2>Call tree and timing</h2>
 <p>Wrap work in <code>measure()</code> and everything it sends nests under it. A checkout request then reads <code>checkout → load order → select …</code> instead of a flat list. Click the arrow left of a row to fold it. The bars on the right are a small waterfall: where in the run each piece started and how long it took. OpenTelemetry spans nest the same way.</p>
@@ -575,6 +596,8 @@ export default { plugins: [glint()] };""", "js")}
 <tr><td><code>glint send 42 '{"a":1}' hello</code></td><td>send values; <code>--kind core.log --level warn</code>, <code>--label</code></td></tr>
 <tr><td><code>npm run dev 2&gt;&amp;1 | glint pipe -l web</code></td><td>forward a program's output line by line; levels and stack traces are recognised</td></tr>
 <tr><td><code>glint expect … -- command</code></td><td>a check from markers</td></tr>
+<tr><td><code>eval "$(glint env)"</code></td><td>Glint in PHP, Python and Node for this terminal only, with no install; <code>--shell fish</code></td></tr>
+<tr><td><code>glint run --timeout 20 -- npm start</code></td><td>run a program hidden for a while (an Electron app keeps its windows closed), stop it and everything it started, and print what failed</td></tr>
 <tr><td><code>glint install</code></td><td>set up this machine; <code>--only service,php,python,node,agents</code>, <code>--dry-run</code></td></tr>
 <tr><td><code>glint doctor</code></td><td>is glintd up, does <code>glint()</code> work in each language, which agents know Glint, how big the data is</td></tr>
 <tr><td><code>glint uninstall</code></td><td>undo install; your data in <code>~/.glint</code> stays</td></tr>

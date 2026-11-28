@@ -8,15 +8,20 @@
    or a developer can place markers in front-end code.
 
    It never throws into the page, and only talks to glintd, which accepts it from development
-   origins (localhost, 127.0.0.1, *.localhost, *.test). */
+   origins (localhost, 127.0.0.1, *.localhost, *.test).
+
+   In an Electron app in development the Node shim runs this file in every renderer by itself
+   (sdks/js/src/electron.js) and hands it window.__glintElectron: events then go to the main
+   process over IPC instead of to glintd, under a run named after the page. */
 (() => {
   "use strict";
   if (window.__glint) return;
   const me = document.currentScript;
   const src = new URL((me && me.src) || "http://127.0.0.1:23600/v1/browser.js");
   const base = src.origin;
-  const project = (me && me.dataset.project) || src.searchParams.get("project") || undefined;
-  const run = "browser-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const electron = window.__glintElectron && typeof window.__glintElectron.send === "function" ? window.__glintElectron : null;
+  const project = (me && me.dataset.project) || src.searchParams.get("project") || (electron && electron.project) || undefined;
+  const run = (electron && electron.run) || "browser-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const SDK = "glint-browser/0.1.0";
   const realFetch = window.fetch ? window.fetch.bind(window) : null;
   const queue = [];
@@ -63,10 +68,27 @@
     return out;
   }
 
-  // The caller of glint(): the first frame outside this file.
-  function site() {
-    const f = frames(new Error().stack).find((x) => !/\/v1\/browser\.js/.test(x.file));
-    return f ? { file: f.file, line: f.line, col: f.col, fn: f.fn } : {};
+  // Functions that only pass a call on (a fetch wrapper, a logging helper) are skipped when they
+  // are named in data-origin-skip="ledgered,withRetry" (or window.GLINT_ORIGIN_SKIP, or
+  // GLINT_ORIGIN_SKIP for an Electron app), and so are library frames above the page's own code.
+  const skip = String((me && me.dataset.originSkip) || window.GLINT_ORIGIN_SKIP || (electron && electron.originSkip) || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const skipped = (f) => !!f.fn && (skip.includes(f.fn) || skip.includes(f.fn.split(".").pop()));
+
+  // The caller of glint(), a request or a log: the first frame outside this file, past skipped
+  // ones; `stack` keeps the next few callers for requests and logs.
+  function site(withStack) {
+    const all = frames(new Error().stack).filter((x) => !/\/v1\/browser\.js/.test(x.file));
+    let i = 0;
+    while (i < all.length - 1 && (skipped(all[i]) || (all[i].vendor && all.slice(i + 1).some((x) => !x.vendor)))) i++;
+    const f = all[i];
+    if (!f) return {};
+    const o = { file: f.file, line: f.line, col: f.col, fn: f.fn };
+    const rest = all.slice(i + 1, i + 6).map((x) => ({ file: x.file, line: x.line, fn: x.fn }));
+    if (withStack && rest.length) o.stack = rest;
+    return o;
   }
 
   const newId = () => (crypto.randomUUID ? crypto.randomUUID() : "b-" + Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -109,7 +131,16 @@
 
   function flush() {
     timer = null;
-    if (!queue.length || !realFetch) return;
+    if (!queue.length) return;
+    if (electron) {
+      try {
+        electron.send(JSON.stringify(queue.splice(0)));
+      } catch {
+        // the window is closing: drop
+      }
+      return;
+    }
+    if (!realFetch) return;
     const body = JSON.stringify(queue.splice(0));
     sending = true;
     try {
@@ -169,7 +200,7 @@
     console[level] = function (...args) {
       try {
         const msg = format(args);
-        send("core.log", { message: msg.slice(0, 4000) }, { level, label: `console.${level}` }, site());
+        send("core.log", { message: msg.slice(0, 4000) }, { level, label: `console.${level}` }, site(true));
       } catch {
         // ignore
       }
@@ -177,10 +208,11 @@
     };
   }
 
-  function request(method, url, status, ms, error) {
+  // `at` is taken when the request starts: once it settles, the caller is gone from the stack.
+  function request(at, method, url, status, ms, error) {
     const level = error || status >= 500 ? "error" : "warn";
     const what = error ? `failed: ${error}` : `→ ${status}`;
-    send("core.log", { message: `${method} ${url} ${what}`, fields: { method, url, status: status || null, duration_ms: Math.round(ms) } }, { level, label: "request" }, site());
+    send("core.log", { message: `${method} ${url} ${what}`, fields: { method, url, status: status || null, duration_ms: Math.round(ms) } }, { level, label: "request" }, at);
   }
 
   if (realFetch) {
@@ -189,13 +221,14 @@
       const method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
       const url = typeof input === "string" ? input : (input && input.url) || String(input);
       const t = performance.now();
+      const at = site(true);
       return realFetch(input, init).then(
         (res) => {
-          if (res.status >= 400) request(method, url, res.status, performance.now() - t);
+          if (res.status >= 400) request(at, method, url, res.status, performance.now() - t);
           return res;
         },
         (err) => {
-          request(method, url, 0, performance.now() - t, (err && err.message) || "network error");
+          request(at, method, url, 0, performance.now() - t, (err && err.message) || "network error");
           throw err;
         },
       );
@@ -212,9 +245,10 @@
       const info = this.__glint;
       if (info) {
         const t = performance.now();
+        const at = site(true);
         this.addEventListener("loadend", () => {
-          if (this.status === 0) request(info.method, info.url, 0, performance.now() - t, "network error");
-          else if (this.status >= 400) request(info.method, info.url, this.status, performance.now() - t);
+          if (this.status === 0) request(at, info.method, info.url, 0, performance.now() - t, "network error");
+          else if (this.status >= 400) request(at, info.method, info.url, this.status, performance.now() - t);
         });
       }
       return sendX.apply(this, args);
@@ -282,5 +316,5 @@
   };
   window.__glint = { run, project, flush, format };
   if (typeof window.glint === "undefined") window.glint = glint;
-  send("core.log", { message: `${location.pathname}${location.search}`, fields: { url: location.href, title: document.title } }, { label: "page" }, {});
+  send("core.log", { message: `${location.pathname}${location.search}`, fields: { url: location.href, title: document.title } }, { label: (electron && electron.label) || "page" }, {});
 })();
