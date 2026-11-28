@@ -138,7 +138,9 @@ def seed(t, work, arm):
         env.update(arm_settings(arm)["env"])
         env.pop("GLINT_AGENT_CONTEXT", None)
     else:
+        # GLINT_URL too: a dev page's browser.js ignores GLINT_ENABLED and would reach the real glintd.
         env["GLINT_ENABLED"] = "0"
+        env["GLINT_URL"] = "http://127.0.0.1:9"
     p = subprocess.run(t["seed"], cwd=work, env=env, capture_output=True, text=True, timeout=300)
     if p.returncode != 0:
         print(f"seed failed: {p.stdout[-300:]} {p.stderr[-600:]}", file=sys.stderr)
@@ -182,7 +184,7 @@ def prep(name, arm, n):
 def check(work):
     name = os.path.basename(work).removeprefix("glint-eval-").rsplit("-", 2)[0]
     t = task(name)
-    p = subprocess.run(t["check"], cwd=work, env=dict(os.environ, GLINT_ENABLED="0"), capture_output=True, text=True, timeout=120)
+    p = subprocess.run(t["check"], cwd=work, env=dict(os.environ, GLINT_ENABLED="0", GLINT_URL="http://127.0.0.1:9"), capture_output=True, text=True, timeout=120)
     diff = subprocess.run(["git", "diff", "--stat"], cwd=work, capture_output=True, text=True).stdout.strip().splitlines()
     print(json.dumps({"folder": work, "pass": p.returncode == 0, "output": (p.stdout + p.stderr).strip()[-300:],
                       "changed": diff[-1] if diff else "nothing"}))
@@ -308,7 +310,7 @@ def collect(out=None):
         if not r:
             continue
         t = task(m.group(1))
-        p = subprocess.run(t["check"], cwd=work, env=dict(os.environ, GLINT_ENABLED="0"), capture_output=True, text=True, timeout=120)
+        p = subprocess.run(t["check"], cwd=work, env=dict(os.environ, GLINT_ENABLED="0", GLINT_URL="http://127.0.0.1:9"), capture_output=True, text=True, timeout=120)
         subprocess.run(["git", "clean", "-fdq", "-e", ".claude"], cwd=work)
         rows.append({"task": m.group(1), "arm": m.group(2), "rep": int(m.group(3)), "pass": p.returncode == 0, **r})
     for r in rows:

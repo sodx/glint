@@ -3,6 +3,145 @@
 Measured 2026-11-28 against glintd 0.1.9 (this branch for the "after" numbers), Claude Code
 2.1.317 in Claude Desktop, models `claude-haiku-5-5` and `claude-sonnet-5-5`.
 
+## Round 4: values at the failure, silence otherwise
+
+Same day, branch `claude/mcp-round4` (from the 0.1.10 release), 10 runs.
+
+### Answers first
+
+- **Does Glint help now? Yes, on four of five pairs, and it never cost a run.** All 10 runs
+  passed. With round 4's Glint the agents took:
+  - **time:** 87 s in all, against 126 s without Glint;
+  - **tool calls:** 26 against 31;
+  - **output tokens:** 6.4k against 8.5k;
+  - **cache reads:** 2.28M input tokens against 2.93M.
+
+  The clearest case is py-ledger-xl, a 545-file repository: 22 s and 9 tool calls with Glint,
+  against 43 s and 13 without. The agent without Glint had to write its own script to rerun
+  the import and print the swallowed exceptions. One run per cell, so treat the size of the gain
+  as a hint, not a measurement.
+- **What changed behaviour:**
+  - **The one-line session start.** When a failure was recorded before the session, the agent's
+    first command went straight to the named file (`cat shop/handlers/payments.py`,
+    `cat public/js/rules.js`, `cat ledgerkit/fx/convert.py`). Without Glint, every agent started
+    with `ls -R`.
+  - **The values line.** It changed the fix in py-webhook on Sonnet. The failure report showed
+    `payment={…, 'metadata': {}, 'client_reference_id': 'o-1042'}`, and the agent edited the
+    handler in its next call. The agent without Glint read the provider docs and decoded the
+    check's payloads to find the same field.
+- **What did not:**
+  - **The file line.** It never arrived when it could help, because agents read files with
+    `cat` in Bash, not with the Read tool. It only appeared after an edit, when the agent already
+    knew.
+  - **py-race.** Both agents read all six files in one command and fixed the lost update without
+    running anything (12 s against 20 s, two tool calls each).
+- **Is the silence real?** Partly. Round 4's own hook adds nothing when no failure is recorded,
+  and its session line asks for `glint_last_error` only when there is a failure for it to return.
+  Two agents called `glint_last_error` first; both calls returned the seeded failure, not "No
+  program failures". But the installed 0.1.9 hook still adds its old introduction in every arm,
+  including off, because it ignores the setting meant to silence it (round 2 found the same).
+  Users who install 0.1.11 lose that line.
+- **Not run:** the 0.1.10 arm, and Haiku on web-coupon, py-race and py-ledger-xl, 14 runs. The
+  app starts at most 10 sessions per request; the folders are prepared, and `desktop.py prep`
+  recreates them.
+
+### What changed
+
+1. **No talk without news.**
+   - Session start says nothing unless this checkout had a failure in the last 24 hours. Then
+     it adds one line naming the newest failure. It is also silent when glintd is down or agent
+     context is off.
+   - The MCP instructions and `glint_last_error`'s description ask for it only after something
+     failed. The session-start fragile-files line is gone.
+2. **Values at the failure.**
+   - On an uncaught or logged exception, the SDKs attach `frames[].vars` (PROTOCOL.md): the
+     failing frame's locals and the caller's arguments.
+     - **Size:** about 300 bytes in all, up to 160 characters per value.
+     - **Secrets:** secret-looking names are hidden by the SDK, and again by glintd's
+       redaction.
+   - How each runtime reads them:
+     - **Python:** from the traceback.
+     - **PHP:** from the trace's arguments (the global prepend turns
+       `zend.exception_ignore_args` off).
+     - **Node:** through an inspector session on the program's own thread. It pauses on
+       exceptions thrown in app code for about 65 microseconds each, drops to uncaught-only for
+       five seconds past 200 a second, and stays off with `GLINT_LOCALS=0`.
+     - **Browser:** none. JavaScript shows frame values only to a debugger.
+   - The failure report shows one line, `at convert.py:6  amount=98264  currency='gbp'  ←
+     make_entry(txn=Txn(…))`. The code-graph line remains only when the bad value came in as a
+     parameter, and names only callers on the stack.
+   - Paths are relative to the checkout, and a browser frame's dev-server URL becomes the file
+     it was served from.
+   - The report measured 250 to 510 bytes on these tasks.
+3. **A file's failures when the agent opens it.** On Read, Edit or Write of a file that failed
+   in the last 7 days, one line ("this file failed 9 times in the last 7 days, last KeyError:
+   'gbp' at line 6 (…)  currency='gbp'"), once per file per session, in 13 ms.
+
+### Tasks
+
+The failure always happened before the agent arrived. A seed step records it under the arm's
+Glint, then deletes its trigger before the folder's first commit, so neither the files nor
+the git history hold it. Every check reports counts only.
+
+| Task | What the agent cannot just do | Cause |
+|---|---|---|
+| `py-webhook` | replay the payload: it was never stored, and `logs/app.log` says only `webhook evt_1Pq9F failed: KeyError` | payment-link payments carry the order in `client_reference_id`, not `metadata` |
+| `web-coupon` | know the coupon: only a click with one coupon throws, in the browser | a coupon without an order minimum has no `min`; `rules.js` reads `coupon.min.cents` |
+| `py-race` | trust a rerun: about one run in five fails; the check wants 40 clean runs | `Inventory.take` reads, calls the slow ledger, then writes a stale level |
+| `py-ledger-xl` | read the repository: 545 files with look-alike helpers | round 3's bank C mapping, buried deeper |
+
+Arms: `off` (no Glint) and `round4` (this branch, sandbox glintd on 23764). The `v0110` arm
+(sandbox on 23763) was prepared but not run. Rows:
+[`data/agent-runs-round4.jsonl`](data/agent-runs-round4.jsonl).
+
+### Results
+
+| Task | Model | off: tools, s, out, cache read | round4 | glint calls (round4) | Glint text that changed what the agent did |
+|---|---|---|---|---|---|
+| py-ledger-xl | Sonnet | 13, 43 s, 2.8k, 1.27M | 9, 22 s, 1.6k, 0.72M | `glint_last_error` | the session line (it called `glint_last_error`, then read `fx/convert.py` first); the report's `txn=Txn(…, source='bank_c')` |
+| py-webhook | Sonnet | 4, 13 s, 0.9k, 0.32M | 3, 11 s, 0.7k, 0.23M | none | the session line (first command read `payments.py`); the values line (next call was the edit) |
+| py-webhook | Haiku | 7, 26 s, 3.1k, 0.70M | 6, 17 s, 2.3k, 0.51M | `glint_last_error` | the session line; it still read the docs before editing |
+| web-coupon | Sonnet | 5, 24 s, 0.9k, 0.41M | 6, 25 s, 1.1k, 0.59M | none | the session line (first command read `rules.js`); no gain in the end |
+| py-race | Sonnet | 2, 20 s, 0.8k, 0.23M | 2, 12 s, 0.7k, 0.23M | none | none: both read all the code at once |
+| **total** | | **31, 126 s, 8.5k, 2.93M** | **26, 87 s, 6.4k, 2.28M** | | |
+
+Cache writes were the same in both arms (about 47k per session), so the fixed prompt cost of
+round 4's Glint is close to zero. Input tokens outside the cache were under 30 per run.
+
+### Caveats
+
+- **One run per cell, five pairs, one Haiku pair.** The direction is consistent, but a
+  difference of a few seconds is within run to run noise.
+- **The installed 0.1.9 hook** added its old introduction in every arm. That costs both arms the
+  same few hundred tokens, but it means "silent when nothing failed" was not observed end to end.
+- **Leaks into the real glintd.** The web tasks' dev server falls back to the real glintd's
+  address when `GLINT_URL` is unset, and the browser script ignores `GLINT_ENABLED`. So the off
+  arm's seed and the checks that `desktop.py collect` reruns sent browser errors to the real
+  glintd. Every such project was a `glint-eval-*` one and was cleared (below). The harness now
+  points both at a closed port.
+
+### Conclusion
+
+Glint now earns its place on tasks where the evidence is gone or hard to reproduce. Three things
+together did it: a session that stays quiet unless something failed, one line naming the failure
+that happened before the agent arrived, and the values the failing frame held. The code graph
+helps only as the "came in as a parameter" hint, and the file line did nothing, because agents
+open files with `cat`.
+
+Next:
+- **The file line:** match `cat`, `sed -n` and `head` of a file in Bash commands (PostToolUse
+  of Bash with the file path in the command), or drop it.
+- **The remaining 14 runs:** the 0.1.10 arm and Haiku on three tasks, then two more runs per
+  cell.
+
+Cleanup:
+- **Sandboxes:** both were cleared of their `glint-eval-*` projects and stopped.
+- **Real glintd:** `desktop.py clear` removed `glint-eval-web-coupon-off-1`,
+  `glint-eval-web-coupon-off-2`, `glint-eval-web-coupon-round4-1`, `glint-eval-web-cart-off-1`,
+  `glint-eval-web-cart-new-1` and `glint-eval-web-cart-graph-1`. The web-cart ones came back
+  when round 3's folders were rechecked.
+- `~/.glint` and `~/.claude` were not edited.
+
 ## Round 3: runtime-only evidence, and the code graph at the moment of failure
 
 Same day, branch `claude/mcp-round3-c90c0c`, Sonnet 5.5, 9 runs.
