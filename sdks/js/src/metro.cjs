@@ -60,6 +60,11 @@ function withGlint(config = {}, options = {}) {
   const enhance = server.enhanceMiddleware;
   const reporter = config.reporter;
   const report = errorReporter({ url, project, cwd: projectRoot });
+  // Syntax errors are sent by the transformer, which sees them for bundles and Fast Refresh
+  // alike; Metro itself sends the rest (imports that do not resolve, and so on).
+  const reportResolution = (err) => {
+    if (!transformError(err)) report(err);
+  };
 
   if (options.adbReverse !== false) adbReverse(port);
   if (!already && options.quiet !== true) {
@@ -77,7 +82,7 @@ function withGlint(config = {}, options = {}) {
         : (middleware, metro) => {
             const inner = enhance ? enhance(middleware, metro) : middleware;
             return (req, res, next) => {
-              if (/\.bundle(\?|$)/.test(String(req.url || ""))) watchBundle(res, report);
+              if (/\.bundle(\?|$)/.test(String(req.url || ""))) watchBundle(res, reportResolution);
               return inner(req, res, next);
             };
           },
@@ -88,7 +93,7 @@ function withGlint(config = {}, options = {}) {
             ...reporter,
             update(event) {
               try {
-                if (event && event.type === "bundling_error" && event.error) report(event.error);
+                if (event && event.type === "bundling_error" && event.error) reportResolution(event.error);
               } catch {
                 // ignore
               }
@@ -197,13 +202,16 @@ function errorReporter({ url, project, cwd }) {
   };
 }
 
+const transformError = (err) => !!err && (err.type === "TransformError" || err.name === "SyntaxError" || /^SyntaxError\b/.test(String(err.message)));
+
 /** Metro's and Babel's error shapes to one core.exception. */
 function bundlingError(err, cwd) {
   const firstLine = (s) => String(s || "").split("\n").find((l) => l.trim()) || "";
-  let file = err.filename || err.fileName || (err.loc && err.loc.filename) || undefined;
+  let file = err.filename || err.fileName || (err.loc && err.loc.filename) || err.originModulePath || undefined;
   let line = err.lineNumber || (err.loc && err.loc.line) || undefined;
   let col = err.column !== undefined ? err.column : err.loc && err.loc.column;
   let message = firstLine(err.errors && err.errors[0] && err.errors[0].description) || firstLine(err.message);
+  message = message.replace(/^SyntaxError: /, "");
   // Babel: "/path/App.js: Unexpected token (3:10)"
   const m = message.match(/^(\/[^:]+|[A-Za-z]:\\[^:]+): (.*?)(?: \((\d+):(\d+)\))?$/);
   if (m) {
@@ -214,7 +222,24 @@ function bundlingError(err, cwd) {
       col = Number(m[4]);
     }
   }
-  const cls = err.type === "TransformError" || err.name === "SyntaxError" || /SyntaxError/.test(String(err.message)) ? "SyntaxError" : String(err.type || err.name || "BundlingError");
+  if (file && !path.isAbsolute(file)) file = path.resolve(cwd, file);
+  if (err.targetModuleName) {
+    // "Unable to resolve module ./x from /path/App.js: …": the import's own line, found in the file.
+    message = `Unable to resolve module ${err.targetModuleName}`;
+    if (file && !line) {
+      try {
+        const lines = fs.readFileSync(file, "utf8").split("\n");
+        const at = lines.findIndex((l) => l.includes(`"${err.targetModuleName}"`) || l.includes(`'${err.targetModuleName}'`));
+        if (at >= 0) {
+          line = at + 1;
+          col = lines[at].indexOf(err.targetModuleName);
+        }
+      } catch {
+        // unreadable: no line
+      }
+    }
+  }
+  const cls = transformError(err) ? "SyntaxError" : String(err.type || err.name || "BundlingError");
   const origin = { lang: "js", runtime: "metro", sdk: SDK, cwd, pid: process.pid };
   if (file) origin.file = file;
   if (line) origin.line = Number(line);

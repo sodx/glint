@@ -1,0 +1,8 @@
+{
+  "expo": {
+    "name": "Glint shop",
+    "slug": "glint-shop",
+    "version": "1.0.0",
+    "platforms": ["ios", "android"]
+  }
+}
