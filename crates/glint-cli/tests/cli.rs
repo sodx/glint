@@ -416,6 +416,7 @@ async fn a_failure_report_names_the_callers_and_a_new_session_names_the_failure(
     }
     std::fs::create_dir_all(repo.join(".git")).unwrap();
     let (fees, ledger) = (repo.join("billing/fees.py").display().to_string(), repo.join("billing/ledger.py").display().to_string());
+    let (fees2, ledger2, repo_s) = (fees.clone(), ledger.clone(), repo.display().to_string());
     let cwd = serde_json::to_string(&repo.display().to_string()).unwrap();
     blocking(move || {
         let start = format!(r#"{{"hook_event_name":"SessionStart","session_id":"g1","cwd":{cwd}}}"#);
@@ -450,6 +451,22 @@ async fn a_failure_report_names_the_callers_and_a_new_session_names_the_failure(
         let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
         assert!(text.starts_with("Glint saw 1 failure in shopgraph in the last 24 h; newest KeyError: 'eur' at billing/fees.py:4 ("), "{text}");
         assert_eq!(text.lines().count(), 1, "{text}");
+        // Opening a file that failed: one line, once per session; other files: nothing.
+        let read = |f: &str, session: &str| {
+            let body = serde_json::json!({"hook_event_name": "PostToolUse", "session_id": session, "cwd": repo_s, "tool_name": "Read", "tool_input": {"file_path": f}});
+            let t = std::time::Instant::now();
+            let out = glint_home(&url, &home, &[], &["hook"], &body.to_string());
+            (t.elapsed(), String::from_utf8_lossy(&out.stdout).into_owned())
+        };
+        let (took, out) = read(&fees2, "g2");
+        let v: Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}"));
+        let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+        assert!(text.starts_with("Glint: this file failed once in the last 7 days, last KeyError: 'eur' at line 4 ("), "{text}");
+        assert!(text.ends_with("min ago)  amount=1250  currency='eur'."), "{text}");
+        assert!(took < std::time::Duration::from_millis(500), "{took:?}");
+        assert!(read(&fees2, "g2").1.is_empty(), "once per file per session");
+        assert!(read(&ledger2, "g2").1.contains("at line 4"), "a file on the stack counts too");
+        assert!(read(&repo_s.replace("shopgraph", "shopgraph/run.py"), "g2").1.is_empty(), "a file that never failed: nothing");
         // Agent context off: silent even with failures.
         assert!(glint_home(&url, &home, &[("GLINT_AGENT_CONTEXT", "0")], &["hook"], &start.replace("g1", "g3")).stdout.is_empty());
     })

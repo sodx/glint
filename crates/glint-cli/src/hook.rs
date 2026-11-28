@@ -58,7 +58,13 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
         return settings.stop_guard.then(|| stop_guard(http, base, hook)).flatten();
     }
     if event == "PostToolUse" || event == "PostToolUseFailure" {
-        return settings.agent_context.then(|| after_command(http, base, hook)).flatten();
+        if !settings.agent_context {
+            return None;
+        }
+        return match hook["tool_name"].as_str() {
+            Some("Read" | "Edit" | "MultiEdit" | "Write" | "NotebookEdit") if event == "PostToolUse" => file_line(http, base, hook),
+            _ => after_command(http, base, hook),
+        };
     }
     if event != "SessionStart" && event != "UserPromptSubmit" {
         return None;
@@ -188,6 +194,43 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     let code_n = code.matches('\n').count();
     record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": event, "failures": programs.len(), "code_lines": code_n }));
     Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string())
+}
+
+/// Days of failures the file line looks back.
+const FILE_DAYS: u32 = 7;
+
+/// When the agent opens or edits a file that failed at runtime lately, one line saying so: "Glint:
+/// this file failed 3 times in the last 7 days, last KeyError: 'gbp' at line 12 (2 h ago)  currency='gbp'".
+/// Nothing for other files; once per file per session (only the files it was told about are
+/// remembered, so a file that fails later is still named).
+fn file_line(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
+    let input = &hook["tool_input"];
+    let file = input["file_path"].as_str().or_else(|| input["notebook_path"].as_str())?;
+    let cwd = hook["cwd"].as_str()?;
+    let session = hook["session_id"].as_str().unwrap_or("unknown");
+    let project = glint_core::project::resolve(cwd).map(|r| r.project).or_else(|| glint_core::project::folder_name(cwd))?;
+    let told = state_file(session)?.with_extension("files");
+    let already = std::fs::read_to_string(&told).unwrap_or_default();
+    if already.lines().any(|l| l == file) {
+        return None;
+    }
+    let url = format!("{base}/v1/failures/file?project={}&file={}&days={FILE_DAYS}", enc(&project), enc(file));
+    let r: Value = http.get(&url).call().ok()?.into_json().ok()?;
+    let n = r["count"].as_u64().filter(|n| *n > 0)?;
+    let last = &r["last"];
+    let mins = last["minutes_ago"].as_i64().unwrap_or(0);
+    let ago = if mins < 60 { format!("{mins} min ago") } else if mins < 48 * 60 { format!("{} h ago", mins / 60) } else { format!("{} days ago", mins / 1440) };
+    let at = last["line"].as_u64().map(|l| format!(" at line {l}")).unwrap_or_default();
+    let values = last["values"].as_str().filter(|v| v.len() <= 100).map(|v| format!("  {v}")).unwrap_or_default();
+    let _ = std::fs::write(&told, format!("{already}{file}\n"));
+    let text = format!(
+        "Glint: this file failed {} in the last {FILE_DAYS} days, last {}{at} ({ago}){values}.",
+        if n == 1 { "once".to_owned() } else { format!("{n} times") },
+        last["what"].as_str().unwrap_or("an error")
+    );
+    let ids: Vec<String> = last["id"].as_str().map(|s| vec![s.to_owned()]).unwrap_or_default();
+    record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": "PostToolUse", "file": file, "failures": n }));
+    Some(json!({ "hookSpecificOutput": { "hookEventName": "PostToolUse", "additionalContext": text } }).to_string())
 }
 
 /// Where failure `id`'s bad value came in, from the code index, when it was a parameter of the

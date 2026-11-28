@@ -91,6 +91,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/codemap", get(codemap))
         .route("/v1/graph", get(code_graph))
         .route("/v1/graph/failure", get(failure_code))
+        .route("/v1/failures/file", get(crate::file_failures::file_failures))
         .route("/v1/agents/stats", get(agent_stats))
         .route("/v1/agents/reads", get(agent_reads))
         .route("/v1/agents/sessions", get(agent_sessions))
