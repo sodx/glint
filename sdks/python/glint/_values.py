@@ -12,7 +12,7 @@ from types import FrameType
 from typing import Any, Dict, Optional
 
 TOTAL = 300  # bytes of names and reprs over both frames
-ONE = 120  # characters per value
+ONE = 160  # characters per value
 _SECRET = re.compile(r"pass|secret|token|api_?key|auth|cookie|session|credential|private", re.I)
 
 

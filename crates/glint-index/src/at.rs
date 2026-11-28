@@ -174,7 +174,9 @@ pub fn describe(ix: &Index, file: &str, line: u32, stack: &[(String, u32)], mess
         .max_by_key(|(w, i, _)| (*w, std::cmp::Reverse(*i)));
     if let Some((_, pos, name)) = best.map(|(w, i, p)| (w, i, p.clone())) {
         let mut origins = Vec::new();
-        for (p, l, ..) in sites.iter().filter(|s| !s.4).take(ORIGINS) {
+        // The callers on the stack passed this value; others only could have.
+        let on_stack = sites.iter().any(|s| s.3);
+        for (p, l, ..) in sites.iter().filter(|s| !s.4 && (s.3 || !on_stack)).take(ORIGINS) {
             let text = read_lines(&ix.root.join(p));
             let Some(call) = text.get((*l as usize).saturating_sub(1)) else { continue };
             let shown = arg_at(call, &def.name, pos).unwrap_or_else(|| quote(call.trim()));

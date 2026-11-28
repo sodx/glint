@@ -11,7 +11,7 @@
 // an inspector is already attached (a developer's debugger) or in worker threads.
 export const VARS = Symbol.for("glint.vars");
 const TOTAL = 300;
-const ONE = 120;
+const ONE = 160;
 const SECRET = /pass|secret|token|api_?key|auth|cookie|session|credential|private/i;
 const MAX_PER_SECOND = 200;
 

@@ -5,7 +5,7 @@ use glint_protocol::Envelope;
 use serde_json::Value;
 
 /// One line, at most this many characters.
-const MAX: usize = 220;
+const MAX: usize = 260;
 
 fn base(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
@@ -27,8 +27,12 @@ pub fn line(e: &Envelope) -> Option<String> {
     if let Some(caller) = with.next()
         && let Some(cv) = caller["vars"].as_object()
     {
+        // What the failing frame already shows (the same object passed down) is not repeated.
+        let fresh: serde_json::Map<String, Value> = cv.iter().filter(|(_, v)| !vars.values().any(|x| x == *v)).map(|(k, v)| (k.clone(), v.clone())).collect();
         let name = caller.get("fn").and_then(Value::as_str).unwrap_or("caller");
-        out.push_str(&format!("  ← {name}({})", pairs(cv, ", ")));
+        if !fresh.is_empty() {
+            out.push_str(&format!("  ← {name}({})", pairs(&fresh, ", ")));
+        }
     }
     if out.chars().count() > MAX {
         out = format!("{}…", out.chars().take(MAX - 1).collect::<String>());

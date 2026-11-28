@@ -186,7 +186,7 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     let values = newest.and_then(glint_core::values::line).map(|l| format!("\n  {l}")).unwrap_or_default();
     let code = newest.map(|e| code_lines(http, base, &e.id, cwd)).unwrap_or_default();
     let text = format!(
-        "Glint: a program failed while that command ran{}:\n{}{values}{code}{}\nglint_last_error has the stack and what ran before it.",
+        "Glint: a program failed while that command ran{}:\n{}{values}{code}{}\nglint_last_error: stack and what ran before it.",
         if n > 1 { format!(" ({}{n} failures)", if capped { "at least " } else { "" }) } else { String::new() },
         list(&listed, here.root.as_deref()),
         more_line(listed.len(), capped, &project, Some(&mark))
@@ -258,8 +258,7 @@ fn session_line(project: &str, listed: &[(&Envelope, Option<String>)], n: usize,
     let (file, line) = throw_site(e);
     let at = file
         .map(|f| {
-            let root = Checkouts::new(cwd).root;
-            let short = root.as_ref().and_then(|r| std::path::Path::new(&f).strip_prefix(r).ok().map(|x| x.display().to_string())).unwrap_or(f);
+            let short = local_path(&f, Checkouts::new(cwd).root.as_deref());
             format!(" at {short}{}", line.map(|l| format!(":{l}")).unwrap_or_default())
         })
         .unwrap_or_default();
@@ -529,6 +528,31 @@ impl Checkouts {
     }
 }
 
+/// A path as the agent's tools take it: relative to the checkout when inside it, and a browser
+/// frame's URL (`http://127.0.0.1:8409/js/rules.js`, a dev server that is gone) as the checkout's
+/// file it was served from (`public/js/rules.js`) when one folder level finds it.
+fn local_path(f: &str, root: Option<&std::path::Path>) -> String {
+    let Some(root) = root else { return f.to_owned() };
+    if let Ok(rel) = std::path::Path::new(f).strip_prefix(root) {
+        return rel.display().to_string();
+    }
+    let Some(rest) = f.split_once("://").map(|(_, r)| r) else { return f.to_owned() };
+    let Some(path) = rest.find('/').map(|i| rest[i + 1..].split(['?', '#']).next().unwrap_or("")) else { return f.to_owned() };
+    if path.is_empty() || path.contains("..") {
+        return f.to_owned();
+    }
+    if root.join(path).is_file() {
+        return path.to_owned();
+    }
+    let dirs = std::fs::read_dir(root).into_iter().flatten().flatten().filter(|d| d.path().is_dir());
+    for d in dirs {
+        if d.path().join(path).is_file() {
+            return format!("{}/{path}", d.file_name().to_string_lossy());
+        }
+    }
+    f.to_owned()
+}
+
 /// The newest few failures, one line each, with a note when there is one.
 fn list(fails: &[(&Envelope, Option<String>)], root: Option<&std::path::Path>) -> String {
     fails
@@ -550,7 +574,7 @@ fn list(fails: &[(&Envelope, Option<String>)], root: Option<&std::path::Path>) -
             }
             let (file, line) = throw_site(e);
             // Paths inside this checkout relative to it: shorter, and what the agent's tools take.
-            let file = file.map(|f| root.and_then(|r| std::path::Path::new(&f).strip_prefix(r).ok().map(|x| x.display().to_string())).unwrap_or(f));
+            let file = file.map(|f| local_path(&f, root));
             let at = file.map(|f| format!(" at {f}{}", line.map(|l| format!(":{l}")).unwrap_or_default())).unwrap_or_default();
             let note = note.as_deref().map(|n| format!("; {n}")).unwrap_or_default();
             format!("- {}{at} ({}, id {}{note})", what.chars().take(160).collect::<String>(), e.ts.format("%H:%M:%S"), e.id)
@@ -614,4 +638,20 @@ pub fn claude_code_config(binary: &str) -> String {
         hooks.insert(e.into(), entry);
     }
     serde_json::to_string_pretty(&serde_json::json!({ "hooks": hooks })).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod path_tests {
+    #[test]
+    fn browser_urls_become_the_checkouts_file() {
+        let root = std::env::temp_dir().join(format!("glint-localpath-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("public/js")).unwrap();
+        std::fs::write(root.join("public/js/rules.js"), "").unwrap();
+        let r = Some(root.as_path());
+        assert_eq!(super::local_path("http://127.0.0.1:8409/js/rules.js?v=1", r), "public/js/rules.js");
+        assert_eq!(super::local_path(&root.join("public/js/rules.js").display().to_string(), r), "public/js/rules.js");
+        assert_eq!(super::local_path("http://127.0.0.1:8409/js/gone.js", r), "http://127.0.0.1:8409/js/gone.js");
+        assert_eq!(super::local_path("/elsewhere/a.py", r), "/elsewhere/a.py");
+        let _ = std::fs::remove_dir_all(root);
+    }
 }

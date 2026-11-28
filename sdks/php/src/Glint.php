@@ -236,7 +236,7 @@ final class Glint
         } elseif (is_int($v) || is_float($v)) {
             $r = (string) $v;
         } elseif (is_string($v)) {
-            $r = "'" . substr($v, 0, 120) . "'";
+            $r = "'" . substr($v, 0, 160) . "'";
         } elseif (is_array($v)) {
             $parts = [];
             foreach (array_slice($v, 0, 8, true) as $k => $x) {
@@ -255,7 +255,7 @@ final class Glint
         } else {
             $r = get_debug_type($v);
         }
-        return strlen($r) <= 120 ? $r : substr($r, 0, 119) . '…';
+        return strlen($r) <= 160 ? $r : substr($r, 0, 159) . '…';
     }
 
     /** @return array<string, mixed> */
