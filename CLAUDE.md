@@ -76,6 +76,11 @@ app's own pages with events sent over IPC to main, a run per process (`origin.th
 renderer, utility). `glint run` (`crates/glint-cli/src/run.rs`) runs a program in its own process
 group, hidden for Electron (`GLINT_ELECTRON_HIDDEN`, temp userData), stops its tree at the time
 limit and sums up its failures by pid; `check.py electron electron-vite` checks both live.
+`glint run` and `glint env` need no install: `run::kit` unpacks the SDKs embedded in `glint` into
+`~/Library/Caches/glint/sdk-<version>-<hash>` and `run::program_env` sets NODE_OPTIONS, PYTHONPATH,
+PHP_INI_SCAN_DIR for that command only. Origins skip forwarding wrappers (`pickFrame` in
+sdks/js/src/index.js: the frame's source line forwards its args, or `GLINT_ORIGIN_SKIP`) and keep
+callers in `origin.stack`.
 
 `glint expect` / MCP `glint_wait_for expect=[…]` / `POST /v1/expect` share `glint-core::expect` (term syntax, evaluator, async runner).
 

@@ -350,6 +350,11 @@ def sections():
 {cmd("glint doctor")}
 <p>Building from source instead:</p>
 {cmd("cargo build --release -p glintd -p glint-cli && target/release/glint install")}
+<h2>Or try it on one project</h2>
+<p>To try Glint without changing your shell, PHP, Python or agent settings, open the app and give Glint to one command, or to one terminal window. The <code>glint</code> command carries its own copy of the SDKs:</p>
+{cmd("/Applications/Glint.app/Contents/Resources/bin/glint run -- npm test")}
+{cmd('eval "$(/Applications/Glint.app/Contents/Resources/bin/glint env)"')}
+<p>They set <code>NODE_OPTIONS</code>, <code>PYTHONPATH</code>, <code>PHP_INI_SCAN_DIR</code>, <code>GLINT_URL</code> and <code>GLINT_PROJECT</code> for that command or shell only. <code>glint run</code> stops the command after 60 seconds (<code>--timeout</code>) and prints what failed.</p>
 <p class="aside">SDKs send nothing in production: when <code>APP_ENV</code> or <code>NODE_ENV</code> is <code>production</code>, or <code>GLINT_ENABLED=0</code>. Events never leave this machine.</p>
 """))
     s.append(("d-api", "Methods", """
@@ -369,6 +374,7 @@ def sections():
 </table>
 {cmd('<script src="http://127.0.0.1:23600/v1/browser.js" data-project="shop"></script>', "html")}
 <p>Only pages on <code>localhost</code>, <code>127.0.0.1</code>, <code>*.localhost</code> or <code>*.test</code> can send. Leave the tag out of production builds.</p>
+<p>A wrapper around <code>fetch</code> or a logger that only passes its arguments on is skipped, so an event names the line that called it, and requests and logs keep the next five callers. Name a wrapper the SDK misses with <code>GLINT_ORIGIN_SKIP=ledgered,withRetry</code> (in the browser: <code>data-origin-skip</code> on the tag).</p>
 <p>A request to this machine that finds nothing listening (a script polling a server that is still starting) is recorded as a warning, not a failure.</p>
 <p class="aside">Frameworks catch exceptions to render an error page, so those are never uncaught. Glint hooks into WordPress, Laravel, Django, Flask, FastAPI, Express and Next.js to report them anyway (see each one's page). For another framework, call <code>glint($e)</code> in its error handler.</p>
 """))
@@ -589,6 +595,7 @@ export default { plugins: [glint()] };""", "js")}
 <tr><td><code>glint send 42 '{"a":1}' hello</code></td><td>send values; <code>--kind core.log --level warn</code>, <code>--label</code></td></tr>
 <tr><td><code>npm run dev 2&gt;&amp;1 | glint pipe -l web</code></td><td>forward a program's output line by line; levels and stack traces are recognised</td></tr>
 <tr><td><code>glint expect … -- command</code></td><td>a check from markers</td></tr>
+<tr><td><code>eval "$(glint env)"</code></td><td>Glint in PHP, Python and Node for this terminal only, with no install; <code>--shell fish</code></td></tr>
 <tr><td><code>glint run --timeout 20 -- npm start</code></td><td>run a program hidden for a while (an Electron app keeps its windows closed), stop it and everything it started, and print what failed</td></tr>
 <tr><td><code>glint install</code></td><td>set up this machine; <code>--only service,php,python,node,agents</code>, <code>--dry-run</code></td></tr>
 <tr><td><code>glint doctor</code></td><td>is glintd up, does <code>glint()</code> work in each language, which agents know Glint, how big the data is</td></tr>

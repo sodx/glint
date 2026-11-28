@@ -5,8 +5,9 @@
 //! glint run -- npm test                          # any program: its failures, summed up
 //! ```
 //!
-//! The program runs in a process group of its own with Glint's Node shim loaded (when `glint
-//! install` wrote it and NODE_OPTIONS lacks it). For Electron apps in development the shim then
+//! The program runs in a process group of its own with Glint in PHP, Python and Node, from this
+//! build's copy of the SDKs (`kit`, the variables `glint env` prints): no `glint install` needed.
+//! For Electron apps in development the shim then
 //! keeps every window hidden and unfocused and gives the app a temporary userData folder
 //! (`GLINT_ELECTRON_HIDDEN`, `GLINT_ELECTRON_USER_DATA`, see sdks/js/src/electron.js); `--show`
 //! leaves windows alone. At the time limit, on Ctrl-C, or when the program exits, whatever it
@@ -124,17 +125,18 @@ fn ending(end: End, took: f64, limit: u64) -> String {
 /// Runs the program and watches it; returns how it ended and every pid it had.
 async fn supervise(base: &str, a: &Args, user_data: &Path) -> (std::io::Result<End>, HashSet<u32>) {
     let mut cmd = tokio::process::Command::new(&a.command[0]);
-    cmd.args(&a.command[1..]).env("GLINT_URL", base);
-    if let Some(p) = &a.project {
-        cmd.env("GLINT_PROJECT", p);
+    cmd.args(&a.command[1..]);
+    match kit() {
+        Ok(kit) => {
+            cmd.envs(program_env(&kit, base, a.project.clone(), |k| std::env::var(k).ok()));
+        }
+        Err(e) => {
+            eprintln!("glint run: {e}; running without Glint's SDKs");
+            cmd.env("GLINT_URL", base);
+        }
     }
     if !a.show {
         cmd.env("GLINT_ELECTRON_HIDDEN", "1").env("GLINT_ELECTRON_USER_DATA", user_data);
-    }
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let shim = home.map(|h| h.join(".glint/sdk/js/global.mjs")).filter(|p| p.is_file());
-    if let Some(v) = node_options(std::env::var("NODE_OPTIONS").ok().as_deref(), shim.as_deref()) {
-        cmd.env("NODE_OPTIONS", v);
     }
     #[cfg(unix)]
     cmd.process_group(0);
@@ -273,6 +275,83 @@ fn descendants(table: &[(u32, u32)], root: u32) -> Vec<u32> {
     out
 }
 
+// ---------------------------------------------------------------- Glint for one command
+
+/// Where this build's copy of the SDKs lives: a cache folder named by version and content, written
+/// on first use (`glint run`, `glint env`). Nothing on the machine changes otherwise: no shell
+/// profile, no PHP ini, no Python .pth, no agent settings. `glint install` is not needed.
+pub fn kit() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).ok_or("HOME is not set")?;
+    let cache = match std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
+        Some(x) => PathBuf::from(x),
+        None if cfg!(target_os = "macos") => home.join("Library/Caches"),
+        None => home.join(".cache"),
+    };
+    let dir = cache.join("glint").join(format!("sdk-{}-{}", env!("CARGO_PKG_VERSION"), crate::docker::kit_hash()));
+    if dir.join("js/global.mjs").is_file() {
+        return Ok(dir);
+    }
+    // Written next to its final place and renamed, so a run never sees half a copy.
+    let tmp = dir.with_extension(format!("tmp-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    crate::docker::write_kit(&tmp, &dir.to_string_lossy())?;
+    if let Err(e) = std::fs::rename(&tmp, &dir) {
+        let _ = std::fs::remove_dir_all(&tmp);
+        if !dir.join("js/global.mjs").is_file() {
+            return Err(format!("writing {}: {e}", dir.display()));
+        }
+    }
+    Ok(dir)
+}
+
+/// The variables that give one command Glint in PHP, Python and Node, from the copy in `kit`;
+/// `current` reads the caller's environment, whose values are kept after Glint's.
+pub fn program_env(kit: &Path, base: &str, project: Option<String>, current: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
+    let mut v = vec![("GLINT_URL".to_owned(), base.to_owned())];
+    let project = project.or_else(|| current("GLINT_PROJECT")).or_else(|| std::env::current_dir().ok().map(|d| crate::docker::project_name(&d)));
+    if let Some(p) = project {
+        v.push(("GLINT_PROJECT".to_owned(), p));
+    }
+    if let Some(n) = node_options(current("NODE_OPTIONS").as_deref(), Some(&kit.join("js/global.mjs"))) {
+        v.push(("NODE_OPTIONS".to_owned(), n));
+    }
+    let py = kit.join("python").to_string_lossy().into_owned();
+    v.push(("PYTHONPATH".to_owned(), match current("PYTHONPATH").filter(|p| !p.is_empty()) {
+        Some(p) if p.split(':').any(|x| x == py) => p,
+        Some(p) => format!("{py}:{p}"),
+        None => py,
+    }));
+    // A leading ":" keeps PHP's own scan folder; Glint's ini adds the prepend file.
+    let ini = kit.join("php/conf.d").to_string_lossy().into_owned();
+    v.push(("PHP_INI_SCAN_DIR".to_owned(), match current("PHP_INI_SCAN_DIR") {
+        Some(p) if p.split(':').any(|x| x == ini) => p,
+        Some(p) => format!("{p}:{ini}"),
+        None => format!(":{ini}"),
+    }));
+    v
+}
+
+/// `glint env`: the same variables as shell lines, for `eval "$(glint env)"` in one terminal.
+pub fn print_env(base: &str, project: Option<String>, shell: Option<&str>) -> Result<(), String> {
+    let kit = kit()?;
+    let fish = shell.map_or_else(|| std::env::var("SHELL").is_ok_and(|s| s.ends_with("/fish")), |s| s == "fish");
+    print!("{}", render_env(&program_env(&kit, base, project, |k| std::env::var(k).ok()), fish));
+    Ok(())
+}
+
+fn render_env(vars: &[(String, String)], fish: bool) -> String {
+    let q = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+    let mut out = String::from("# Glint for this shell only (glint env); nothing else on the machine changes.\n");
+    for (k, v) in vars {
+        if fish {
+            out.push_str(&format!("set -gx {k} {}\n", q(v).replace("'\\''", "\\'")));
+        } else {
+            out.push_str(&format!("export {k}={}\n", q(v)));
+        }
+    }
+    out
+}
+
 /// NODE_OPTIONS for the program: Glint's shim first, unless it is there already.
 fn node_options(current: Option<&str>, shim: Option<&Path>) -> Option<String> {
     let current = current.unwrap_or("").trim();
@@ -382,6 +461,34 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0], Line { title: "TypeError: boom".into(), at: "renderer, renderer.js:4".into(), count: 2 });
         assert_eq!(lines[1].at, "main, main.js:10");
+    }
+
+    #[test]
+    fn one_command_gets_glint_in_every_language_and_keeps_its_own_values() {
+        let kit = Path::new("/c/glint/sdk-1");
+        let cur = |k: &str| match k {
+            "NODE_OPTIONS" => Some("--max-old-space-size=100".to_owned()),
+            "PYTHONPATH" => Some("/app/lib".to_owned()),
+            _ => None,
+        };
+        let v: std::collections::HashMap<String, String> = program_env(kit, "http://127.0.0.1:23600", Some("shop".into()), cur).into_iter().collect();
+        assert_eq!(v["GLINT_PROJECT"], "shop");
+        assert_eq!(v["NODE_OPTIONS"], "--import=file:///c/glint/sdk-1/js/global.mjs --max-old-space-size=100");
+        assert_eq!(v["PYTHONPATH"], "/c/glint/sdk-1/python:/app/lib");
+        assert_eq!(v["PHP_INI_SCAN_DIR"], ":/c/glint/sdk-1/php/conf.d");
+        // Run twice (glint env, then glint run in that shell): nothing doubles.
+        let again: std::collections::HashMap<String, String> = program_env(kit, "u", None, |k| v.get(k).cloned()).into_iter().collect();
+        assert!(!again.contains_key("NODE_OPTIONS"));
+        assert_eq!(again["PYTHONPATH"], v["PYTHONPATH"]);
+        assert_eq!(again["PHP_INI_SCAN_DIR"], v["PHP_INI_SCAN_DIR"]);
+        assert_eq!(again["GLINT_PROJECT"], "shop");
+    }
+
+    #[test]
+    fn env_lines_quote_for_each_shell() {
+        let vars = vec![("GLINT_PROJECT".to_owned(), "it's".to_owned())];
+        assert!(render_env(&vars, false).contains("export GLINT_PROJECT='it'\\''s'\n"));
+        assert!(render_env(&vars, true).contains("set -gx GLINT_PROJECT 'it\\'s'\n"));
     }
 
     #[test]
