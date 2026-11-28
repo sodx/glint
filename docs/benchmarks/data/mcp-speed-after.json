@@ -1,5 +1,5 @@
 {
- "glintd": "/Users/sodx/Projects/glint/target/release/glintd",
+ "glintd": "target/release/glintd",
  "when": "2026-11-28 15:36",
  "repos": [
   {

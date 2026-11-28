@@ -36,6 +36,15 @@ your events, settings and hook state are not touched. `glint()` in the programs 
 `glint install` to have been run once on this machine; without it the `glint` condition still
 has MCP and hooks but no events from the programs.
 
+## Without a headless login: Claude Desktop sessions
+
+`desktop.py` prepares one folder per run under `/private/tmp/glint-eval` (arms `glint`, `plain`,
+`glintplus`), and you start a Desktop session in each with the task's prompt only. Afterwards
+`desktop.py collect results.jsonl` reads the transcripts and runs the checks, and `desktop.py clear`
+forgets the `glint-eval-*` projects in glintd. Method and results: `docs/benchmarks/mcp.md`.
+
+`bench_mcp.py` times every MCP tool and measures its answer size on a private glintd.
+
 ## Running it
 
 Build glintd and glint first (`cargo build --release -p glintd -p glint-cli`), then:

@@ -210,7 +210,7 @@ def main():
     home = tempfile.mkdtemp(prefix="glint-bench-")
     d = Glintd(a, home)
     d.start()
-    res = {"glintd": os.path.join(a.bin_dir, "glintd"), "when": time.strftime("%Y-%m-%d %H:%M"), "repos": []}
+    res = {"glintd": "glintd " + subprocess.run([os.path.join(a.bin_dir, "glintd"), "--version"], capture_output=True, text=True).stdout.strip(), "when": time.strftime("%Y-%m-%d %H:%M"), "repos": []}
     try:
         m = Mcp(d, "bench", home)
         lst, _ = m.rpc("tools/list", {})
