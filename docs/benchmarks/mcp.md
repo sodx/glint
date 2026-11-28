@@ -3,6 +3,147 @@
 Measured 2026-11-28 against glintd 0.1.9 (this branch for the "after" numbers), Claude Code
 2.1.317 in Claude Desktop, models `claude-haiku-5-5` and `claude-sonnet-5-5`.
 
+## Round 3: runtime-only evidence, and the code graph at the moment of failure
+
+Same day, branch `claude/mcp-round3-c90c0c`, Sonnet 5.5, 9 runs.
+
+### Answers first
+
+- **Does the tree-sitter code graph help Claude debug? Not measurably, even when it is put in
+  front of the agent.** The callers now ride along with the failure report, and they reached
+  the agent in all 3 runs that had them.
+  - **py-ledger:** the agent opened the named caller two calls later, but it found the fix
+    another way. It grepped for the right helper (`normalize_currency`) and read bank C's
+    mapping. The caller line was true but one hop short: the bad value is made by code that is
+    not on the stack and not a caller.
+  - **web-cart and py-jobs:** the agent's next command read every file in the folder anyway,
+    so the line could not change what it did.
+
+  No agent called `glint_callers` or `glint_fragile`. The graph arm's median time was 29 s,
+  against 23 s for the round-2 build and 33 s without Glint. With one run per cell, that
+  difference is noise.
+- **Does Glint make Claude faster or more reliable when the evidence exists only at runtime?
+  More reliable: no, because every agent succeeded without it. Faster: a little, not proven.**
+  All 9 runs passed. With Glint (new and graph together):
+  - median 26.5 s, against 33 s without;
+  - 3.6–3.7k output tokens in all, against 4.3k.
+
+  The clearest case is web-cart on the round-2 build. Its error exists only in the browser
+  console. The agent read the failure report and edited the right line in its next call:
+  5 tool calls and 23 s, against 7 calls and 33 s without Glint. Without Glint, the agent got
+  there by starting the server itself and printing the API's answer. Even "runtime-only"
+  evidence can be rebuilt by an agent that knows how, and Sonnet does: it copies the
+  program's loop into its own script, or calls the API directly.
+- **What went right:** the failure report was the only thing that changed what agents did, as in
+  round 2. The Stop guard raised no false alarm in any of the 6 Glint runs (`c11b34c` holds).
+- **What went wrong:**
+  - **A wasted first call.** In 4 of 6 Glint runs the first tool call was `glint_last_error`,
+    before anything had run. The session-start text says to call it "before reading the code";
+    it always answered "No program failures", so it cost one call each time.
+  - **The code lines in `glint_last_error` were never seen.** No agent called it after a failure.
+
+### What changed
+
+1. **Code lines in the failure report** (`glint-index::at`, `GET /v1/graph/failure`). When a
+   command fails, the PostToolUse report and `glint_last_error` add up to two lines, for
+   example:
+
+   ```
+   Code: to_base (ledgerkit/fx/convert.py:4) is called from ledgerkit/posting/entry.py:9 make_entry (on the stack), ledgerkit/reports/fx_summary.py:8 totals_by_currency
+   `currency` on the failing line is a parameter: ledgerkit/posting/entry.py:9 passes `txn.currency`; ledgerkit/reports/fx_summary.py:8 passes `row["currency"]`
+   ```
+
+   - **The first line** names the callers of the function that threw, with the callers on the
+     stack marked.
+   - **The second line** appears when the failing line uses one of that function's parameters.
+     A parameter named in the error message wins ("month must be in 1..12"). Otherwise it is
+     one used as a key or dereferenced (`RATES[currency]`, `zone.base`). The line shows what
+     each caller passes for it.
+   - **Cost:** 180–350 bytes per report. The report returned in 20–26 ms on the eval
+     repositories, including the first failure in a fresh checkout. glintd refreshes a
+     checkout's index whenever a failure with a stack arrives from it, and the report waits
+     at most 300 ms. Browser stack traces (URLs) resolve by unique file name.
+2. **The session-start "Most fragile files here" line no longer needs a cached index.** While a
+   fresh checkout is indexed, recorded failures rank its files alone, named relative to the
+   checkout.
+
+### Tasks
+
+Each task needed evidence that only exists while the program runs. Each check reports counts
+only, so the agent is not told which rows fail. A fix in the wrong place fails the check.
+
+| Task | Symptom | Where the evidence is | Cause |
+|---|---|---|---|
+| `py-jobs` | "statements: 27 of 30 written" | detached worker processes with stdout/stderr discarded; only the customers whose next period lands on December fail | `add_months` off by one (`divmod(month + n, 12)`) in `statements/months.py`, reached through `run.py` and `cycle.py`; the `ValueError` is in `worker/period.py`, in another process |
+| `web-cart` | the page hangs on "Loading your cart…" (the check uses headless Chrome) | the browser console only (`TypeError … reading 'toString'` in `money.js`) | the API's field allow-list drops the gift card's `face_cents`, three files and one process away |
+| `py-ledger` | "posted 291, rejected 9" | rejections logged to a silenced logger (`NullHandler`, `propagate = False`) in a 100-file repository with look-alike names (`make_py_ledger.py`) | bank C's mapping runs currencies through `normalize_code` (meant for account codes, lowercases), four files from the `KeyError` in `fx/convert.py`. Fixing the helper breaks account codes; fixing the lookup leaves `gbp` in the ledger. |
+
+Arms:
+- **`off`:** no Glint, as in round 2.
+- **`new`:** the round-2 build, `20e01fd` with `c11b34c`, on a sandbox glintd on port 23761.
+- **`graph`:** this branch, on a sandbox glintd on port 23762.
+
+Sonnet ran every cell, one run each. Rows: [`data/agent-runs-round3.jsonl`](data/agent-runs-round3.jsonl).
+
+### Results
+
+| Task | off | new | graph | glint calls (new / graph) | Code lines (graph) |
+|---|---|---|---|---|---|
+| py-ledger | ✓ 10 tools, 39 s, 2.1k out | ✓ 10, 36 s, 1.9k | ✓ 10, 29 s, 1.9k | `glint_last_error` first, before any failure / none | arrived; it read the named caller (`entry.py`) two calls later, but found the fix by grepping for `normalize_currency` |
+| web-cart | ✓ 7, 33 s, 1.5k | ✓ 5, 23 s, 0.8k | ✓ 7, 30 s, 1.2k | `glint_last_error` first / the same | arrived; its next command read every file in the folder |
+| py-jobs | ✓ 3, 21 s, 0.8k | ✓ 7, 23 s, 0.9k | ✓ 3, 20 s, 0.7k | `glint_last_error` first, then again after the report / none | arrived; its next command read every file in the folder |
+| **median** | 33 s, 7 tools | 23 s, 7 tools | 29 s, 7 tools | | |
+
+How the agents without Glint found what Glint shows:
+- **py-ledger:** after reading the posting code, it wrote a script that ran `make_entry` over
+  every transaction and printed the exceptions: 10 calls.
+- **web-cart:** it started the server and fetched `/api/cart/u7` itself, then compared the
+  answer with the catalog.
+- **py-jobs:** it read all the code in one `cat` and spotted the `divmod` bug without running
+  anything. The task meant to be "impossible by reading code" was not: a short, well-named
+  file gives the bug away.
+
+With Glint, the report after the first failing run named the exception and the failing line,
+and in py-ledger the log message "rejected C00271 from bank_c". That message, more than the
+code graph, pointed both Glint arms at bank C.
+
+### Caveats
+
+- **One run per cell.** Differences of a few seconds or a couple of tool calls are within run to
+  run noise; round 2 saw 20–40 s spreads between similar runs.
+- **The tasks were still too small.** Sonnet reads a folder of 10–100 files in one or two
+  commands, so a caller line rarely tells it something it has not just read. The graph has a
+  better chance where the agent cannot read everything: thousands of files, or a cause in a
+  dependency.
+- **The real glintd received events under `glint-eval-web-cart-{off,new,graph}-1`** during the
+  runs. The source was not determined; most likely the installed 0.1.9 Node shim recorded the
+  check's server startup polling. All three projects were cleared (below). Separately, while
+  building the tasks, this session's own test runs sent a few failures to the real glintd under
+  project `glint`. They were left there, because clearing them would clear the whole project.
+
+### Conclusion
+
+Delivering the code graph at the moment of failure is cheap: about 25 ms and 300 bytes. It is
+correct and it reaches the agent. On these tasks it did not change the outcome or the path,
+because Sonnet reads the whole small codebase as its first move, and the decisive clue was
+data, not a call edge. The value of Glint on runtime-only tasks came from the failure report
+itself: the exception, the file:line and the logged message the program hid. With it, the
+agent skipped rebuilding that evidence. That saved a few calls and seconds on two of three
+tasks, not enough to call it proven with one run each.
+
+Next:
+- **Drop "before reading the code" from the session-start text:** agents take it literally and
+  call `glint_last_error` before anything has run.
+- **Data provenance instead of call edges:** for the failing value, name the line that last
+  assigned the field (`txn.currency` → the `Txn(…)` in `sources/bank_c/rows.py`). That is the hop that would have
+  helped in py-ledger.
+- **Test the graph where reading everything is not an option:** 1,000+ files, two runs per cell.
+
+Cleanup: both sandbox glintds were cleared of their `glint-eval-*` projects and stopped. On the
+real glintd, `desktop.py clear` removed `glint-eval-web-cart-off-1`,
+`glint-eval-web-cart-new-1` and `glint-eval-web-cart-graph-1`; a search of its agent sessions
+and runs found no other `glint-eval-*` project. `~/.glint` and `~/.claude` were not edited.
+
 ## After: round 2 (same day, branch `claude/mcp-adoption-755ba3`)
 
 Round 1 (below) found that Claude saw Glint and never used it. Round 2 changed what Claude sees,

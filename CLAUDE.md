@@ -29,7 +29,7 @@ M2 in progress: MCP server (`/mcp`, `glint mcp`), control plane (pause/resume fr
 MCP tool list (`crates/glint-mcp/src/tools.rs`): 10 tools, each description starting "Call this …"
 (when to call it), under 8.5 KB in all (a test checks); the pre-0.1.10 names still answer, unlisted.
 `glint hook` speaks at three moments: two sentences at SessionStart, after each Bash command (PostToolUse:
-what failed while it ran, file:line, "call glint_last_error"), and the Stop guard; all of them only
+what failed while it ran, file:line, the failing function's callers and what they pass from the code index (`glint-index::at`, `GET /v1/graph/failure`; also in `glint_last_error`), "call glint_last_error"), and the Stop guard; all of them only
 count failures from the agent's own git checkout (`Checkouts` in `hook.rs`). `glint php-serve` runs
 `php -S` with a wrapper router, because PHP skips auto_prepend_file for router scripts. Python's
 global shim also watches `logging` (ERROR and up outside framework requests); a fetch/requests call

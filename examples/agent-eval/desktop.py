@@ -192,12 +192,12 @@ def collect_one(work):
             glint_ctx[a.get("hookEvent", "?")] += 1
             order.append(("ctx", a.get("hookEvent", "?")))
             for c in a.get("content", []):
-                if isinstance(c, str) and "Code: " in c:
+                if isinstance(c, str) and "Code: " in c and " is called from " in c:
                     code_seen += 1
                     named.append((len(inputs), code_files(c)))
         if m.get("type") == "user":
             for c in (m.get("message") or {}).get("content") or []:
-                if isinstance(c, dict) and c.get("type") == "tool_result" and "Code: " in json.dumps(c.get("content", "")):
+                if isinstance(c, dict) and c.get("type") == "tool_result" and " is called from " in json.dumps(c.get("content", "")):
                     code_seen += 1
                     named.append((len(inputs), code_files(json.dumps(c.get("content", "")))))
         # The Stop guard's reason comes back as a user message.
