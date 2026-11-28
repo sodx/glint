@@ -60,23 +60,36 @@ PLUS = {"env": {"NODE_OPTIONS": f"--import=file://{BASE}/sdk/js/global.mjs"},
                   "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": HOOK, "timeout": 5}]}]}}
 
 
-SANDBOX = f"{BASE}/new"
-SANDBOX_URL = os.environ.get("GLINT_SANDBOX_URL", "http://127.0.0.1:23761")
-NEW_HOOK = f"GLINT_AGENT_CONTEXT=1 GLINT_STOP_GUARD=1 GLINT_URL={SANDBOX_URL} HOME={SANDBOX}/hookhome {SANDBOX}/bin/glint hook"
+# Sandboxes of a build under test, one per arm: its own bin/, SDK shims, HOME and database.
+# Round 3: `new` is the round-2 build (20e01fd, with c11b34c), `graph` this branch (the code lines
+# in the failure report). Ports stay in 23760-23769.
+SANDBOXES = {"new": (f"{BASE}/new", os.environ.get("GLINT_SANDBOX_URL", "http://127.0.0.1:23761")),
+             "graph": (f"{BASE}/graph", os.environ.get("GLINT_GRAPH_URL", "http://127.0.0.1:23762"))}
+SANDBOX, SANDBOX_URL = SANDBOXES["new"]
 NEW_EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "SessionEnd")
-NEW = {
-    "env": {"GLINT_URL": SANDBOX_URL, "GLINT_AGENT_CONTEXT": "0", "GLINT_STOP_GUARD": "0",
-            "NODE_OPTIONS": f"--import=file://{SANDBOX}/sdk/js/global.mjs", "PYTHONPATH": f"{SANDBOX}/pyshim"},
-    "hooks": {e: [{**({"matcher": "*"} if "Tool" in e else {}), "hooks": [{"type": "command", "command": NEW_HOOK, "timeout": 5}]}]
-              for e in NEW_EVENTS},
-}
+
+
+def arm_settings(arm):
+    box, url = SANDBOXES[arm]
+    hook = f"GLINT_AGENT_CONTEXT=1 GLINT_STOP_GUARD=1 GLINT_URL={url} HOME={box}/hookhome {box}/bin/glint hook"
+    return {
+        "env": {"GLINT_URL": url, "GLINT_AGENT_CONTEXT": "0", "GLINT_STOP_GUARD": "0",
+                "NODE_OPTIONS": f"--import=file://{box}/sdk/js/global.mjs", "PYTHONPATH": f"{box}/pyshim"},
+        "hooks": {e: [{**({"matcher": "*"} if "Tool" in e else {}), "hooks": [{"type": "command", "command": hook, "timeout": 5}]}]
+                  for e in NEW_EVENTS},
+    }
+
+
+NEW = arm_settings("new")
 OFF = {"env": {"GLINT_ENABLED": "0", "GLINT_URL": "http://127.0.0.1:9", "GLINT_AGENT_CONTEXT": "0", "GLINT_STOP_GUARD": "0"},
        "permissions": {"deny": ["mcp__glint"]}}
 
 
-def sandbox():
-    """Lays out this checkout's build for the new arm: bin/, the SDK shims, a HOME for glintd."""
-    root = os.path.abspath(os.path.join(HERE, "..", ".."))
+def sandbox(arm="new", root=None):
+    """Lays out a build for the new or graph arm: bin/, the SDK shims, a HOME for glintd. `root` is
+    the checkout whose SDKs to copy (default this one); the binaries come from its target dir."""
+    SANDBOX, SANDBOX_URL = SANDBOXES[arm]
+    root = os.path.abspath(root or os.path.join(HERE, "..", ".."))
     target = os.environ.get("CARGO_TARGET_DIR", os.path.join(root, "target"))
     for d in ("bin", "sdk/js/src", "pyshim", "home", "hookhome"):
         os.makedirs(os.path.join(SANDBOX, d), exist_ok=True)
@@ -118,14 +131,14 @@ def prep(name, arm, n):
     git("init", "-q")
     git("add", "-A")
     git("-c", "user.name=eval", "-c", "user.email=eval@localhost", "commit", "-qm", "task")
-    if arm in ("plain", "glintplus", "new", "off"):
+    if arm in ("plain", "glintplus", "new", "graph", "off"):
         os.makedirs(os.path.join(work, ".claude"))
-        settings = {"plain": PLAIN, "glintplus": PLUS, "new": NEW, "off": OFF}[arm]
+        settings = {"plain": PLAIN, "glintplus": PLUS, "new": NEW, "graph": arm_settings("graph"), "off": OFF}[arm]
         json.dump(settings, open(os.path.join(work, ".claude", "settings.json"), "w"), indent=2)
         with open(os.path.join(work, ".git", "info", "exclude"), "a") as f:
             f.write(".claude/\n.mcp.json\n")
-    if arm in ("new", "off"):
-        url = f"{SANDBOX_URL}/mcp" if arm == "new" else "http://127.0.0.1:9/mcp"
+    if arm in ("new", "graph", "off"):
+        url = f"{SANDBOXES[arm][1]}/mcp" if arm in SANDBOXES else "http://127.0.0.1:9/mcp"
         json.dump({"mcpServers": {"glint": {"type": "http", "url": url}}}, open(os.path.join(work, ".mcp.json"), "w"), indent=2)
         json.dump({"enableAllProjectMcpServers": True, "enabledMcpjsonServers": ["glint"]},
                   open(os.path.join(work, ".claude", "settings.local.json"), "w"), indent=2)
@@ -164,6 +177,9 @@ def collect_one(work):
     seen, tools, ts, model = set(), [], [], None
     tok = dict.fromkeys(("input", "cache_write", "cache_read", "output"), 0)
     glint_ctx, mcp_glint, order = collections.Counter(), False, []
+    # Round 3: the callers the failure report or glint_last_error named ("Code: … is called from
+    # a/b.py:12 fn, …"), and whether a later tool call opened one of those files.
+    named, inputs, code_seen = [], [], 0
     for line in open(path, errors="replace"):
         try:
             m = json.loads(line)
@@ -175,6 +191,15 @@ def collect_one(work):
         if a.get("type") == "hook_additional_context" and any("Glint" in c for c in a.get("content", []) if isinstance(c, str)):
             glint_ctx[a.get("hookEvent", "?")] += 1
             order.append(("ctx", a.get("hookEvent", "?")))
+            for c in a.get("content", []):
+                if isinstance(c, str) and "Code: " in c:
+                    code_seen += 1
+                    named.append((len(inputs), code_files(c)))
+        if m.get("type") == "user":
+            for c in (m.get("message") or {}).get("content") or []:
+                if isinstance(c, dict) and c.get("type") == "tool_result" and "Code: " in json.dumps(c.get("content", "")):
+                    code_seen += 1
+                    named.append((len(inputs), code_files(json.dumps(c.get("content", "")))))
         # The Stop guard's reason comes back as a user message.
         if m.get("type") == "user" and "Before you finish: Glint recorded" in json.dumps(m.get("message", "")):
             glint_ctx["Stop"] += 1
@@ -197,6 +222,8 @@ def collect_one(work):
                 seen.add(c.get("id"))
                 tools.append(c["name"])
                 order.append(("tool", c["name"]))
+                if not c["name"].startswith(APP_TOOLS):
+                    inputs.append(json.dumps(c.get("input", {})))
     work_tools = [t.replace("mcp__glint__", "glint:") for t in tools if not t.startswith(APP_TOOLS)]
     first = lambda pred: next((i + 1 for i, t in enumerate(work_tools) if pred(t)), None)
     # What brought the agent to Glint: the last Glint hook context before its first glint call.
@@ -214,17 +241,33 @@ def collect_one(work):
         import datetime
         f = lambda t: datetime.datetime.fromisoformat(t.replace("Z", "+00:00"))
         secs = round((f(max(ts)) - f(min(ts))).total_seconds())
-    return {"model": model, "api_calls": len(seen) - len(tools), "tool_calls": len(work_tools), "tools": dict(collections.Counter(work_tools)),
+    # Used: within the next three tool calls after the lines arrived, one names a caller file
+    # (and that file is not the failing file itself).
+    used = any(any(f in i for f in files for i in inputs[at:at + 3]) for at, files in named if files)
+    return {"code_lines": code_seen, "code_used": used if code_seen else None, "model": model, "api_calls": len(seen) - len(tools), "tool_calls": len(work_tools), "tools": dict(collections.Counter(work_tools)),
             "glint_calls": sum(t.startswith("glint:") for t in work_tools), "first_glint": first(lambda t: t.startswith("glint:")),
             "first_run": first(lambda t: t == "Bash"), "glint_tools": glint_used, "trigger": trigger, "tokens": tok, "seconds": secs, "glint_context": dict(glint_ctx),
             "glint_mcp_instructions": mcp_glint, "transcript": path}
+
+
+def code_files(text):
+    """The caller files a "Code: … is called from …" line names."""
+    text = text.replace("\\n", "\n")
+    files = []
+    for line in text.splitlines():
+        if "Code: " in line and " is called from " in line:
+            for part in line.split(" is called from ", 1)[1].split(", "):
+                p = part.split(":")[0].strip()
+                if "/" in p or p.endswith((".py", ".js", ".mjs", ".ts", ".php")):
+                    files.append(p)
+    return files
 
 
 def collect(out=None):
     rows = []
     for name in sorted(os.listdir(BASE)):
         work = os.path.join(BASE, name)
-        m = re.match(r"glint-eval-(.+)-(glint|plain|glintplus|new|off)-(\d+)$", name)
+        m = re.match(r"glint-eval-(.+)-(glint|plain|glintplus|new|graph|off)-(\d+)$", name)
         if not m or not os.path.isdir(work):
             continue
         r = collect_one(work)
@@ -236,7 +279,7 @@ def collect(out=None):
         rows.append({"task": m.group(1), "arm": m.group(2), "rep": int(m.group(3)), "pass": p.returncode == 0, **r})
     for r in rows:
         print(f"{r['task']:<12}{r['arm']:<10}{r['rep']}  {'PASS' if r['pass'] else 'FAIL'}  {r['tool_calls']:>3} tools  glint {r['glint_calls']}"
-              f"  {r['seconds']}s  out {r['tokens']['output']}  ctx {r['glint_context']}  mcp-instr {r['glint_mcp_instructions']}  {r['model']}")
+              f"  {r['seconds']}s  out {r['tokens']['output']}  ctx {r['glint_context']}  code {r['code_lines']}/{r['code_used']}  {r['model']}")
     if out:
         with open(out, "w") as f:
             for r in rows:
@@ -256,4 +299,4 @@ def clear():
 if __name__ == "__main__":
     cmd, *rest = sys.argv[1:] or ["help"]
     {"prep": lambda: prep(rest[0], rest[1], rest[2]), "check": lambda: check(rest[0]), "stats": lambda: stats(rest[0]),
-     "clear": clear, "collect": lambda: collect(rest[0] if rest else None), "sandbox": sandbox}.get(cmd, lambda: print(__doc__))()
+     "clear": clear, "collect": lambda: collect(rest[0] if rest else None), "sandbox": lambda: sandbox(*rest)}.get(cmd, lambda: print(__doc__))()

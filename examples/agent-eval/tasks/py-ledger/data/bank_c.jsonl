@@ -1,0 +1,9 @@
+{"txn_id": "C00007", "value_date": "2026-11-20T09:30:00+01:00", "booking": {"account_no": "GB-2002 "}, "money": {"value": 3240.71, "unit": "USD"}}
+{"txn_id": "C00040", "value_date": "2026-11-24T09:30:00+01:00", "booking": {"account_no": "DE-3003 "}, "money": {"value": 685.57, "unit": "USD"}}
+{"txn_id": "C00073", "value_date": "2026-11-18T09:30:00+01:00", "booking": {"account_no": "GB-3003 "}, "money": {"value": 1014.76, "unit": "CHF"}}
+{"txn_id": "C00106", "value_date": "2026-11-01T09:30:00+01:00", "booking": {"account_no": "DE-3003 "}, "money": {"value": 191.99, "unit": "USD"}}
+{"txn_id": "C00139", "value_date": "2026-11-13T09:30:00+01:00", "booking": {"account_no": "DE-3003 "}, "money": {"value": 3863.7, "unit": "CHF"}}
+{"txn_id": "C00172", "value_date": "2026-11-06T09:30:00+01:00", "booking": {"account_no": "CH-2002 "}, "money": {"value": 3824.62, "unit": "USD"}}
+{"txn_id": "C00205", "value_date": "2026-11-23T09:30:00+01:00", "booking": {"account_no": "FR-2002 "}, "money": {"value": 252.82, "unit": "USD"}}
+{"txn_id": "C00238", "value_date": "2026-11-05T09:30:00+01:00", "booking": {"account_no": "FR-1001 "}, "money": {"value": 751.01, "unit": "GBP"}}
+{"txn_id": "C00271", "value_date": "2026-11-14T09:30:00+01:00", "booking": {"account_no": "GB-2002 "}, "money": {"value": 982.64, "unit": "GBP"}}

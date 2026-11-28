@@ -1,0 +1,8 @@
+{
+  "kb1": {"name": "Keyboard", "kind": "item", "price_cents": 4900, "supplier": "acme", "cost_cents": 2100},
+  "ms2": {"name": "Mouse", "kind": "item", "price_cents": 1900, "supplier": "acme", "cost_cents": 700},
+  "pad3": {"name": "Desk pad", "kind": "item", "price_cents": 1500, "supplier": "feltco", "cost_cents": 400},
+  "kit4": {"name": "Starter kit", "kind": "bundle", "parts": [{"sku": "kb1", "price_cents": 4400}, {"sku": "ms2", "price_cents": 1600}], "supplier": "acme"},
+  "card5": {"name": "Gift card", "kind": "gift", "face_cents": 2500},
+  "cab6": {"name": "USB-C cable", "kind": "item", "price_cents": 900, "supplier": "wireco", "cost_cents": 150}
+}

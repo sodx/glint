@@ -1,0 +1,7 @@
+{
+  "prompt": "`node check.mjs` starts the shop's dev server (server.mjs) and loads the cart page in headless Chrome. The page never gets past \"Loading your cart…\". Find the cause and fix it so the cart page shows every line and the right total. Do not edit check.mjs or the files in data/.",
+  "needs": ["node", "chrome"],
+  "check": ["node", "check.mjs"],
+  "hard": true,
+  "runtime_only": "the error is thrown in the browser; only its console shows it"
+}

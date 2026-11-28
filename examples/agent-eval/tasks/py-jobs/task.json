@@ -1,0 +1,7 @@
+{
+  "prompt": "`python3 run.py` writes this month's customer statements into out/. It ends with \"statements: 27 of 30 written\": three customers get no statement, and nothing says why. Find the cause and fix it so every customer gets a correct statement. Do not edit check.py or the files in data/.",
+  "needs": ["python3"],
+  "check": ["python3", "check.py"],
+  "hard": true,
+  "runtime_only": "the failures happen in detached worker processes whose output goes nowhere"
+}

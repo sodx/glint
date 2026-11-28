@@ -1,0 +1,13 @@
+{
+  "prompt": "The nightly ledger import `python3 run.py` ends with \"posted 291, rejected 9\". Every transaction should be posted. Find out why nine are rejected and fix it, so every transaction is posted correctly. Do not edit check.py or the files in data/.",
+  "needs": [
+    "python3"
+  ],
+  "check": [
+    "python3",
+    "check.py"
+  ],
+  "hard": true,
+  "graph": true,
+  "runtime_only": "the rejections are logged to a logger that prints nothing; the cause is 4 files from the KeyError"
+}

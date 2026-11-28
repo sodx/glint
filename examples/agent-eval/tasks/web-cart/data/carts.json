@@ -1,0 +1,6 @@
+{
+  "u7": {"currency": "EUR", "lines": [
+    {"sku": "kb1", "qty": 1}, {"sku": "pad3", "qty": 2}, {"sku": "kit4", "qty": 1},
+    {"sku": "card5", "qty": 1}, {"sku": "cab6", "qty": 3}, {"sku": "ms2", "qty": 1}
+  ]}
+}
