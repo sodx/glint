@@ -320,10 +320,12 @@ fn stop_guard(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
         .copied()
         .filter(|e| !covered(e, &programs))
         .filter_map(|e| {
-            let Some(file) = edited_since(e) else { return Some((e, None)) };
+            // A later run of the same program passed: fixed, wherever the fix went (the cause is
+            // often in a caller, not in the file that threw).
             if passed_later(e, &runs) {
                 return None;
             }
+            let Some(file) = edited_since(e) else { return Some((e, None)) };
             Some((e, Some(format!("possibly fixed: {file} changed after it; rerun to confirm"))))
         })
         .collect();

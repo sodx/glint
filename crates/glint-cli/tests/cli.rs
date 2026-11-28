@@ -264,6 +264,14 @@ async fn stop_guard_hides_an_edited_failure_only_after_a_passing_rerun() {
         post(addr, serde_json::json!({"kind": "core.log", "project": "shop", "run": "ok1", "origin": {"file": file_s}, "payload": {"message": "sent"}}));
         let out = glint_home(&url, &home, &[], &["hook"], stop);
         assert!(out.stdout.is_empty(), "{}", String::from_utf8_lossy(&out.stdout));
+
+        // The fix went into another file (a caller): a passing rerun is enough.
+        let caller = home.join("caller.py").display().to_string();
+        let past = (chrono::Utc::now() - chrono::Duration::seconds(10)).to_rfc3339();
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "run": "f3", "ts": past, "origin": {"file": caller}, "payload": {"class": "KeyError", "message": "eur"}}));
+        post(addr, serde_json::json!({"kind": "core.log", "project": "shop", "run": "ok2", "origin": {"file": caller}, "payload": {"message": "posted 6"}}));
+        let out = glint_home(&url, &home, &[], &["hook"], stop);
+        assert!(out.stdout.is_empty(), "{}", String::from_utf8_lossy(&out.stdout));
     })
     .await;
 }
