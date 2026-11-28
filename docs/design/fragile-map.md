@@ -52,7 +52,7 @@ Per file in the index (vendored, generated and non-source files are not indexed,
 | Runtime failures `R` | events with level ≥ error in the project (exceptions, error logs, failed spans and queries; not agent tool errors), newest 2000 within 30 days. Each failure counts once per file: 1.0 where it broke (innermost in-repo frame, else `origin.file`), 0.25 for other in-repo frames on its stack. Times a recency factor `0.5^(age_h / 72)` (3-day half-life). Failed `glint expect` checks are failures already (they fail on a program error). | `4 · ln(1 + R)` |
 | Slow queries | `sql.query` with `duration_ms ≥ 500` from the file: 0.3 each, same recency factor, added to `R`. | in `R` |
 | Churn `C` | commits touching the file in 90 days, each `0.5^(age_d / 30)`. | `1.5 · ln(1 + C)` |
-| Fan-in `F` | other non-test files that mention the file's distinctive definitions or module name. | `0.75 · ln(1 + F)` |
+| Fan-in `F` | other non-test files of the same language family that mention the file's distinctive definitions or its module name. Distinctive: compound and ≥ 5 characters (`fee_for`, `addItem`) or one word of ≥ 7 (`Pricing`), claimed by ≤ 3 files, and mentioned by ≤ 20 % of the language's files (so `Args`, `done` or a stem like `runtime` do not count). | `0.75 · ln(1 + F)` |
 | Untested | the file defines functions and no test file mentions it or them (inline tests count). | `+1` |
 
 `score = 4·ln(1+R) + 1.5·ln(1+C) + 0.75·ln(1+F) + untested`, shown with one decimal. Logarithms

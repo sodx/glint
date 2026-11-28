@@ -26,6 +26,10 @@ Each milestone ends with something a person can use. The order is a guide, not a
 - `glint.pause()` in the Python and PHP SDKs.
 - ✅ Agent-hooks adapter (Claude Code) → `agent.*` kinds (`docs/mappings/claude-code.md`).
 - Tree view of agent steps → tool calls in the UI (events carry `parent` already).
+- ✅ Fragile code map (`glint-index`, ADR 0006): files ranked by runtime failures, churn, fan-in
+  and test mentions; Fragile view (`f`), MCP `glint_fragile`, `GET /v1/fragile`, `glint fragile`,
+  one line in Claude Code's session start. Next: fan-in from graphify / codebase-memory when present,
+  function-level churn, score history.
 
 ## M3: LLM observability (in progress)
 - ✅ OTLP/HTTP receiver (protobuf + JSON) with `gen_ai.*` → `llm.call` (`docs/mappings/otlp.md`).

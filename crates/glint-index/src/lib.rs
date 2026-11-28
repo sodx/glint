@@ -79,6 +79,9 @@ pub struct Spot {
     pub last_event: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_frame: Option<usize>,
+    /// The line in this file where the newest failure passed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_line: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_what: Option<String>,
     pub events: Vec<String>,
@@ -206,6 +209,7 @@ pub fn rank(ix: Option<&Index>, rt: &HashMap<String, FileRuntime>, now: DateTime
             last_failure: r.last.map(|t| t.to_rfc3339_opts(SecondsFormat::Secs, true)),
             last_event: r.last_event.clone(),
             last_frame: r.last_frame,
+            last_line: r.last_line,
             last_what: r.last_what.clone(),
             events: r.events.clone(),
             commits: churn.map_or(0, |c| c.commits),

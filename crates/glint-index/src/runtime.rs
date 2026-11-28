@@ -33,6 +33,7 @@ pub struct FileRuntime {
     /// The newest failure: its id, the frame index in it naming this file, and what it said.
     pub last_event: Option<String>,
     pub last_frame: Option<usize>,
+    pub last_line: Option<u32>,
     pub last_what: Option<String>,
     /// Failures by function name (last segment: `Pricing.fee_for` → `fee_for`).
     pub functions: BTreeMap<String, u32>,
@@ -67,6 +68,15 @@ fn short_fn(f: &str) -> String {
     f[cut..].to_owned()
 }
 
+/// A file a failure touched.
+struct Hit {
+    file: String,
+    frame: Option<usize>,
+    line: Option<u32>,
+    func: Option<String>,
+    broke_here: bool,
+}
+
 /// Where a path lands: an indexed file, or (no checkout) the path itself.
 fn key(ix: Option<&Index>, path: &str) -> Option<String> {
     match ix {
@@ -86,8 +96,7 @@ pub fn collect(ix: Option<&Index>, failures: &[Envelope], queries: &[Envelope], 
     sorted.sort_by_key(|e| std::cmp::Reverse(e.ts)); // newest first, so `last_*` is set once
     for e in sorted {
         let r = recency(e.ts);
-        // (file, frame index, function, broke here)
-        let mut hits: Vec<(String, Option<usize>, Option<String>, bool)> = Vec::new();
+        let mut hits: Vec<Hit> = Vec::new();
         if let Some(frames) = e.payload.get("frames").and_then(Value::as_array) {
             for (i, f) in frames.iter().enumerate() {
                 if f.get("vendor") == Some(&Value::Bool(true)) {
@@ -95,20 +104,21 @@ pub fn collect(ix: Option<&Index>, failures: &[Envelope], queries: &[Envelope], 
                 }
                 let Some(file) = f.get("file").and_then(Value::as_str) else { continue };
                 let Some(k) = key(ix, file) else { continue };
-                if hits.iter().any(|h| h.0 == k) {
+                if hits.iter().any(|h| h.file == k) {
                     continue;
                 }
                 let func = f.get("fn").or_else(|| f.get("function")).and_then(Value::as_str).map(short_fn);
                 let first = hits.is_empty();
-                hits.push((k, Some(i), func, first));
+                let line = f.get("line").and_then(Value::as_u64).and_then(|l| u32::try_from(l).ok());
+                hits.push(Hit { file: k, frame: Some(i), line, func, broke_here: first });
             }
         }
         if hits.is_empty()
             && let Some(k) = e.origin.file.as_deref().and_then(|f| key(ix, f))
         {
-            hits.push((k, None, e.origin.function.as_deref().map(short_fn), true));
+            hits.push(Hit { file: k, frame: None, line: e.origin.line, func: e.origin.function.as_deref().map(short_fn), broke_here: true });
         }
-        for (k, frame, func, broke) in hits {
+        for Hit { file: k, frame, line, func, broke_here: broke } in hits {
             let fr = out.entry(k).or_default();
             fr.failures += 1;
             fr.broke_here += u32::from(broke);
@@ -117,6 +127,7 @@ pub fn collect(ix: Option<&Index>, failures: &[Envelope], queries: &[Envelope], 
                 fr.last = Some(e.ts);
                 fr.last_event = Some(e.id.clone());
                 fr.last_frame = frame;
+                fr.last_line = line;
                 fr.last_what = Some(what(e));
             }
             if let Some(f) = func.filter(|f| !f.is_empty() && f != "<module>" && f != "{closure}") {

@@ -21,8 +21,9 @@ const SKIP_DIRS: &[&str] = &[
     "bower_components", ".tox", ".mypy_cache", ".pytest_cache", "out",
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Lang {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Lang {
+    #[default]
     Rust,
     Python,
     Js,
@@ -74,6 +75,8 @@ pub struct Def {
 pub struct FileInfo {
     /// Path relative to the checkout, `/`-separated.
     pub path: String,
+    /// References only count within one language family (a Python name in a Rust file is chance).
+    pub lang: Lang,
     pub lines: u32,
     pub defs: Vec<Def>,
     /// A test file by its path (tests/, *_test.go, *.spec.ts, test_*.py, …).
@@ -243,6 +246,14 @@ fn identifiers(text: &str) -> HashSet<&str> {
     out
 }
 
+/// A definition name specific enough to count as a reference: compound (`fee_for`, `addItem`)
+/// and five characters or more, or one word of seven or more (`Pricing`).
+fn distinctive(n: &str) -> bool {
+    let b = n.as_bytes();
+    let compound = n.trim_start_matches('_').contains('_') || b.windows(2).any(|w| w[0].is_ascii_lowercase() && w[1].is_ascii_uppercase());
+    (compound && n.len() >= 5) || n.len() >= 7
+}
+
 /// A test file by its path alone.
 pub fn is_test_path(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
@@ -346,7 +357,7 @@ pub fn scan(root: &Path) -> Scan {
         let defs = definitions(lang, &text);
         let lines = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
         let inline_tests = lang == Lang::Rust && (text.contains("#[cfg(test)]") || text.contains("#[test]"));
-        files.push(FileInfo { is_test: is_test_path(&rel), inline_tests, path: rel, lines, defs, ..FileInfo::default() });
+        files.push(FileInfo { is_test: is_test_path(&rel), inline_tests, path: rel, lang, lines, defs, ..FileInfo::default() });
         texts.push(text);
     }
     link(&mut files, &texts);
@@ -355,19 +366,33 @@ pub fn scan(root: &Path) -> Scan {
 
 /// Fan-in and test references from the files' identifier sets.
 fn link(files: &mut [FileInfo], texts: &[String]) {
+    let words: Vec<HashSet<&str>> = texts.iter().map(|t| identifiers(t)).collect();
+    // how many files of each language mention a word: a name most of them say is no reference
+    let mut df: HashMap<(Lang, &str), u32> = HashMap::new();
+    let mut per_lang: HashMap<Lang, u32> = HashMap::new();
+    for (f, ws) in files.iter().zip(&words) {
+        *per_lang.entry(f.lang).or_default() += 1;
+        for w in ws {
+            *df.entry((f.lang, *w)).or_default() += 1;
+        }
+    }
+    let rare = |lang: Lang, n: &str| {
+        let total = per_lang.get(&lang).copied().unwrap_or(0);
+        df.get(&(lang, n)).copied().unwrap_or(0) <= (total / 5).max(3)
+    };
     // name → files defining it (or named after it); distinctive when few files claim it
     let mut claims: HashMap<String, Vec<usize>> = HashMap::new();
     for (i, f) in files.iter().enumerate() {
         if f.is_test {
             continue;
         }
-        let mut names: HashSet<&str> = f.defs.iter().map(|d| d.name.as_str()).collect();
+        let mut names: HashSet<&str> = f.defs.iter().map(|d| d.name.as_str()).filter(|n| distinctive(n)).collect();
         let s = stem(&f.path);
-        if !GENERIC_STEMS.contains(&s.to_ascii_lowercase().as_str()) {
+        if s.len() >= 4 && !GENERIC_STEMS.contains(&s.to_ascii_lowercase().as_str()) {
             names.insert(s);
         }
         for n in names {
-            if n.len() >= 4 && !COMMON.contains(&n.to_ascii_lowercase().as_str()) {
+            if !COMMON.contains(&n.to_ascii_lowercase().as_str()) && rare(f.lang, n) {
                 claims.entry(n.to_owned()).or_default().push(i);
             }
         }
@@ -376,13 +401,12 @@ fn link(files: &mut [FileInfo], texts: &[String]) {
 
     let mut referrers: Vec<HashSet<usize>> = vec![HashSet::new(); files.len()];
     let mut tested: Vec<bool> = vec![false; files.len()];
-    let mut test_words: HashSet<&str> = HashSet::new();
-    for (j, text) in texts.iter().enumerate() {
-        let words = identifiers(text);
+    let mut test_words: HashSet<(Lang, &str)> = HashSet::new();
+    for (j, words) in words.into_iter().enumerate() {
         for w in &words {
             if let Some(owners) = claims.get(*w) {
                 for &i in owners {
-                    if i == j {
+                    if i == j || files[i].lang != files[j].lang {
                         continue;
                     }
                     if files[j].is_test {
@@ -394,7 +418,7 @@ fn link(files: &mut [FileInfo], texts: &[String]) {
             }
         }
         if files[j].is_test {
-            test_words.extend(words);
+            test_words.extend(words.into_iter().map(|w| (files[j].lang, w)));
         }
     }
     for (i, f) in files.iter_mut().enumerate() {
@@ -403,7 +427,7 @@ fn link(files: &mut [FileInfo], texts: &[String]) {
         f.def_tested = f
             .defs
             .iter()
-            .map(|d| if f.inline_tests || test_words.contains(d.name.as_str()) { Some(true) } else if distinctive(&d.name) { Some(false) } else { None })
+            .map(|d| if f.inline_tests || test_words.contains(&(f.lang, d.name.as_str())) { Some(true) } else if distinctive(&d.name) { Some(false) } else { None })
             .collect();
         let has_functions = f.defs.iter().any(|d| d.kind == DefKind::Function);
         let anything = f.defs.iter().any(|d| distinctive(&d.name)) || distinctive(stem(&f.path));
@@ -449,7 +473,7 @@ mod tests {
         let files = [("app/pricing.py", "def fee_for(region):\n    return RATES[region]\n"), ("app/checkout.py", "from app.pricing import fee_for\ndef post_checkout():\n    fee_for('EU')\n"), ("app/orders.py", "import pricing\ndef list_orders():\n    pass\n"), ("tests/test_checkout.py", "from app.checkout import post_checkout\ndef test_it():\n    post_checkout()\n")];
         let mut infos: Vec<FileInfo> = files
             .iter()
-            .map(|(p, t)| FileInfo { path: (*p).into(), defs: definitions(Lang::Python, t), is_test: is_test_path(p), ..FileInfo::default() })
+            .map(|(p, t)| FileInfo { path: (*p).into(), lang: Lang::Python, defs: definitions(Lang::Python, t), is_test: is_test_path(p), ..FileInfo::default() })
             .collect();
         let texts: Vec<String> = files.iter().map(|(_, t)| (*t).to_owned()).collect();
         link(&mut infos, &texts);

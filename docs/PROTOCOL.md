@@ -153,7 +153,8 @@ continues.
 
 `POST /mcp` speaks the Model Context Protocol (Streamable HTTP, JSON responses). Tools:
 `glint_runs`, `glint_events`, `glint_event`, `glint_last_error`, `glint_wait_for`,
-`glint_pauses`, `glint_resume`, `glint_annotate`, `glint_show`, `glint_clear`. `glint mcp` serves
+`glint_pauses`, `glint_resume`, `glint_annotate`, `glint_show`, `glint_clear`, `glint_llm_calls`,
+`glint_fragile`. `glint mcp` serves
 the same tools over stdio. Agent annotations are `core.update` events with `meta.note`.
 
 The answer to `initialize` carries an `Mcp-Session-Id` of the form `glint-<n>-<client name>`;
@@ -163,7 +164,8 @@ client.
 Tools that take `project` default to the caller's project, and every reply starts with
 `Project: <name> (<how it is known>)`. The caller's project comes from, in order: the tool's
 `project` argument (`"*"` means all projects); the `X-Glint-Project` header (`glint mcp` sends its
-working directory's project); the `project` query parameter (`/mcp?project=shop`); the client's
+working directory's project, and `X-Glint-Root` with the directory itself, which `glint_fragile`
+indexes); the `project` query parameter (`/mcp?project=shop`); the client's
 workspace roots. For the last, the first tool call of a session whose project is unknown is
 answered as `text/event-stream` when the client accepts it: first a `roots/list` request (id
 `glint-roots-<n>`), then the tool's reply once the client has POSTed its answer (or after 2 s).
@@ -185,7 +187,8 @@ Each of these needs `X-Glint: 1` (§1).
 | `GET /v1/info` | server version, process id (`pid`), supported `v`, known kinds, enabled adapters |
 | `GET /v1/runs?project=&limit=` | recent runs, newest first by the time of their last event (`limit` up to 5000): `{run, project, first, last, events, errors, last_id, file?, head?, name?}` (`file`: the first event's calling file; `head`: its first log line; `name`: the name of the root `core.measure` it ended with, else its first event's label) |
 | `GET /v1/projects` | every project with stored events, most recently active first: `{project, runs, failing, last}` (`failing`: runs with an error) |
-| `GET /v1/source?event=&frame=` | the lines around an event's call site, or around `payload.frames[frame]`: `{file, line, start, lines}`. Only files an event names. |
+| `GET /v1/source?event=&frame=` | the lines around an event's call site, or around `payload.frames[frame]`: `{file, line, start, lines}`. Only files an event names, or `?project=&file=&line=` for a source file of the project's checkout that the fragile map indexed (ADR 0006). |
+| `GET /v1/fragile?project=&root=&path=&limit=&cached=` | the fragile code map (`docs/design/fragile-map.md`): `{project, root, root_from, files, git, truncated, pending, indexed_at, failures, window_days, headline, more, spots: [{path, score, parts: {runtime, churn, fan_in, untested}, reasons, failures, broke_here, slow_queries, last_failure?, last_event?, last_frame?, last_line?, last_what?, events, commits, last_change?, fan_in, tested, lines, functions: [{name, line?, failures, tested}], indexed}], text}`. `root`: a folder of the project's checkout (else the newest event's); `path`: one file's detail or a folder prefix; `cached=1` never waits for indexing (`pending` says one is running); `text` is what `glint_fragile` returns. |
 | `POST /v1/open?event=&frame=&editor=` | opens that place in the editor (vscode, cursor, windsurf, zed, phpstorm, idea, webstorm, pycharm, sublime; default `GLINT_EDITOR`, else the first installed) |
 | `POST /v1/expect` | `{expect: [..], ordered?, no_errors?, project?, run?, after?, lookback_s?, timeout_s?}` returns `{pass, steps: [{expect, met, matched, needed, events}], failure?, events_seen, report}`. It waits until decided or timeout (syntax: `crates/glint-core/src/expect.rs`). |
 | `GET /v1/editors` | editors found on this machine, the default first |

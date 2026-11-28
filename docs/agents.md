@@ -36,6 +36,9 @@ records the project, how `glint()` works and which tools to use. When glintd is 
 learns the same, plus that Glint is off and how to start it. With each of your prompts it gets the
 failures that happened since the previous one, so when you write "it's broken" it already has the
 error and the line. A list shows the newest five failures and says how many more there are.
+When the fragile map of the project is already built and one of its top three files failed at
+runtime, the session start also names those files (`glint_fragile` says why); otherwise it stays
+quiet and never waits for the map.
 
 When it wants to finish a turn during which your programs failed, the Stop guard sends it back once
 to fix them or say why they are expected. A failure in a file it edited afterwards is left out only

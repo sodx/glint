@@ -61,11 +61,19 @@ fetch, pg, mysql2 and node:sqlite (`sdks/js/src/frameworks.js`), plus a Vite plu
 
 `glint expect` / MCP `glint_expect` / `POST /v1/expect` share `glint-core::expect` (term syntax, evaluator, async runner).
 
+Fragile code map (`crates/glint-index`, ADR 0006, `docs/design/fragile-map.md`): ranks a project's
+files by runtime failures (where they broke, stacks, recency), slow queries, git churn, fan-in and
+test mentions. Lexical index (regex per language family, no tree-sitter) of the git checkout an
+event points into, cached in memory by checkout and HEAD, built on blocking threads. Served as
+`GET /v1/fragile`, MCP `glint_fragile`, `glint fragile`, the Fragile view (`f`), and one quiet line
+in `glint hook`'s session start (`cached=1`, never waits). `/v1/source` and `/v1/open` also take
+`project` + `file` for indexed files only.
+
 M3 in progress: OTLP receiver on `:4318` mapping GenAI spans to `llm.call`
 (`docs/mappings/otlp.md`), LLM card in the UI, MCP `glint_llm_calls`.
 
 Crates that exist: `glint-protocol`, `glint-core`, `glint-store-sqlite`, `glint-ingest` (native, otlp, agent hooks),
-`glint-server`, `glintd`, `glint-cli` (binary `glint`), `glint-mcp`; SDKs in `sdks/{js,python,php}`. The rest of the layout in ARCHITECTURE §10 is planned, not present.
+`glint-server`, `glintd`, `glint-cli` (binary `glint`), `glint-mcp`, `glint-index`; SDKs in `sdks/{js,python,php}`. The rest of the layout in ARCHITECTURE §10 is planned, not present.
 
 ## Stack
 
@@ -87,7 +95,7 @@ Crates that exist: `glint-protocol`, `glint-core`, `glint-store-sqlite`, `glint-
    and `integrations/`.
 3. **Unknown is fine.** Unknown kinds and unknown `meta` keys are stored and rendered generically,
    never rejected.
-4. **Dependency direction:** `glint-protocol ← glint-core ← {store-sqlite, ingest, mcp, ai} ←
+4. **Dependency direction:** `glint-protocol ← glint-core ← {store-sqlite, ingest, index ← mcp, ai} ←
    glint-server ← {glintd, app, glint-cli}`. `glint-core` must not depend on axum, Tauri, SQLite or
    any LLM client.
 5. **Read-your-writes.** `POST /v1/events` answers only after the events are stored; the writer
