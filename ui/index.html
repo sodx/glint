@@ -1091,7 +1091,7 @@ ol.gal-list { margin: 0; }
   <section class="view" id="fragile" aria-label="Code" hidden>
     <div class="view-bar"><div class="seg" role="group" aria-label="Show"><button class="vbtn" data-frview="rank" aria-pressed="true">Fragile files</button><button class="vbtn" data-frview="map" aria-pressed="false">Code map</button></div></div>
     <div id="frBody"></div>
-    <p class="view-foot">Fragile files ranks this project's files by what failed when they ran, how often they change, how many files use them and whether a test mentions them. Code map shows every file of the repository as a tree with the fragile ones marked; open a file for what it imports, what imports it and who calls each function. Coding agents read the same with <code>glint_fragile</code>, <code>glint_code_map</code> and <code>glint_callers</code>; <code>glint fragile</code> prints the ranking.</p>
+    <p class="view-foot">Fragile files ranks this project's files by what failed when they ran, how often they change, how many files use them and whether a test mentions them. Code map shows every file of the repository as a tree with the fragile ones marked; open a file for what it imports, what imports it and who calls each function. Coding agents read the same with <code>glint_fragile</code> (<code>tree</code> for the map) and <code>glint_callers</code>; <code>glint fragile</code> prints the ranking.</p>
   </section>
   <section class="view" id="agents" aria-label="Agents" hidden>
     <div class="view-bar ag-ctl"><label>Show <span class="sel"><select id="agDays"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label>
@@ -1240,13 +1240,14 @@ curl -s &quot;localhost:23600/v1/ctl/p-42?timeout_s=25&quot;</code></pre></div><
 <h2>What Glint records with no code at all</h2>
 <p>Uncaught errors. PHP still prints its error and exits with the same code, Python still prints the traceback, and a Node process still crashes as before. Glint only records them.</p>
 <table class="ref">
-<tr><td>PHP</td><td>uncaught exceptions and fatal errors (out of memory, a parse error in an included file). Works for scripts, php-fpm, Valet, Herd and <code>php -S -t public</code>. PHP skips the prepend file for a <code>php -S</code> router script; for <code>artisan serve</code> Glint loads it anyway.</td></tr>
-<tr><td>Python</td><td>uncaught exceptions in any thread.</td></tr>
+<tr><td>PHP</td><td>uncaught exceptions and fatal errors (out of memory, a parse error in an included file). Works for scripts, php-fpm, Valet, Herd and <code>php -S -t public</code>. PHP skips the prepend file for a <code>php -S</code> router script: start that server with <code>glint php-serve</code> and the same arguments (<code>glint php-serve localhost:8000 router.php</code>), and <code>glint doctor</code> names a project script that does not. For <code>artisan serve</code> Glint loads it anyway.</td></tr>
+<tr><td>Python</td><td>uncaught exceptions in any thread, and errors a program catches and logs (<code>logging.exception()</code>, any ERROR record), so a job that logs a failure and goes on is not silent.</td></tr>
 <tr><td>Node</td><td>uncaught exceptions and unhandled promise rejections.</td></tr>
 <tr><td>Browser</td><td>with one tag in the page you are developing: uncaught errors, unhandled rejections, <code>console.error</code> and <code>console.warn</code>, failed requests and resources that failed to load.</td></tr>
 </table>
 <pre class="code cmd"><code data-lang="html">&lt;script src=&quot;http://127.0.0.1:23600/v1/browser.js&quot; data-project=&quot;shop&quot;&gt;&lt;/script&gt;</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <p>Only pages on <code>localhost</code>, <code>127.0.0.1</code>, <code>*.localhost</code> or <code>*.test</code> can send. Leave the tag out of production builds.</p>
+<p>A request to this machine that finds nothing listening (a script polling a server that is still starting) is recorded as a warning, not a failure.</p>
 <p class="aside">Frameworks catch exceptions to render an error page, so those are never uncaught. Glint hooks into WordPress, Laravel, Django, Flask, FastAPI, Express and Next.js to report them anyway (see each one's page). For another framework, call <code>glint($e)</code> in its error handler.</p>
 </section><section id="d-wp">
 <h2>WordPress</h2>
@@ -1398,27 +1399,29 @@ export default { plugins: [glint()] };</code></pre>
 <tr><td><code>has:payload.value.email</code></td><td>present and not null</td></tr>
 <tr><td><code>count&gt;=2</code></td><td>how many matching events are needed</td></tr>
 </table>
-<p>It exits with 0 when everything matched, 1 when something did not, and 2 when it could not check. Without <code>-- command</code> it also looks at the last 30 seconds and waits while you click through the app (<code>--timeout</code>). Other flags: <code>--unordered</code>, <code>--allow-errors</code>, <code>-p project</code>. Agents run the same check through the MCP tool <code>glint_expect</code>.</p>
+<p>It exits with 0 when everything matched, 1 when something did not, and 2 when it could not check. Without <code>-- command</code> it also looks at the last 30 seconds and waits while you click through the app (<code>--timeout</code>). Other flags: <code>--unordered</code>, <code>--allow-errors</code>, <code>-p project</code>. Agents run the same check through the MCP tool <code>glint_wait_for</code> with <code>expect</code>.</p>
 </section><section id="d-agents">
 <h2>Coding agents</h2>
 <p><code>glint install</code> registers Glint's MCP server with the agents it finds. Claude Code also gets hooks, so its session shows up here next to your program and Glint can tell it things:</p>
 <ul>
 <li>At session start it learns that Glint records this project, that <code>glint()</code> needs no import, and which failures happened in the last day. When glintd is not running it still learns all that, plus that Glint is off and how to start it.</li>
 <li>With each of your prompts it gets the failures that are new since the previous one, identical ones as one line that says how many times. When you write "it's broken", it already has <code>TypeError … cart.js:11</code>.</li>
+<li>After each shell command it runs, it hears what failed in your programs while that command ran, with file and line, and which tool tells more. A check that prints only "HTTP 500" no longer hides the <code>TypeError</code> behind it.</li>
 <li>When it wants to finish a turn during which your programs failed, it is sent back once to fix them or explain why they are expected. A failure in a file it edited afterwards is left out once a later run of the same program passed; until then it is listed as possibly fixed.</li>
 </ul>
+<p>All of these count only failures from the agent's own checkout: when two agents work in two worktrees of one repository, neither hears about the other's.</p>
 <p>Both can be turned off in Settings. Its session is not a program run: it is listed in the Agents view, under its project, with what Glint showed it. A tool call of the agent's that failed (a <code>Bash</code> command that exited 1) is its own business: it never counts as a failure of your program.</p>
 <p>The tools read the project the agent works in, and every answer starts with the project it covers. <code>glint mcp</code> (Codex) sends its folder's project; Claude Code, VS Code and Cursor report their workspace folder when Glint asks. For another client, add <code>?project=shop</code> to the server's URL or pass <code>project</code> to a tool. When Glint cannot tell and several projects have events, the answer lists them instead of mixing them; <code>project="*"</code> reads all.</p>
 <table class="ref">
 <tr><td><code>glint_last_error</code></td><td>the newest failure of a program with its stack and values, and how often that problem happened</td></tr>
 <tr><td><code>glint_problems</code></td><td>failures grouped by signature: what keeps failing, how often, in how many runs</td></tr>
-<tr><td><code>glint_events</code>, <code>glint_event</code>, <code>glint_runs</code></td><td>filter events, read one in full, list recent program runs with their kind</td></tr>
-<tr><td><code>glint_wait_for</code></td><td>the matching event of the last 10 seconds, or the next one to arrive after an edit</td></tr>
-<tr><td><code>glint_expect</code></td><td>check that markers arrived with the right values and nothing failed</td></tr>
-<tr><td><code>glint_pauses</code>, <code>glint_resume</code></td><td>answer a program stopped at <code>pause()</code></td></tr>
-<tr><td><code>glint_annotate</code>, <code>glint_show</code></td><td>leave a note on an event; show you markdown or a diagram</td></tr>
-<tr><td><code>glint_llm_calls</code>, <code>glint_clear</code></td><td>LLM calls with tokens and cost; start a clean view</td></tr>
-<tr><td><code>glint_fragile</code>, <code>glint_code_map</code>, <code>glint_callers</code></td><td>the project's files most likely to break next, and why; the folder tree with them marked; who calls a function and what it calls</td></tr>
+<tr><td><code>glint_events</code>, <code>glint_runs</code></td><td>filter events, or read one in full with <code>id</code>; list recent program runs with their kind</td></tr>
+<tr><td><code>glint_wait_for</code></td><td>the matching event of the last 10 seconds, or the next one to arrive after an edit; with <code>expect</code>, check that markers arrived with the right values and nothing failed</td></tr>
+<tr><td><code>glint_callers</code></td><td>who calls a function and what it calls, with the failures seen in each</td></tr>
+<tr><td><code>glint_fragile</code></td><td>the project's files most likely to break next, and why; with <code>tree</code>, the folder tree with them marked</td></tr>
+<tr><td><code>glint_pauses</code></td><td>list programs stopped at <code>pause()</code>, and answer one with <code>id</code></td></tr>
+<tr><td><code>glint_show</code></td><td>show you markdown or a diagram, leave a note on an event (<code>id</code>, <code>note</code>), or start a clean view (<code>clear</code>)</td></tr>
+<tr><td><code>glint_llm</code></td><td>LLM calls with tokens and cost, and eval datasets made from them (<code>action</code>: calls, candidates, add, datasets, export)</td></tr>
 </table>
 <h3>Fragile code</h3>
 <p>Press <kbd>F</kbd> (or open <b>Code</b> in the section bar) for the files of this project most likely to break next. Glint ranks them by what failed when they ran (where a failure broke counts most, then the files on its stack, recent ones more than old ones), slow queries, how often git says they changed in 90 days, how many other files use them, and whether any test mentions them. Each row says why in words; <b>Last failure</b> opens the newest failure, the arrow opens the file in your editor. <b>Code map</b> shows the same evidence as a tree of every file in the repository: <i>high</i> where something broke, <i>medium</i> on a failing stack, with slow queries or a very high score, <i>low</i> for files that change a lot, are used widely or have no test. Click a file for its reasons, what it imports, what imports it and each function's callers and callees; every name is a link. Glint parses with tree-sitter (Rust, Python, JavaScript, TypeScript, PHP, Go, Java, Kotlin, Scala, C#, C, C++, Ruby, Swift, Elixir, Lua, Bash), re-reads only files that changed, and keeps the index in <code>~/.glint/index</code>. Glint reads the git checkout that your events point into, only on this machine; nothing is sent anywhere. Agents ask with <code>glint_fragile</code>, and when a session starts Claude Code hears the top files if one of them failed.</p>

@@ -26,6 +26,15 @@ M2 in progress: MCP server (`/mcp`, `glint mcp`), control plane (pause/resume fr
 `glint.pause()` in the JS SDK and the Claude Code hooks adapter
 (`glint hook`, `docs/mappings/claude-code.md`) are done.
 
+MCP tool list (`crates/glint-mcp/src/tools.rs`): 10 tools, each description starting "Call this …"
+(when to call it), under 8.5 KB in all (a test checks); the pre-0.1.10 names still answer, unlisted.
+`glint hook` speaks at three moments: two sentences at SessionStart, after each Bash command (PostToolUse:
+what failed while it ran, file:line, "call glint_last_error"), and the Stop guard; all of them only
+count failures from the agent's own git checkout (`Checkouts` in `hook.rs`). `glint php-serve` runs
+`php -S` with a wrapper router, because PHP skips auto_prepend_file for router scripts. Python's
+global shim also watches `logging` (ERROR and up outside framework requests); a fetch/requests call
+refused by this machine is a warning (`refused: true`), not a failure.
+
 `glint install` / `uninstall` / `doctor` (`crates/glint-cli/src/install.rs`, agents in `agents.rs`): glintd as a login
 service and a zero-config global `glint()` for PHP (auto_prepend_file), Python (.pth → builtins)
 and Node (NODE_OPTIONS --import); the SDKs are embedded with `include_str!`, so SDK edits ship with
@@ -60,7 +69,7 @@ fetch, pg, mysql2 and node:sqlite (`sdks/js/src/frameworks.js`), plus a Vite plu
 (`sdks/js/src/vite.js`). One run per request with a `core.measure` root; manifest in
 `docs/mappings/frameworks.md`; `python3 examples/frameworks/check.py` checks them live.
 
-`glint expect` / MCP `glint_expect` / `POST /v1/expect` share `glint-core::expect` (term syntax, evaluator, async runner).
+`glint expect` / MCP `glint_wait_for expect=[…]` / `POST /v1/expect` share `glint-core::expect` (term syntax, evaluator, async runner).
 
 Grouping model (`glint-core::grouping`): a project is a git repository; `GET /v1/projects` is a
 catalog derived on read from every run (kind repo, named, elsewhere, system or agent; a web
@@ -79,7 +88,7 @@ files by runtime failures (where they broke, stacks, recency), slow queries, git
 test mentions. Lexical index (regex per language family, no tree-sitter) of the git checkout an
 event points into, cached in memory by checkout and HEAD, built on blocking threads. Served as
 `GET /v1/fragile`, MCP `glint_fragile`, `glint fragile`, the Code section (`f`, with a Code map
-tab: every file as a tree, levels in `glint-index::map`, `GET /v1/codemap`, MCP `glint_code_map`), and one quiet line
+tab: every file as a tree, levels in `glint-index::map`, `GET /v1/codemap`, MCP `glint_fragile tree=true`), and one quiet line
 in `glint hook`'s session start (`cached=1`, never waits). `/v1/source` and `/v1/open` also take
 `project` + `file` for indexed files only. Since ADR 0007 the index is a tree-sitter call and import
 graph (`parse.rs` 18 grammars via `tags.scm`, `graph.rs` name resolution, `nav.rs` callers/callees
@@ -88,8 +97,8 @@ only changed files (mtime/size), and glintd saves each checkout's index in `~/.g
 Fixture: `crates/glint-index/tests/fixtures/polyglot`.
 
 M3 in progress: OTLP receiver on `:4318` mapping GenAI spans to `llm.call`
-(`docs/mappings/otlp.md`), LLM card in the UI, MCP `glint_llm_calls`. Eval datasets
-(`glint-core::evals`, table `eval_cases`, `/v1/evals`, MCP `glint_eval_*`, `glint eval`): recorded
+(`docs/mappings/otlp.md`), LLM card in the UI, MCP `glint_llm`. Eval datasets
+(`glint-core::evals`, table `eval_cases`, `/v1/evals`, MCP `glint_llm action=candidates|add|datasets|export`, `glint eval`): recorded
 calls saved as cases, exported as JSONL, replayed by `glint eval replay` (the only place Glint calls
 a model; user's key, asks first, never run by tests).
 
