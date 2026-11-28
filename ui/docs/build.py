@@ -522,8 +522,8 @@ module.exports = withGlint(getDefaultConfig(__dirname));""", "js")}
 <table class="ref">
 <tr><td>iOS simulator</td><td>works as is: it shares this Mac's network</td></tr>
 <tr><td>Android emulator</td><td>works as is: the app reaches glintd at <code>10.0.2.2</code>. Metro also runs <code>adb reverse tcp:23600 tcp:23600</code> for attached devices.</td></tr>
-<tr><td>Android phone on USB</td><td>works after <code>adb reverse</code>, which Metro runs when it starts; run it again for a phone plugged in later</td></tr>
-<tr><td>Phone on Wi-Fi</td><td>needs glintd's events-only listener: <code>remote_addr = "0.0.0.0:23601"</code> in <code>~/.glint/config.toml</code>, then restart glintd and Metro (macOS may ask whether glintd may accept incoming connections). Anyone on that network can then add events, though nobody can read them. Set it back to <code>off</code> when you are done.</td></tr>
+<tr><td>Android phone on USB</td><td>works after <code>adb reverse</code>, which Metro runs when it starts; run it again for a phone plugged in later. Prefer this to Wi-Fi.</td></tr>
+<tr><td>iPhone, or a phone on Wi-Fi</td><td>needs the phones listener: <code>glint devices on</code>, or Settings, Phones on Wi-Fi. It listens on every network of this Mac with a new token that Metro hands to the app, takes events only, and runs until you turn it off or glintd stops; a line in this window says so while it is on. Anyone on that network who asks Metro for the token can then add events, which your agents read, so turn it off when you are done.</td></tr>
 </table>
 <p>Hermes does not let a program read its own local variables, so exceptions arrive without frame values; put <code>glint(value)</code> where you need one.</p>
 """))

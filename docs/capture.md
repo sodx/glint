@@ -61,27 +61,33 @@ appends Glint's module to React Native's `InitializeCore` in development bundles
 your `index.js` and sees errors from the first line. Release bundles are built exactly as before.
 When `metro.config.js` cannot change, put `import "glint-sdk/react-native";` on the first line of
 `index.js` (with Expo Router, of `app/_layout.tsx`); a release build drops it too. Options:
-`withGlint(config, { project, url, deviceUrl, lanPort, adbReverse })`. In TypeScript, add `"glint-sdk/react-native"` to
+`withGlint(config, { project, url, deviceUrl, adbReverse })`. In TypeScript, add `"glint-sdk/react-native"` to
 `compilerOptions.types` for the global `glint()`. In a release bundle `glint` is not defined, so
 markers that may ship belong behind `if (__DEV__)`.
 
-The app sends events to glintd the way it reached Metro:
+The app sends events to glintd the way it reached Metro. glintd itself stays on 127.0.0.1:
 
 | Where the app runs | How it reaches glintd | What you do |
 | --- | --- | --- |
-| iOS simulator | `127.0.0.1:23600`, the Mac's own network | nothing |
-| Android emulator | `10.0.2.2:23600`, the emulator's name for the Mac | nothing |
+| iOS simulator | `127.0.0.1:23600`: the simulator shares the Mac's network | nothing |
+| Android emulator | `10.0.2.2:23600`, the emulator's name for the Mac's loopback | nothing |
 | Android phone on USB | `127.0.0.1:23600` through `adb reverse tcp:23600 tcp:23600` | nothing: Metro runs it at start for attached devices; run it yourself for a phone plugged in later |
-| iPhone or Android phone on Wi-Fi | the Mac's LAN address, port 23601 | turn on glintd's events-only listener (below) |
+| iPhone, or Android phone without USB | the Mac's LAN address, through the phones listener | `glint devices on`, and `glint devices off` when done |
 
-A phone on Wi-Fi needs glintd to listen beyond this Mac. Set `remote_addr = "0.0.0.0:23601"` in
-`~/.glint/config.toml` (or `GLINT_REMOTE_ADDR`), restart glintd, then Metro; macOS may ask whether
-glintd may accept incoming connections. That listener only takes events: it refuses every read,
-setting and file request, and the main port stays on 127.0.0.1. The trade-off is that anyone on the
-same network can then send events into your Glint, and your coding agents read those events, so
-turn it on for the session and set it back to `off` afterwards, prefer a network you trust, and
-use USB with `adb reverse` for Android phones, which needs no listener at all. Metro on the same
-network already serves your app's source code to anyone who asks, so treat both the same way.
+An iPhone always needs the phones listener, since iOS has nothing like `adb reverse`. Prefer USB
+and `adb reverse` for Android phones: nothing listens beyond the Mac then.
+
+`glint devices on` (or Settings, Phones on Wi-Fi, in the window) starts a second listener on every
+network of this Mac, port 23601, with a new random token. It takes events only, each request with
+that token and `X-Glint: 1`; it cannot be used to read events, settings or files. The app asks Metro
+for the port and token, so it needs no restart. It runs until `glint devices off`, Turn off in the
+window, or glintd stops; while it runs, the window shows a line about it and `glint doctor` names
+it. macOS may ask whether glintd may accept incoming connections.
+
+The trade-off: Metro gives the token to whatever asks it, and Metro on the same Wi-Fi already
+serves your app's source code to anyone who can reach it. While the listener is on, assume anyone
+on that network can add events to your Glint, and your coding agents read those events. Turn it on
+for a session on a network you trust, and off afterwards. docs/PROTOCOL.md §1.1 has the details.
 
 Hermes cannot read the local variables of its own frames, so React Native exceptions arrive
 without frame values. Put `glint(value)` where you need one. `examples/frameworks/react-native`

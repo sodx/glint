@@ -26,7 +26,7 @@ const EMULATOR_HOSTS = ["10.0.2.2", "10.0.3.2"];
 // Metro's own endpoints: the app's requests to them are tooling, not the app's traffic.
 const METRO_TOOLING = /^\/(symbolicate|logs|status|open-stack-frame|open-url|message|hot|reload|inspector|json|debugger-frontend|glint)\b|\.(bundle|map)(\?|$)/;
 
-/** Starts reporting; returns the glint() function. `options`: url, port, lanPort, project, cwd,
+/** Starts reporting; returns the glint() function. `options`: url, port, token, project, cwd,
     enabled. `deps`: Platform and getDevServer (or scriptURL) from React Native. */
 export function install(options = {}, deps = {}) {
   const g = typeof globalThis !== "undefined" ? globalThis : global;

@@ -68,7 +68,8 @@ via an `env()` defined before Laravel's), Django, Flask, FastAPI, SQLAlchemy, re
 fetch, pg, mysql2 and node:sqlite (`sdks/js/src/frameworks.js`), plus a Vite plugin
 (`sdks/js/src/vite.js`), and React Native/Expo through Metro (`withGlint()` in
 `sdks/js/src/metro.cjs` appends `react-native-core.js` to InitializeCore in dev bundles only; it
-reaches glintd at 127.0.0.1, 10.0.2.2 or, for phones on Wi-Fi, the opt-in `remote_addr`). One run per request with a `core.measure` root; manifest in
+reaches glintd at 127.0.0.1 or 10.0.2.2; phones on Wi-Fi only through the opt-in phones listener,
+`glint-server::devices`, token per session, PROTOCOL §1.1). One run per request with a `core.measure` root; manifest in
 `docs/mappings/frameworks.md`; `python3 examples/frameworks/check.py` checks them live.
 
 `glint expect` / MCP `glint_wait_for expect=[…]` / `POST /v1/expect` share `glint-core::expect` (term syntax, evaluator, async runner).
