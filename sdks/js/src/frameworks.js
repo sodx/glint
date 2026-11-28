@@ -28,11 +28,9 @@ let installed = false;
 const now = () => performance.now();
 const isOff = () => !config.enabled || /^(0|off|false|no)$/i.test(process.env.GLINT_FRAMEWORKS || "");
 
-/** The first frame of the app's own code: outside node_modules, Node itself and Glint. */
-function appSite(stack = new Error().stack) {
-  const f = parseStack(stack).find((x) => x.file && !x.vendor && !x.file.startsWith(SDK_PATH) && !x.file.startsWith("node:") && !x.file.includes("/sdks/global/") && !x.file.endsWith("global.mjs"));
-  return f ? { file: f.file, line: f.line, col: f.col, fn: f.fn } : {};
-}
+/** The first frame of the app's own code: outside node_modules, Node itself and Glint, past
+    wrappers that only forward their call (index.js pickFrame), with its callers in `stack`. */
+const appSite = internal.appSite;
 
 function framework() {
   if (process.env.NEXT_RUNTIME || process.env.__NEXT_PRIVATE_ORIGIN || process.argv.some((a) => /[\\/]next[\\/]/.test(a))) return "Next.js";

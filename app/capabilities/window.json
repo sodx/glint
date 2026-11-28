@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "window-updates",
+  "description": "The window shows glintd's page from loopback; its ⋯ menu may check for updates and install one, and call nothing else.",
+  "windows": ["main"],
+  "remote": { "urls": ["http://127.0.0.1:*", "http://localhost:*"] },
+  "permissions": ["allow-check-for-updates", "allow-install-update"]
+}

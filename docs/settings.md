@@ -37,6 +37,17 @@ they are: requests, jobs and workers, scripts and tests, browser pages. A coding
 call (a `Bash` command that exited 1) is never a program failure: it does not turn the status line
 or the tray red and is not a problem.
 
+Tests fail on purpose more often than you would think: a mock server answers 500, a stub throws
+"model loading". When a coding agent runs a test command (`npm test`, `pytest`, `cargo test`,
+`php artisan test`, a file under `tests/`) and it exits 0, the failures programs recorded while it
+ran, in processes that started during it, are **expected in tests**. They stay out of the status
+line, the tray and the Problems list, and the Stop guard leaves them alone. The run they came from
+says "expected in tests" instead of an error count and, when opened, names the test command and
+lists what failed inside it. A signature no earlier passing test run of the project had is marked
+**new**: a test that passes while a request inside it fails may be checking the wrong thing.
+Problems lists them folded below the real ones. A test command that fails keeps its failures as
+before, and a server that was already running before the tests started keeps its own.
+
 When something does not work, **Save diagnostics report** in Settings (or `glint report`) writes one file
 to your Downloads folder with versions, what setup found, its log and glintd's log. Nothing is
 sent anywhere; you pass the file on yourself.

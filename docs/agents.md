@@ -1,7 +1,7 @@
 # Coding agents
 
 `glint install` registers Glint's MCP server with the agents it finds, by their settings folder,
-their app or their command. Claude Code gets it at user scope, so every project sees it, plus hooks
+their app or their command (Claude Code also by its VS Code, Cursor or Windsurf extension). Claude Code gets it at user scope, so every project sees it, plus hooks
 that put its own session next to your program's events. Cursor, VS Code, Windsurf and Gemini CLI
 get the server over HTTP, and Codex over stdio. Existing settings are kept. Before each change Glint
 keeps a copy named `<file>.glint-backup-<time>` (the newest five per file), and it replaces a file
@@ -9,6 +9,37 @@ in one step, so an agent never reads half of one. A file that exists but cannot 
 plain JSON, is left alone with a hint. For Claude Code, Glint adds the new server entry before it
 removes an old one, and puts the old one back if the new one fails. `glint uninstall` removes
 exactly what was added. An agent loads Glint when a session starts, so start a new one after setup.
+
+## What Glint sees
+
+When an agent connects, the MCP server gives it the same short contract as this section, so it
+uses Glint for what Glint does. The text lives in `crates/glint-mcp/src/lib.rs` (`INSTRUCTIONS`),
+stays under 1.5 KB (a test checks), and the hook's lines never say otherwise.
+
+Recorded with no code, in development, once `glint install` has run: uncaught errors in PHP,
+Python and Node with the stack and the failing frame's values; requests that answered 5xx and
+outgoing HTTP calls that failed; SQL; failing tests of pytest, unittest, jest, vitest, mocha,
+`node --test` and PHPUnit; errors a program catches and logs (Python's `logging`, Laravel's `Log`
+and Monolog, Node's `console.error`, pino, winston, electron-log); Electron apps in development;
+browser errors of a dev page that loads
+`<script src="http://127.0.0.1:23600/v1/browser.js" data-project="<project>"></script>`; and LLM
+calls a program reports over OpenTelemetry.
+
+Not seen: errors the app writes only to its own log file (`glint tail <log>` follows one); test
+runners other than those above (`glint run` reads their JUnit XML or `FAIL` lines); production builds; and processes started without Glint's shim, such as code
+on another machine, a container without `glint docker`, or a shell where NODE_OPTIONS was cleared.
+
+What to do: when a program failed and Glint has it, `glint_last_error` gives the stack, the values
+and what ran before it, `glint_problems` what keeps failing, and `glint_callers` the callers when
+the cause may sit in one. When Glint cannot see a failure (the app catches it, a test prints it as
+text), the agent may add temporary `glint()` calls where it matters: the catch block, the app's
+error logger, the failing assertion or its inputs. It runs the program, reads them back with
+`glint_wait_for` or `glint_problems`, and removes every one of them once the test or the fix is
+done, saying so to the user. To see a value, it does the same with one `glint(value)`.
+
+What not to do: call Glint's tools before anything ran; add Glint to production code; keep a
+`glint()` call, or wire Glint in for good (a hook in the app's logger, `glint pipe` in a script),
+without the user's OK.
 
 ## Which project the tools read
 
@@ -54,12 +85,29 @@ so and suggesting temporary `glint()` calls in the catch or at the failing check
 `glint_wait_for` and removed after. A permanent hook (a logger, `glint tail`, `glint run`) is
 something to offer you, not to add on its own.
 
+A test command that exits 0 with failures inside (a mock answering 500, a stub that throws on
+purpose) is a different case: those failures are expected in tests and the agent hears about them
+only when a signature is new, that is when no earlier passing test run of the project had it. Then
+it gets one short line, at most once per signature per session: "Tests passed, but 1 new failure
+inside: TypeError: bad port at check-ai.js:1019. glint_events id=… has it." Nothing is said when
+nothing is new. `glint_problems` lists them after the real problems, under "Expected in passing
+test runs".
+
 When it wants to finish a turn during which your programs failed, the Stop guard sends it back once
-to fix them or say why they are expected. A failure in a file it edited afterwards is left out only
+to fix them or say why they are expected (failures expected in a passing test run are not counted). A failure in a file it edited afterwards is left out only
 when a later run of the same program passed; otherwise it is listed as possibly fixed. If the
 session's start was never marked (Glint was down then), the guard starts counting from that point
 on instead of staying off. Both behaviours can be turned off in Settings. The hook command quotes
 its path, so a home folder with spaces works.
+
+## Running an app for a while
+
+Some programs never end on their own: an Electron app, a dev server. `glint run --timeout 20 --
+npm start` runs one, stops it and everything it started at the time limit, and prints the failures
+Glint recorded from those processes. An Electron app keeps its windows hidden and unfocused and
+uses a temporary `userData` folder meanwhile, so the agent does not get in your way. The MCP
+instructions mention it, so agents find it without a launcher of their own. Details in
+[Errors and frameworks](capture.md#running-a-program-with-glint-run).
 
 ## The Agents view
 

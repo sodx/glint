@@ -184,7 +184,10 @@ def common(evs: List[Dict[str, Any]], label: str, app_file: str, orders: str, bo
         out.append((exc[0].get("parent") == boom_root["id"], "the exception nests under its request"))
         out.append(((exc[0].get("origin") or {}).get("file", "").endswith(app_file), f"the exception points at the app ({os.path.basename((exc[0].get('origin') or {}).get('file', ''))}:{(exc[0].get('origin') or {}).get('line')})"))
     http = [e for e in evs if e["kind"] == "http.request" and "127.0.0.1:59999" in e["payload"].get("url", "")]
-    out.append((bool(http) and http[0]["meta"].get("level") == "error", "the failed outgoing call arrives as an error"))
+    # Nothing listens on that port of this machine: since refused local calls stopped counting as
+    # failures (a check polling a server still starting), it arrives as a warning marked refused.
+    h = http[0] if http else {}
+    out.append((bool(http) and (h.get("meta") or {}).get("level") == "warn" and h["payload"].get("refused") is True, f"the failed outgoing call arrives, as a warning since this machine refused it ({(h.get('meta') or {}).get('level')}, refused={h.get('payload', {}).get('refused')})"))
     return out
 
 
@@ -353,6 +356,96 @@ def vite(c: Checker) -> Result:
     return "pass" if all(x for x, _ in checks) else "fail", checks, ""
 
 
+def react_native(c: Checker) -> Result:
+    """Metro with withGlint(): the device module in development bundles only, bundling errors
+    from Metro, and the device module itself (run in Node with React Native faked) against glintd.
+    No simulator is started; docs/capture.md has the steps for one."""
+    if not (shutil.which("node") and shutil.which("npm")):
+        return "skip", [], "node or npm missing"
+    dest = os.path.join(c.work, "react-native")
+    log = os.path.join(c.work, "react-native.log")
+    if not os.path.isdir(dest):
+        shutil.copytree(os.path.join(HERE, "react-native"), dest)
+        pkg = os.path.join(dest, "package.json")
+        with open(pkg) as f:
+            text = f.read().replace("file:../../../sdks/js", "file:" + os.path.join(SDKS, "js"))
+        with open(pkg, "w") as f:
+            f.write(text)
+    if not os.path.isdir(os.path.join(dest, "node_modules")):
+        if not run(["npm", "install", "--no-audit", "--no-fund", "--loglevel=error"], dest, env=dict(os.environ, NODE_OPTIONS=""), log=log):
+            return "skip", [], "`npm install` failed (see react-native.log)"
+    # Files the app never imports, bundled on their own to make Metro fail.
+    with open(os.path.join(dest, "broken.js"), "w") as f:
+        f.write("export default function Broken() {\n  return <View>{items.map((i) => i.name}</View>;\n}\n")
+    with open(os.path.join(dest, "unresolved.js"), "w") as f:
+        f.write('import Nope from "./does-not-exist";\nexport default Nope;\n')
+    # The other way in, for apps that cannot change metro.config.js.
+    with open(os.path.join(dest, "manual.js"), "w") as f:
+        f.write('import "glint-sdk/react-native";\nimport "./index";\n')
+    port = free_port(23836)
+    env = dict(os.environ, NODE_OPTIONS="", GLINT_URL=c.glint, GLINT_PROJECT="check-rn", CI="1", EXPO_OFFLINE="1", EXPO_NO_TELEMETRY="1")
+    p = c.start([os.path.join(dest, "node_modules/.bin/expo"), "start", "--port", str(port)], dest, env, log)
+    metro = f"http://127.0.0.1:{port}"
+    checks: List[Tuple[bool, str]] = []
+    if not wait_http(metro + "/status", 120, p):
+        c.stop(p)
+        return "fail", [(False, "Metro started (see react-native.log)")], ""
+    _, dev = get(metro + "/index.bundle?platform=ios&dev=true&minify=false", timeout=600)
+    core = os.path.join(SDKS, "js/src/react-native-core.js")
+    checks.append((f'"{core}").install(' in dev and '"./Devtools/getDevServer"' in dev and f'"cwd": "{dest}"' in dev, "a development bundle runs the device module after InitializeCore"))
+    _, android = get(metro + "/index.bundle?platform=android&dev=true&minify=false", timeout=600)
+    checks.append((f'"{core}").install(' in android and '"../Utilities/Platform"' in android, "so does an Android development bundle"))
+    status, release = get(metro + "/index.bundle?platform=ios&dev=false&minify=true", timeout=600)
+    checks.append((status == 200 and len(release) > 10000 and "glint-react-native/" not in release and "react-native-core" not in release, "a release bundle has nothing of Glint"))
+    _, manual_dev = get(metro + "/manual.bundle?platform=ios&dev=true&minify=false", timeout=600)
+    status, manual_rel = get(metro + "/manual.bundle?platform=ios&dev=false&minify=true", timeout=600)
+    checks.append(("glint-sdk/src/react-native.js" in manual_dev or "sdks/js/src/react-native.js" in manual_dev, "import 'glint-sdk/react-native' bundles the module in development"))
+    checks.append((status == 200 and "glint-react-native/" not in manual_rel and "react-native-core" not in manual_rel, "and leaves nothing of Glint in a release bundle"))
+    get(metro + "/broken.bundle?platform=ios&dev=true", timeout=300)
+    get(metro + "/unresolved.bundle?platform=ios&dev=true", timeout=300)
+    evs = c.wait("check-rn", lambda e: sum(x["kind"] == "core.exception" for x in e) >= 2)
+    exc = [e for e in evs if e["kind"] == "core.exception"]
+    syntax = [e for e in exc if e["payload"].get("class") == "SyntaxError"]
+    checks.append((len(syntax) == 1 and syntax[0]["origin"].get("file", "").endswith("/broken.js") and syntax[0]["origin"].get("line") == 2, "a syntax error arrives once from Metro, with file and line"))
+    unres = [e for e in exc if "does-not-exist" in e["payload"].get("message", "")]
+    checks.append((len(unres) == 1 and unres[0]["origin"].get("file", "").endswith("/unresolved.js") and unres[0]["origin"].get("line") == 1, "an import that does not resolve arrives with its line"))
+    # A phone on Wi-Fi asks Metro for glintd's phones listener: off, then on with a token, then off.
+    def phones() -> Dict[str, Any]:
+        st, body = get(metro + "/glint/devices", timeout=10)
+        try:
+            return json.loads(body) if st == 200 else {"status": st}
+        except ValueError:
+            return {"status": st}
+    before = phones()
+    phones_port = free_port(23822)
+    req = urllib.request.Request(c.glint + "/v1/devices", data=json.dumps({"enabled": True, "port": phones_port}).encode(), headers={"x-glint": "1", "content-type": "application/json"})
+    on_state = json.loads(urllib.request.urlopen(req, timeout=10).read())
+    during = phones()
+    req = urllib.request.Request(c.glint + "/v1/devices", data=b'{"enabled": false}', headers={"x-glint": "1", "content-type": "application/json"})
+    urllib.request.urlopen(req, timeout=10).read()
+    after = phones()
+    checks.append((before == {"enabled": False} and during.get("token") == on_state.get("token") and during.get("port") == phones_port and after == {"enabled": False}, "Metro tells a phone whether glintd's phones listener is on, with its port and token"))
+    c.stop(p)
+
+    # The device side, against the same glintd.
+    out = subprocess.run(["node", os.path.join(SDKS, "js/test/react-native.mjs"), "--glint", c.glint, "--project", "check-rn-app"], capture_output=True, text=True, env=dict(os.environ, NODE_OPTIONS=""), timeout=60)
+    try:
+        device = json.loads(out.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        device = {"run": None, "results": [[False, "the device check ran: " + (out.stderr or out.stdout)[-300:]]]}
+    checks += [(bool(ok), "device: " + what) for ok, what in device["results"] if not ok]
+    evs = c.wait("check-rn-app", lambda e: sum(x["kind"] == "core.exception" for x in e) >= 4)
+    run_evs = [e for e in evs if e.get("run") == device["run"]]
+    host = {e["origin"].get("host") for e in run_evs}
+    checks.append((host == {"iOS 18.2 simulator (iPhone)"}, f"every event of the app's run names the device ({', '.join(sorted(map(str, host)))})"))
+    fatal = [e for e in run_evs if e["kind"] == "core.exception" and e.get("meta", {}).get("label") == "fatal"]
+    checks.append((len(fatal) == 1 and fatal[0]["payload"]["frames"][0]["file"] == "/proj/App.js", "an uncaught error arrives with symbolicated frames"))
+    checks.append((any(e.get("meta", {}).get("label") == "unhandled rejection" for e in run_evs), "an unhandled rejection arrives"))
+    checks.append((any(e.get("meta", {}).get("label") == "request" and "→ 500" in e["payload"]["message"] for e in run_evs), "a failed request arrives"))
+    checks.append((any(e["kind"] == "core.value" for e in run_evs), "glint() markers arrive"))
+    return "pass" if all(ok for ok, _ in checks) else "fail", checks, "no simulator started; Metro and the device module checked"
+
+
 def laravel(c: Checker) -> Result:
     if not (shutil.which("php") and shutil.which("composer")):
         return "skip", [], "php or composer missing"
@@ -403,6 +496,139 @@ def laravel(c: Checker) -> Result:
         kids = [e for e in evs if e.get("parent") == job["id"]]
         checks.append((any(e["kind"] == "sql.query" for e in kids) and any(e["kind"] == "core.exception" for e in kids), "the job's SQL and exception nest under it"))
         checks.append((all(job["run"] != r["run"] for r in roots(evs, "Laravel")), "the job runs apart from the requests"))
+    return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
+
+
+# ---------------------------------------------------------------- Electron
+
+
+def electron_app(c: Checker, name: str) -> Optional[str]:
+    """The app with its node_modules and the Electron binary (which npm leaves to the first run)."""
+    dest = npm_app(c, name)
+    if dest is None:
+        return None
+    if not os.path.isfile(os.path.join(dest, "node_modules/electron/path.txt")):
+        if not run(["node", "node_modules/electron/install.js"], dest, env=dict(os.environ, NODE_OPTIONS=""), log=os.path.join(c.work, "npm.log")):
+            return None
+    return dest
+
+
+def glint_binary() -> Optional[str]:
+    target = os.environ.get("CARGO_TARGET_DIR") or os.path.join(ROOT, "target")
+    for path in (os.environ.get("GLINT_CLI"), os.path.join(target, "release/glint"), os.path.join(target, "debug/glint"), os.path.join(ROOT, "target/release/glint")):
+        if path and os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
+
+
+def leftovers(dest: str) -> List[str]:
+    """Processes still running from the app's folder."""
+    out = subprocess.run(["ps", "-A", "-o", "pid=,command="], capture_output=True, text=True).stdout
+    return [line.strip() for line in out.splitlines() if dest in line]
+
+
+def glint_run(c: Checker, dest: str, project: str, cmd: List[str], seconds: int, **env: str) -> Tuple[int, str, float]:
+    """`glint run` on the app: exit status, what it printed on stderr, how long it took."""
+    glint = glint_binary()
+    assert glint, "no glint binary"
+    e = c.env(project, **env)
+    e.pop("GLINT_ELECTRON_HIDDEN", None)
+    t = time.time()
+    with open(os.path.join(c.work, f"{project}.log"), "a") as log:
+        p = subprocess.run([glint, "--url", c.glint, "run", "--timeout", str(seconds), "-p", project, "--", *cmd], cwd=dest, env=e, stdout=log, stderr=subprocess.PIPE, text=True, timeout=seconds + 60)
+        log.write(p.stderr)
+    return p.returncode, p.stderr, time.time() - t
+
+
+def by_label(evs: List[Dict[str, Any]], label: str) -> List[Dict[str, Any]]:
+    return [e for e in evs if (e.get("meta") or {}).get("label") == label]
+
+
+def thread(e: Dict[str, Any]) -> str:
+    return (e.get("origin") or {}).get("thread", "")
+
+
+def at(e: Optional[Dict[str, Any]]) -> str:
+    o = (e or {}).get("origin") or {}
+    return f"{os.path.basename(o.get('file', '')) or 'no file'}:{o.get('line')}"
+
+
+def exception(evs: List[Dict[str, Any]], where: str, file: str, cls: str = "TypeError") -> Optional[Dict[str, Any]]:
+    return next((e for e in evs if e["kind"] == "core.exception" and e["payload"].get("class") == cls and thread(e) == where and (e.get("origin") or {}).get("file", "").endswith(file)), None)
+
+
+def frame_vars(e: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    frames = ((e or {}).get("payload") or {}).get("frames") or []
+    return next((f.get("vars") for f in frames if f.get("vars")), None) or {}
+
+
+def electron(c: Checker) -> Result:
+    dest = electron_app(c, "electron")
+    if dest is None:
+        return "skip", [], "node or npm missing" if not (shutil.which("node") and shutil.which("npm")) else "`npm install` or the Electron download failed (see npm.log)"
+    checks: List[Tuple[bool, str]] = []
+    # 1. `electron .` as a developer starts it, with the shim in NODE_OPTIONS. Hidden all the
+    # same, so the check never opens windows on your screen; the app quits after 6 s.
+    project = "check-electron"
+    user_data = os.path.join(c.work, "electron-user-data")
+    env = c.env(project, GLINT_ELECTRON_HIDDEN="1", GLINT_ELECTRON_USER_DATA=user_data, EXAMPLE_QUIT_AFTER="6")
+    p = c.start([os.path.join(dest, "node_modules/.bin/electron"), "."], dest, env, os.path.join(c.work, "electron.log"))
+    try:
+        p.wait(60)
+    except subprocess.TimeoutExpired:
+        c.stop(p)
+        checks.append((False, "the app did not quit on its own (see electron.log)"))
+    evs = c.wait(project, lambda e: sum(x["kind"] == "core.exception" for x in e) >= 4, 15)
+    checks.append((bool([e for e in by_label(evs, "Electron main") if thread(e) == "main"]), "the main process is a run named Electron main"))
+    main = exception(evs, "main", "main.js")
+    checks.append((main is not None and "state" in frame_vars(main), f"the main process's uncaught TypeError points at main.js with its values ({at(main)}, {sorted(frame_vars(main))})"))
+    rej = next((e for e in by_label(evs, "unhandled rejection") if e["kind"] == "core.exception"), None)
+    checks.append((rej is not None and (rej.get("origin") or {}).get("file", "").endswith("main.js"), f"the unhandled rejection in the main process arrives ({at(rej)})"))
+    util = exception(evs, "utility", "worker.js")
+    checks.append((util is not None and "line" in frame_vars(util), f"the utility process's crash points at worker.js with its values ({at(util)})"))
+    checks.append((bool(by_label(evs, "Electron utility: worker.js")), "the utility process is a run named after its script"))
+    page = [e for e in evs if thread(e) == "renderer"]
+    rex = exception(page, "renderer", "renderer.js")
+    checks.append((rex is not None, f"the page's uncaught TypeError arrives from the renderer under a strict CSP ({at(rex)})"))
+    checks.append((bool(by_label(page, "Electron renderer: index.html")), "the renderer is a run named after its page"))
+    checks.append((any(e["kind"] == "core.log" and "draft order" in e["payload"].get("message", "") for e in page), "console.error in the page arrives"))
+    req = next((e for e in page if "127.0.0.1:9/api/orders" in e["payload"].get("message", "")), None)
+    checks.append((req is not None and (req.get("origin") or {}).get("file", "").endswith("renderer.js"), f"the page's failed request arrives with the line that made it ({at(req)})"))
+    checks.append((len({e["run"] for e in evs if thread(e)}) >= 3, "main, renderer and utility process are runs of their own"))
+    status, body = get(f"{c.glint}/v1/runs?project={project}")
+    names = {r.get("name") for r in json.loads(body).get("runs", [])} if status == 200 else set()
+    checks.append(({"Electron main", "Electron renderer: index.html"} <= names, f"Glint lists the runs by process ({', '.join(sorted(n for n in names if n)) or 'none'})"))
+
+    # 2. `glint run`: hidden, stopped at the time limit, a summary, nothing left running.
+    if glint_binary() is None:
+        return "pass" if all(ok for ok, _ in checks) else "fail", checks, "glint run not checked: no glint binary (cargo build --release -p glint-cli)"
+    code, err, took = glint_run(c, dest, "check-electron-run", [os.path.join(dest, "node_modules/.bin/electron"), "."], 12)
+    checks.append((code == 1 and "stopped at the time limit" in err, f"glint run stops the app at the time limit and exits 1 for its failures (exit {code}, {took:.0f} s)"))
+    checks.append((all(s in err for s in ("main, main.js", "renderer, renderer.js", "utility, worker.js")), "its summary names each failure with its process and line"))
+    left = leftovers(dest)
+    checks.append((not left, f"nothing of the app is left running ({len(left)} processes)"))
+    return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
+
+
+def electron_vite(c: Checker) -> Result:
+    dest = electron_app(c, "electron-vite")
+    if dest is None:
+        return "skip", [], "node or npm missing" if not (shutil.which("node") and shutil.which("npm")) else "`npm install` or the Electron download failed (see npm.log)"
+    if glint_binary() is None:
+        return "skip", [], "no glint binary (cargo build --release -p glint-cli)"
+    port = free_port(8787)
+    project = "check-electron-vite"
+    code, err, took = glint_run(c, dest, project, [os.path.join(dest, "node_modules/.bin/electron-vite"), "dev"], 25, EXAMPLE_PORT=str(port))
+    evs = c.wait(project, lambda e: sum(x["kind"] == "core.exception" for x in e) >= 2, 5)
+    checks: List[Tuple[bool, str]] = []
+    main = exception(evs, "main", "out/main/index.js")
+    checks.append((main is not None and "prefs" in frame_vars(main), f"the main process's uncaught TypeError arrives with its values ({at(main)})"))
+    page = exception(evs, "renderer", "main.js")
+    checks.append((page is not None and f"127.0.0.1:{port}" in (page.get("origin") or {}).get("file", ""), f"the page from Vite's dev server reports its uncaught TypeError ({at(page)})"))
+    checks.append((bool(by_label(evs, f"Electron renderer: 127.0.0.1:{port}")), "the renderer is a run named after its dev server page"))
+    checks.append((code == 1 and "main, index.js" in err and "renderer, main.js" in err, f"glint run sums both failures up and exits 1 (exit {code}, {took:.0f} s)"))
+    left = leftovers(dest)
+    checks.append((not left, f"electron-vite, Vite and Electron are all stopped ({len(left)} processes left)"))
     return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
 
 
@@ -510,6 +736,9 @@ FRAMEWORKS: Dict[str, Callable[[Checker], Result]] = {
     "express": express,
     "nextjs": nextjs,
     "vite": vite,
+    "electron": electron,
+    "electron-vite": electron_vite,
+    "react-native": react_native,
     "pytest": pytest_check,
     "jest": jest_check,
     "vitest": vitest_check,
@@ -532,6 +761,7 @@ def main() -> int:
     ap.add_argument("frameworks", nargs="*", help=f"some of: {', '.join(FRAMEWORKS)} (default: all)")
     ap.add_argument("--keep", metavar="DIR", help="work folder to keep and reuse (apps, venv, node_modules)")
     ap.add_argument("--glintd", metavar="PATH", help="glintd binary (default: target/release/glintd, then $GLINTD)")
+    ap.add_argument("--port", type=int, default=23779, help="port for the sandbox glintd (default: 23779, or a free one)")
     args = ap.parse_args()
     names = args.frameworks or list(FRAMEWORKS)
     unknown = [n for n in names if n not in FRAMEWORKS]
@@ -544,7 +774,7 @@ def main() -> int:
         return 2
     work = os.path.abspath(args.keep) if args.keep else tempfile.mkdtemp(prefix="glint-frameworks-")
     os.makedirs(work, exist_ok=True)
-    port = free_port(int(os.environ.get("GLINT_CHECK_PORT", "23779")))
+    port = free_port(args.port)
     glint = f"http://127.0.0.1:{port}"
     home = os.path.join(work, "home")
     shutil.rmtree(home, ignore_errors=True)  # a fresh store each time, also with --keep

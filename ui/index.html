@@ -187,6 +187,13 @@ header { display: flex; align-items: center; gap: var(--sp-1); height: 56px; }
 .menu.more-menu button .i { color: var(--faint); }
 .menu.more-menu kbd { justify-self: end; }
 .menu .sep { height: 1px; background: var(--line); margin: var(--sp-1) var(--sp-2); }
+.menu.more-menu .ver { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) var(--sp-1); color: var(--faint); font-size: var(--fs-3); }
+.menu.more-menu .ver .ok { color: var(--green); }
+.menu.more-menu .ver .new { color: var(--accent); font-weight: var(--fw-semibold); }
+.menu.more-menu button.upd-go { color: var(--accent); font-weight: var(--fw-semibold); }
+.menu.more-menu button.upd-go .i { color: var(--accent); }
+.menu.more-menu button[aria-busy="true"] { color: var(--muted); cursor: progress; }
+.menu.more-menu .upd-err { margin: 0; padding: 0 var(--sp-3) var(--sp-2); color: var(--red); font-size: var(--fs-3); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 .proj { display: flex; align-items: center; gap: var(--sp-0); color: var(--muted); height: var(--ctl-md); padding: 0 var(--sp-1) 0 var(--sp-2); border-radius: var(--r-md); max-width: 100%; min-width: 0;
   transition: color var(--d-fast) var(--ease-std), background-color var(--d-fast) var(--ease-std); }
 .proj:hover, .proj[aria-expanded="true"] { background: var(--hover); color: var(--text); }
@@ -502,6 +509,18 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 .problems { padding: var(--sp-1) 0 var(--sp-8); }
 .problems[hidden] { display: none; }
 .problems ol { list-style: none; margin: 0; padding: 0; }
+.exp-probs { margin-top: var(--sp-5); }
+.exp-probs > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-4); padding: var(--sp-2) 0; }
+.exp-probs > summary:focus-visible { outline: none; box-shadow: var(--ring-inset); border-radius: var(--r-sm); }
+.exp-probs .prob .i, .tests-note .i { color: var(--faint); }
+.tag-new { display: inline-block; margin-right: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); text-transform: uppercase; vertical-align: middle; }
+.tests-note { margin: 0 0 var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.tests-note[hidden] { display: none; }
+.tests-note ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; }
+.tests-note li { display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-1) 0; font-size: var(--fs-4); color: var(--text); }
+.tests-note li .m { color: var(--muted); font-size: var(--fs-3); }
+.tests-note li .link { margin-left: auto; }
+.entry .exp { color: var(--muted); font-size: var(--fs-2); }
 .prob { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: start; padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); }
 .prob .glyph { color: var(--red); margin-top: var(--sp-0); }
 .prob.old .glyph { color: var(--faint); }
@@ -1084,6 +1103,7 @@ ol.gal-list { margin: 0; }
     <span class="stale-note" id="staleNote"></span>
     <div class="menu runs" id="runMenu" role="menu" aria-label="Runs"></div>
   </div>
+  <div class="tests-note" id="testNote" role="note" aria-label="Expected in tests" hidden></div>
   <p class="cap" id="cap" role="status" hidden></p>
   <ol class="entries" id="entries" aria-label="Events in this run"></ol>
   </section>
@@ -1157,7 +1177,7 @@ ol.gal-list { margin: 0; }
 <section class="view docs" id="docs" aria-label="Docs" hidden>
   <div class="docs-shell">
     <nav class="docs-nav" aria-label="Documentation">
-      <a href="#d-start">Start</a><a href="#d-api">Methods</a><a href="#d-nocode">With no code</a><a href="#d-tests">Tests and logged errors</a><a href="#d-wp">WordPress</a><a href="#d-docker">Docker and remote</a><a href="#d-laravel">Laravel</a><a href="#d-django">Django</a><a href="#d-flask">Flask and FastAPI</a><a href="#d-express">Express</a><a href="#d-next">Next.js</a><a href="#d-vite">Vite</a><a href="#d-tree">Call tree</a><a href="#d-expect">glint expect</a><a href="#d-agents">Coding agents</a><a href="#d-cli">Command line</a><a href="#d-app">This window</a><a href="#d-config">Settings and data</a><a href="#d-secrets">Secrets</a><a href="#d-langs">Other languages</a><a href="#d-help">When something is off</a>
+      <a href="#d-start">Start</a><a href="#d-api">Methods</a><a href="#d-nocode">With no code</a><a href="#d-tests">Tests and logged errors</a><a href="#d-wp">WordPress</a><a href="#d-docker">Docker and remote</a><a href="#d-laravel">Laravel</a><a href="#d-django">Django</a><a href="#d-flask">Flask and FastAPI</a><a href="#d-express">Express</a><a href="#d-next">Next.js</a><a href="#d-vite">Vite</a><a href="#d-electron">Electron</a><a href="#d-rn">React Native</a><a href="#d-tree">Call tree</a><a href="#d-expect">glint expect</a><a href="#d-agents">Coding agents</a><a href="#d-cli">Command line</a><a href="#d-app">This window</a><a href="#d-config">Settings and data</a><a href="#d-secrets">Secrets</a><a href="#d-langs">Other languages</a><a href="#d-help">When something is off</a>
     </nav>
     <article class="docs-body"><section id="d-start">
 <h1>Glint shows what your programs did</h1>
@@ -1169,6 +1189,11 @@ ol.gal-list { margin: 0; }
 <pre class="code cmd"><code data-lang="bash">glint doctor</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <p>Building from source instead:</p>
 <pre class="code cmd"><code data-lang="bash">cargo build --release -p glintd -p glint-cli &amp;&amp; target/release/glint install</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
+<h2>Or try it on one project</h2>
+<p>To try Glint without changing your shell, PHP, Python or agent settings, open the app and give Glint to one command, or to one terminal window. The <code>glint</code> command carries its own copy of the SDKs:</p>
+<pre class="code cmd"><code data-lang="bash">/Applications/Glint.app/Contents/Resources/bin/glint run -- npm test</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
+<pre class="code cmd"><code data-lang="bash">eval &quot;$(/Applications/Glint.app/Contents/Resources/bin/glint env)&quot;</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
+<p>They set <code>NODE_OPTIONS</code>, <code>PYTHONPATH</code>, <code>PHP_INI_SCAN_DIR</code>, <code>GLINT_URL</code> and <code>GLINT_PROJECT</code> for that command or shell only. <code>glint run</code> stops the command after 60 seconds (<code>--timeout</code>) and prints what failed.</p>
 <p class="aside">SDKs send nothing in production: when <code>APP_ENV</code> or <code>NODE_ENV</code> is <code>production</code>, or <code>GLINT_ENABLED=0</code>. Events never leave this machine.</p>
 </section><section id="d-api">
 <h2>Methods</h2>
@@ -1247,6 +1272,7 @@ curl -s &quot;localhost:23600/v1/ctl/p-42?timeout_s=25&quot;</code></pre></div><
 </table>
 <pre class="code cmd"><code data-lang="html">&lt;script src=&quot;http://127.0.0.1:23600/v1/browser.js&quot; data-project=&quot;shop&quot;&gt;&lt;/script&gt;</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <p>Only pages on <code>localhost</code>, <code>127.0.0.1</code>, <code>*.localhost</code> or <code>*.test</code> can send. Leave the tag out of production builds.</p>
+<p>A wrapper around <code>fetch</code> or a logger that only passes its arguments on is skipped, so an event names the line that called it, and requests and logs keep the next five callers. Name a wrapper the SDK misses with <code>GLINT_ORIGIN_SKIP=ledgered,withRetry</code> (in the browser: <code>data-origin-skip</code> on the tag).</p>
 <p>A request to this machine that finds nothing listening (a script polling a server that is still starting) is recorded as a warning, not a failure.</p>
 <p class="aside">Frameworks catch exceptions to render an error page, so those are never uncaught. Glint hooks into WordPress, Laravel, Django, Flask, FastAPI, Express and Next.js to report them anyway (see each one's page). For another framework, call <code>glint($e)</code> in its error handler.</p>
 </section><section id="d-tests">
@@ -1401,6 +1427,36 @@ import glint from &quot;glint-sdk/vite&quot;; // sdks/js in the Glint repository
 
 export default { plugins: [glint()] };</code></pre>
 <p>Options: <code>glint({ project: "shop", url: "http://127.0.0.1:23600" })</code>. Without them the project is the git repository's name and the address comes from <code>GLINT_URL</code>.</p>
+</section><section id="d-electron">
+<h2>Electron</h2>
+<p>An Electron app in development reports with nothing added to it. Electron reads <code>NODE_OPTIONS</code> while it runs unpackaged, so Glint's Node shim loads into <code>electron .</code>, <code>npm start</code>, electron-forge and <code>electron-vite dev</code>, and from the main process it reaches the rest.</p>
+<table class="ref">
+<tr><td>Main process</td><td><code>glint()</code>, uncaught errors with the failing frame's values, unhandled promise rejections, renderers and helpers that crash</td></tr>
+<tr><td>Renderers</td><td>uncaught errors, <code>console.error</code>, failed requests and <code>window.glint()</code>, like a dev web page</td></tr>
+<tr><td>Utility processes</td><td><code>glint()</code> and uncaught errors with values</td></tr>
+</table>
+<p>Each process is a run of its own: <code>Electron main</code>, <code>Electron renderer: index.html</code> (or the dev server address) and <code>Electron utility: worker.js</code>. Pages send their events to the main process, so context isolation, sandboxed renderers and a strict Content-Security-Policy all work. Only the app's own pages get the script, never a website a window opens.</p>
+<p>A packaged app ignores <code>NODE_OPTIONS</code>, so nothing of this runs in a build you ship. <code>GLINT_ELECTRON=off</code> turns it off in development too.</p>
+<h3>Run it hidden</h3>
+<p><code>glint run</code> starts a program for a while, stops it, and prints what failed. Coding agents use it to run a test command, or to try an Electron app without opening windows over your work. Everything the program sends goes into one run, and for a test command Glint reads its JUnit XML or <code>FAIL</code> lines when no runner hook reported (see Tests and logged errors):</p>
+<pre class="code cmd"><code data-lang="bash">glint run --timeout 20 -- npm start</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
+<p>Windows stay hidden and unfocused, the app stays out of the Dock, an uncaught main-process error goes to the terminal instead of a dialog box, and <code>userData</code> is a temporary folder, so it runs next to your own copy. At the time limit, on Ctrl-C or when it exits, Glint stops only the processes the program started. The exit status is the program's when it failed, else 1 when Glint recorded a failure, else 0. <code>--show</code> leaves the windows alone.</p>
+</section><section id="d-rn">
+<h2>React Native</h2>
+<p>An Expo or React Native app in development reports uncaught errors, unhandled promise rejections, <code>console.error</code> and <code>console.warn</code>, failed <code>fetch</code> and XHR requests, and <code>glint()</code> markers. Stacks are mapped back to your source files by Metro, and each event names the platform and device, such as <code>iOS 18.2 simulator (iPhone)</code>. Syntax errors and imports that do not resolve, the red box, come from Metro itself with the file and line. A release build has nothing of Glint in it.</p>
+<pre class="code"><code data-lang="js">// metro.config.js
+const {{ getDefaultConfig }} = require(&quot;expo/metro-config&quot;); // bare React Native: @react-native/metro-config
+const {{ withGlint }} = require(&quot;glint-sdk/metro&quot;); // npm i -D ~/.glint/sdk/js
+
+module.exports = withGlint(getDefaultConfig(__dirname));</code></pre>
+<p>Restart Metro after changing its config. If you cannot change <code>metro.config.js</code>, put <code>import "glint-sdk/react-native";</code> on the first line of <code>index.js</code> instead.</p>
+<table class="ref">
+<tr><td>iOS simulator</td><td>works as is: it shares this Mac's network</td></tr>
+<tr><td>Android emulator</td><td>works as is: the app reaches glintd at <code>10.0.2.2</code>. Metro also runs <code>adb reverse tcp:23600 tcp:23600</code> for attached devices.</td></tr>
+<tr><td>Android phone on USB</td><td>works after <code>adb reverse</code>, which Metro runs when it starts; run it again for a phone plugged in later. Prefer this to Wi-Fi.</td></tr>
+<tr><td>iPhone, or a phone on Wi-Fi</td><td>needs the phones listener: <code>glint devices on</code>, or Settings, Phones on Wi-Fi. It listens on every network of this Mac with a new token that Metro hands to the app, takes events only, and runs until you turn it off or glintd stops; a line in this window says so while it is on. Anyone on that network who asks Metro for the token can then add events, which your agents read, so turn it off when you are done.</td></tr>
+</table>
+<p>Hermes does not let a program read its own local variables, so exceptions arrive without frame values; put <code>glint(value)</code> where you need one.</p>
 </section><section id="d-tree">
 <h2>Call tree and timing</h2>
 <p>Wrap work in <code>measure()</code> and everything it sends nests under it. A checkout request then reads <code>checkout → load order → select …</code> instead of a flat list. Click the arrow left of a row to fold it. The bars on the right are a small waterfall: where in the run each piece started and how long it took. OpenTelemetry spans nest the same way.</p>
@@ -1429,7 +1485,8 @@ export default { plugins: [glint()] };</code></pre>
 <li>At session start it learns that Glint records this project, that <code>glint()</code> needs no import, and which failures happened in the last day. When glintd is not running it still learns all that, plus that Glint is off and how to start it.</li>
 <li>With each of your prompts it gets the failures that are new since the previous one, identical ones as one line that says how many times. When you write "it's broken", it already has <code>TypeError … cart.js:11</code>.</li>
 <li>After each shell command it runs, it hears what failed in your programs while that command ran, with file and line, and which tool tells more. A check that prints only "HTTP 500" no longer hides the <code>TypeError</code> behind it.</li>
-<li>When it wants to finish a turn during which your programs failed, it is sent back once to fix them or explain why they are expected. A failure in a file it edited afterwards is left out once a later run of the same program passed; until then it is listed as possibly fixed.</li>
+<li>After a test command that passed, failures inside it (a mock answering 500, a stub that throws on purpose) are expected in tests. It hears one short line only when a signature is new, that is when no earlier passing test run had it: "Tests passed, but 1 new failure inside: …". Nothing when nothing is new, and at most once per signature per session.</li>
+<li>When it wants to finish a turn during which your programs failed, it is sent back once to fix them or explain why they are expected; failures expected in a passing test run do not count. A failure in a file it edited afterwards is left out once a later run of the same program passed; until then it is listed as possibly fixed.</li>
 </ul>
 <p>All of these count only failures from the agent's own checkout: when two agents work in two worktrees of one repository, neither hears about the other's.</p>
 <p>Both can be turned off in Settings. Its session is not a program run: it is listed in the Agents view, under its project, with what Glint showed it. A tool call of the agent's that failed (a <code>Bash</code> command that exited 1) is its own business: it never counts as a failure of your program.</p>
@@ -1462,6 +1519,10 @@ export default { plugins: [glint()] };</code></pre>
 <tr><td><code>glint send 42 '{"a":1}' hello</code></td><td>send values; <code>--kind core.log --level warn</code>, <code>--label</code></td></tr>
 <tr><td><code>npm run dev 2&gt;&amp;1 | glint pipe -l web</code></td><td>forward a program's output line by line; levels and stack traces are recognised</td></tr>
 <tr><td><code>glint expect … -- command</code></td><td>a check from markers</td></tr>
+<tr><td><code>eval "$(glint env)"</code></td><td>Glint in PHP, Python and Node for this terminal only, with no install; <code>--shell fish</code></td></tr>
+<tr><td><code>glint run --timeout 20 -- npm start</code></td><td>run a program hidden for a while (an Electron app keeps its windows closed), stop it and everything it started, and print what failed</td></tr>
+<tr><td><code>glint tail app.log</code></td><td>follow an app's own log file and send its error lines with their stacks, marked handled</td></tr>
+<tr><td><code>glint junit results.xml</code></td><td>send the failing tests and a summary from JUnit XML files</td></tr>
 <tr><td><code>glint install</code></td><td>set up this machine; <code>--only service,php,python,node,agents</code>, <code>--dry-run</code></td></tr>
 <tr><td><code>glint doctor</code></td><td>is glintd up, does <code>glint()</code> work in each language, which agents know Glint, how big the data is</td></tr>
 <tr><td><code>glint uninstall</code></td><td>undo install; your data in <code>~/.glint</code> stays</td></tr>
@@ -1472,7 +1533,7 @@ export default { plugins: [glint()] };</code></pre>
 </table>
 </section><section id="d-app">
 <h2>Using this window</h2>
-<p>The top line covers every project: it says what failed and where, which program waits for you, or that all is quiet everywhere. When more than one thing needs you, it says how many and lists the rest under it; the open run's own failure always comes first. Show opens a failure in its run, Dismiss marks it seen without opening it, and a failure in another project opens there with a way back. A paused program waits until you answer: Answer shows what it asks and what it sent, then Continue, or Stop, which asks first. Twelve identical failures are one line that says "12 times"; a coding agent's own failed tool calls never show up there, and neither do failures of folders under Elsewhere unless you are looking at one. Below it, the section bar holds the project's four views. <b>Problems</b> groups its failures by signature (an exception's class and the line of your code it came from, else the message with its numbers left out), each with how often, in how many runs, when first and last seen, and Open latest. <b>Runs</b> shows one run at a time, the newest by when its last event happened, named by what it did (<code>POST /checkout</code>); the run menu groups them into requests, jobs and workers, scripts and tests, and browser pages. <b>Code</b> ranks the files most likely to break next and shows the repository as a code map. <b>Agents</b> shows what coding agents did with Glint. Settings and these docs open from the menu at the top right (or <kbd>,</kbd> and <kbd>?</kbd>) in the same frame, named at the end of the section bar; <kbd>esc</kbd> or its close button goes back to where you were. Every place has its own address, such as <code>#/project/shop/problems</code>, so the browser's back and forward buttons and bookmarks work.</p>
+<p>The top line covers every project: it says what failed and where, which program waits for you, or that all is quiet everywhere. When more than one thing needs you, it says how many and lists the rest under it; the open run's own failure always comes first. Show opens a failure in its run, Dismiss marks it seen without opening it, and a failure in another project opens there with a way back. A paused program waits until you answer: Answer shows what it asks and what it sent, then Continue, or Stop, which asks first. Twelve identical failures are one line that says "12 times"; a coding agent's own failed tool calls never show up there, and neither do failures of folders under Elsewhere unless you are looking at one. Below it, the section bar holds the project's four views. <b>Problems</b> groups its failures by signature (an exception's class and the line of your code it came from, else the message with its numbers left out), each with how often, in how many runs, when first and last seen, and Open latest. Failures recorded while a coding agent's test command passed (<code>npm test</code>, <code>pytest</code>, a file under <code>tests/</code>, exit 0) are expected in tests: they stay out of the top line and are folded below the problems, a signature no earlier passing run had marked <b>new</b>, since a test that passes while a request inside it fails may check the wrong thing. Their run says "expected in tests" in the run menu and names the test command above its events. <b>Runs</b> shows one run at a time, the newest by when its last event happened, named by what it did (<code>POST /checkout</code>); the run menu groups them into requests, jobs and workers, scripts and tests, and browser pages. <b>Code</b> ranks the files most likely to break next and shows the repository as a code map. <b>Agents</b> shows what coding agents did with Glint. Settings and these docs open from the menu at the top right (or <kbd>,</kbd> and <kbd>?</kbd>) in the same frame, named at the end of the section bar; <kbd>esc</kbd> or its close button goes back to where you were. Every place has its own address, such as <code>#/project/shop/problems</code>, so the browser's back and forward buttons and bookmarks work.</p>
 <p>A project is a git repository, with all its worktrees. The project menu lists projects active this week, then older ones, each with its open problems and last activity; pin one to keep it on top, hide it, or clear it to delete its events. Folders outside any repository are under Elsewhere at the bottom, folded. Throwaway inline code run inside a repository (a heredoc piped into <code>python3 -</code>, <code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is not that repository's program: its events go to <b>inline code</b> under Elsewhere; a web server that served a site and its subfolder (WordPress and its <code>wp-admin</code>) is one project. Projects with only agent sessions are in the Agents view.</p><p> Switch runs and projects with the menus at the top or with <kbd>⌘K</kbd>; next to the run's name, Previous opens the run before it of the same request or script, to compare a failing run with one that passed.</p>
 <table class="ref">
 <tr><td><kbd>⌘K</kbd></td><td>jump to a run, project or action; it also finds what events say, in every project, and opens a match in its run</td></tr>
@@ -1485,6 +1546,7 @@ export default { plugins: [glint()] };</code></pre>
 <tr><td><kbd>?</kbd>, <kbd>,</kbd>, <kbd>esc</kbd></td><td>these docs, Settings, and back to the section you came from</td></tr>
 </table>
 <p>Click an event to open it: values as foldable JSON, the code around a failing line, the stack. Click a <code>file:line</code> to open it in your editor. In the desktop app, <kbd>⌥⌘G</kbd> shows and hides the window from anywhere, and the menu-bar spark turns red on a failure of a program, never on an agent's own tool error (its menu names the run and counts today's failures), amber when a program waits, and is struck through when glintd is not running. If glintd stops, this window says so, marks what it shows as out of date, and picks up again when glintd is back.</p>
+<p>The bottom of the menu at the top right shows the version. In the desktop app, Check for updates looks right away and answers there: Up to date, Update to x.y.z and restart (one click installs it and restarts Glint), or why it could not check. In a browser tab it links to the releases page, since only the app can update itself.</p>
 </section><section id="d-config">
 <h2>Settings and data</h2>
 <p>Open Settings with <kbd>,</kbd> or the menu at the top right. There you choose how long events are kept and how many, which editor files open in, and whether coding agents hear about failures. Changes apply right away and are saved to <code>~/.glint/config.toml</code>, which you can also edit by hand. An environment variable with the same name (<code>GLINT_KEEP_DAYS</code>, <code>GLINT_EDITOR</code>, …) wins over both, and Settings shows which ones are set that way.</p>
@@ -1570,6 +1632,7 @@ const S = {
   fail: null, fails: [], seen: null, ack: new Set(store.get("ack", [])), pauses: [], answered: [],
   answering: null, pauseEv: new Map(), pval: new Map(), moreOpen: false, cameFrom: null, obOpen: {},
   editor: null, editors: [],
+  testsFor: new Map(), expectedProblems: [], testRuns: [], expOpen: false, upd: null, version: "",
   offline: false, offlineSince: null, offlineWhy: "", loaded: false,
   gen: 0, switching: null, switchSlow: false, scope: "run", hits: null,
   view: store.get("view", "runs"), problems: null, pmOpen: {}, extraRun: null,
@@ -2295,15 +2358,17 @@ function setStatus(el, html) {
 function runHead() {
   const r = S.runs.find(x => x.run === S.run);
   $("runHead").hidden = !r;
+  testNote(r);
   if (!r) return;
   // Only part of a big run is loaded: the counts are the stored ones then.
-  const loadedErrs = S.entries.filter(e => rowLevel(e) === "error").length;
+  const loadedErrs = S.entries.filter(e => rowLevel(e) === "error" && !e.meta?.expected).length;
   const errs = S.moreEvents ? Math.max(r.errors, loadedErrs) : loadedErrs, n = S.moreEvents ? Math.max(r.events, S.entries.length) : S.entries.length;
+  const exp = r.expected ? ` · ${r.expected} expected in tests` : "";
   // Events from a linked git worktree carry origin.worktree / origin.branch (see project.rs).
   const wo = S.entries.find(e => e.origin && (e.origin.branch || e.origin.worktree))?.origin;
   const wt = wo ? `<span class="wt" title="Git worktree ${esc(wo.worktree || "")}">${esc(wo.branch || wo.worktree)}</span> · ` : "";
   $("runSibs").innerHTML = runSibs(r);
-  $("runSwitch").innerHTML = `<span class="title">${esc(runTitle(r.run))}</span><span class="meta">${wt}${n.toLocaleString()} event${n === 1 ? "" : "s"}${errs ? " · " + errs + " error" + (errs > 1 ? "s" : "") : ""} · ${rel(r.last)}</span><svg class="i"><use href="#i-down"/></svg>`;
+  $("runSwitch").innerHTML = `<span class="title">${esc(runTitle(r.run))}</span><span class="meta">${wt}${n.toLocaleString()} event${n === 1 ? "" : "s"}${errs ? " · " + errs + " error" + (errs > 1 ? "s" : "") : ""}${exp} · ${rel(r.last)}</span><svg class="i"><use href="#i-down"/></svg>`;
   const rm = $("runMenu"); // an open menu keeps its order under the pointer
   if (!rm.classList.contains("open") || !rm.children.length) {
     const total = runTotal();
@@ -2319,11 +2384,32 @@ function runHead() {
     }).join("") : S.runs.map(item).join("")) + (total > S.runs.length ? `<div class="more" role="none"><span>Showing the newest ${S.runs.length.toLocaleString()} of ${total.toLocaleString()} runs</span><button role="menuitem" tabindex="-1" data-act="more-runs">Load ${Math.min(RUNS_PAGE * 2, total - S.runs.length).toLocaleString()} more</button></div>` : "");
   }
 }
+/* A run whose failures a passing test command expected: which command, what failed inside, and
+   which signatures no earlier passing run had (new). Asked of glintd once per run. */
+function testNote(r) {
+  const el = $("testNote");
+  if (!r?.expected) { el.hidden = true; return; }
+  const got = S.testsFor.get(r.run);
+  if (got === undefined) {
+    S.testsFor.set(r.run, null);
+    api(`/v1/tests?run=${encodeURIComponent(r.run)}&limit=3`).then(x => { S.testsFor.set(r.run, x.tests); render(); }).catch(() => S.testsFor.set(r.run, []));
+    el.hidden = true; return;
+  }
+  if (!got?.length) { el.hidden = true; return; }
+  const html = got.map(t => {
+    const mine = t.failures.slice(0, 6);
+    return `<div class="say quiet">${icon("check")}<div class="text"><span class="line">Passed test run <code class="mono">${esc(clip(t.command, 80))}</code> ${agoSpan(t.ended)}: ${plural(t.failures.reduce((n, f) => n + f.count, 0), "failure")} inside, expected in tests</span>`
+      + `<ul>${mine.map(f => `<li>${f.new ? `<span class="tag-new" title="No earlier passing run had it">new</span>` : ""}<span>${esc(clip(f.title, 120))}</span>${f.file ? `<span class="m mono">${esc(base(f.file))}${f.line ? ":" + f.line : ""}</span>` : ""}${f.count > 1 ? `<span class="m">${f.count} times</span>` : ""}<button class="link" data-act="prob-open" data-id="${esc(f.last_id)}">Show</button></li>`).join("")}</ul></div></div>`;
+  }).join("");
+  if (el.innerHTML !== html) el.innerHTML = html;
+  el.hidden = false;
+}
 const RUN_KINDS = [["request", "Requests"], ["job", "Jobs and workers"], ["test", "Test runs"], ["script", "Scripts and tests"], ["browser", "Browser"], ["agent", "Agent sessions"]];
 /* failed, waiting or fine: [level, glyph, words] */
 function runOutcome(x) {
   if (S.pauses.some(p => p.run === x.run)) return ["pause", "pause", "waiting"];
   if (x.errors) return ["error", "x", x.errors + " error" + (x.errors > 1 ? "s" : "")];
+  if (x.expected) return ["ok", "check", x.expected + " expected in tests"];
   return ["ok", "check", x.events + (x.events === 1 ? " event" : " events")];
 }
 /* 14:12 today, else Nov 27: the time a run ended, short enough to lead a menu line. */
@@ -2406,6 +2492,16 @@ async function loadProblems() {
   if (!p) { S.problems = []; return; }
   try { const r = await api(`/v1/problems?project=${encodeURIComponent(p)}&limit=100`); if (p === S.project) S.problems = r.problems; }
   catch (err) { if (/not found/i.test(err.message)) S.problems = null; else throw err; } // an older glintd
+  // Failures inside passing test runs: listed apart, folded, the new ones marked.
+  try {
+    const [e, t] = await Promise.all([api(`/v1/problems?project=${encodeURIComponent(p)}&expected=true&limit=100`), api(`/v1/tests?project=${encodeURIComponent(p)}&limit=100`)]);
+    if (p !== S.project) return;
+    // New as of its latest passing run (the list is newest first): new in an earlier one only is old news.
+    const latest = new Map();
+    t.tests.forEach(x => x.failures.forEach(f => { if (!latest.has(f.signature)) latest.set(f.signature, f.new); }));
+    S.expectedProblems = e.problems.map(x => ({ ...x, new: !!latest.get(x.signature) }));
+    S.testRuns = t.tests;
+  } catch { S.expectedProblems = []; S.testRuns = []; } // an older glintd
 }
 /* ---------------- navigation ----------------
    One frame for every place: the project's four sections in the section bar (Problems, Runs, Code,
@@ -2529,6 +2625,7 @@ function enterView(v, focus) {
 }
 /* Sticks to the top while a long page scrolls: then it gets a background of its own. */
 new IntersectionObserver(([en]) => $("sections").classList.toggle("stuck", en.intersectionRatio < 1 && en.boundingClientRect.top < 1), { threshold: [1] }).observe($("sections"));
+$("problemsView").addEventListener("toggle", e => { if (e.target.classList?.contains("exp-probs")) S.expOpen = e.target.open; }, true);
 $("sections").addEventListener("click", ev => {
   const a = ev.target.closest("[data-sec]");
   if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return;
@@ -2538,23 +2635,62 @@ $("sections").addEventListener("click", ev => {
 function moreMenu() {
   const it = (act, ico, label, key, cur) => `<button role="menuitem" tabindex="-1" data-act="${act}"${cur ? ' aria-current="true"' : ""}><svg class="i" aria-hidden="true"><use href="#${ico}"/></svg><span>${label}</span>${key ? `<kbd aria-hidden="true">${key}</kbd>` : "<span></span>"}</button>`;
   $("moreMenu").innerHTML = it("settings", "i-gear", "Settings", ",", S.page === "settings") + it("docs", "i-help", "Docs", "?", S.page === "docs")
-    + `<div class="sep" role="separator"></div>` + it("setup", "i-spark", "Set up this Mac") + it("report", "i-copy", "Save diagnostics report") + it("sample", "i-run", "Show me an example run");
+    + `<div class="sep" role="separator"></div>` + it("setup", "i-spark", "Set up this Mac") + it("report", "i-copy", "Save diagnostics report") + it("sample", "i-run", "Show me an example run")
+    + updateItems();
 }
-function probRow(p) {
+/* The version, and in the app the way to update without the menu bar: the same check as the
+   spark's "Check for updates…", answered here (the app's check_for_updates command). A browser
+   tab cannot update the app, so it links to the releases page. */
+const RELEASES = "https://github.com/sodx/glint-releases/releases/latest";
+function updateItems() {
+  const u = S.upd || {}, v = window.glintAppVersion || S.version || "";
+  const it = (act, ico, label, cls = "", busy = false) => `<button role="menuitem" tabindex="-1" data-act="${act}"${cls ? ` class="${cls}"` : ""}${busy ? ' aria-busy="true" aria-disabled="true"' : ""}><svg class="i" aria-hidden="true"><use href="#${ico}"/></svg><span>${label}</span><span></span></button>`;
+  const said = u.state === "current" ? `<span class="ok">Up to date</span>` : u.state === "available" ? `<span class="new">${esc(u.version)} is out</span>` : "";
+  let out = `<div class="sep" role="separator"></div><div class="ver" role="none"><span>Glint ${esc(v)}</span><span role="status">${said}</span></div>`;
+  if (!window.glintApp) return out + it("releases", "i-open", "Releases and updates");
+  if (u.state === "checking") return out + it("update-check", "i-spark", "Checking for updates…", "", true);
+  if (u.state === "available") return out + it("update-install", "i-down", `Update to ${esc(u.version)} and restart`, "upd-go");
+  if (u.state === "installing") return out + it("update-install", "i-down", "Installing; Glint restarts in a moment…", "", true);
+  out += it("update-check", "i-spark", u.state === "error" ? "Check again" : "Check for updates");
+  return u.state === "error" ? out + `<p class="upd-err" role="alert">Could not check for updates: ${esc(clip(u.error || "", 200))}</p>` : out;
+}
+const invoke = (cmd, args) => window.__TAURI_INTERNALS__?.invoke ? window.__TAURI_INTERNALS__.invoke(cmd, args) : Promise.reject(new Error("this Glint app is older than its glintd. Click the spark in the menu bar and choose Check for updates…"));
+function redrawUpdate() {
+  const m = $("moreMenu"); if (!m.classList.contains("open")) return;
+  const had = m.contains(document.activeElement); moreMenu();
+  if (had) { const b = m.querySelector('[data-act^="update"]'); if (b) { b.tabIndex = 0; b.focus(); } }
+}
+async function checkUpdates() {
+  if (S.upd?.state === "checking" || S.upd?.state === "installing") return;
+  S.upd = { state: "checking" }; redrawUpdate();
+  try { const r = await invoke("check_for_updates"); if (r.current) window.glintAppVersion = r.current; S.upd = { state: r.state, version: r.version }; }
+  catch (e) { S.upd = { state: "error", error: String(e?.message || e) }; }
+  redrawUpdate();
+}
+async function installUpdate() {
+  if (S.upd?.state !== "available") return;
+  S.upd = { ...S.upd, state: "installing" }; redrawUpdate();
+  try { await invoke("install_update"); } catch (e) { S.upd = { state: "error", error: String(e?.message || e) }; redrawUpdate(); }
+}
+function probRow(p, expected = false) {
   const at = p.file ? `<span class="mono">${esc(base(p.file))}${p.line ? ":" + p.line : ""}</span> · ` : "";
   const times = `<span class="cnt">${p.count === 1 ? "once" : p.count.toLocaleString() + " times"}</span>${p.runs > 1 ? ` in ${p.runs.toLocaleString()} runs` : ""}`;
   const old = Date.now() - Date.parse(p.last) > 864e5;
-  return `<li class="prob${old ? " old" : ""}">${icon("x")}<div><span class="t">${esc(p.title)}</span><span class="m">${at}${times} · seen ${agoSpan(p.last)}${p.count > 1 ? ` · first ${agoSpan(p.first)}` : ""}${p.system ? " · a system tool" : ""}${p.handled ? " · handled: caught and logged, not a crash" : ""}</span></div>`
+  return `<li class="prob${old ? " old" : ""}">${icon(expected ? "check" : "x")}<div><span class="t">${p.new ? `<span class="tag-new">new</span>` : ""}${esc(p.title)}</span><span class="m">${at}${times} · seen ${agoSpan(p.last)}${p.count > 1 ? ` · first ${agoSpan(p.first)}` : ""}${p.system ? " · a system tool" : ""}${p.handled ? " · handled: caught and logged, not a crash" : ""}</span></div>`
     + `<button class="btn" data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}">Open latest</button></li>`;
 }
 let probKey = "";
 function drawProblems() {
   const list = S.problems || [], el = $("problemsView");
-  const key = JSON.stringify([S.project, list.map(p => [p.signature, p.count, p.last])]);
+  const exp = S.expectedProblems || [];
+  const key = JSON.stringify([S.project, list.map(p => [p.signature, p.count, p.last]), exp.map(p => [p.signature, p.count, p.new]), S.expOpen]);
   if (key === probKey && el.children.length) return;
   probKey = key;
   const sum = `<div class="view-bar"><p class="view-sum">${list.length ? `<b>${plural(list.length, "problem")}</b> in ${esc(S.project)}` : `No problems in ${esc(S.project)}`} · last 7 days</p></div>`;
-  el.innerHTML = sum + (list.length ? `<ol>${list.map(probRow).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`)
+  const nNew = exp.filter(p => p.new).length;
+  const expHtml = exp.length ? `<details class="exp-probs" data-act="exp-toggle"${S.expOpen ? " open" : ""}><summary>${plural(exp.reduce((n, p) => n + p.count, 0), "failure")} expected in passing test runs${nNew ? ` <span class="tag-new">${nNew} new</span>` : ""}</summary>`
+    + `<ol>${exp.map(p => probRow(p, true)).join("")}</ol><p class="view-foot">Recorded while a test command passed: a mock answering an error, a stub that throws on purpose. They stay out of the status line and the list above. New: no earlier passing run had it, so look once; the test may be checking the wrong thing.</p></details>` : "";
+  el.innerHTML = sum + (list.length ? `<ol>${list.map(p => probRow(p)).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`) + expHtml
     + `<p class="view-foot">Failures with the same signature are one problem: an exception's class and the line of your code it came from, or a message with its numbers left out, and where it was reported. Agents' own tool errors are not counted, and inline code run here (a heredoc, <code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is under Elsewhere, in inline code.</p>`;
 }
 
@@ -2579,7 +2715,7 @@ function rowHtml(e, t0, span, open) {
   const body = s.mono || structured ? `<span class="${s.mono ? "mono" : ""}${structured ? " in-pane" : ""}">${esc(s.body)}</span>` : esc(s.body);
   const twig = e.kidCount ? `<button class="twig" tabindex="-1" data-act="twig" data-id="${esc(e.id)}" aria-expanded="${!S.collapsed.has(e.id)}" aria-label="${S.collapsed.has(e.id) ? "Show" : "Hide"} ${e.kidCount} inside" title="${e.kidCount} inside"><svg class="i"><use href="#i-down"/></svg></button>` : "";
   const canOpen = isAbs(e.origin?.file);
-  const meta = readBy(e) + (l ? `<span class="loc">${esc(l)}</span>` : "");
+  const meta = readBy(e) + (e.meta?.expected ? `<span class="exp" title="Recorded while a test command that passed ran">expected in tests</span>` : "") + (l ? `<span class="loc">${esc(l)}</span>` : "");
   return `<li class="entry${canOpen ? " qa2" : ""} lv-${lv}${open ? " open" : ""}${e.isNew ? " new" : ""}${e.hiddenByUser || isMuted(e) ? " muted" : ""}${e.depth ? " child" : ""}" style="--depth:${e.depth || 0}" data-id="${esc(e.id)}"${e.meta?.color ? ` data-color="${esc(e.meta.color)}"` : ""}>${twig}
       <button class="row" aria-expanded="${open}"${rowA11y(e, s, lv)}><span class="node" aria-hidden="true"><svg><use href="#k-${KIND_ICON[e.kind] || "job"}"/></svg></span><span class="sum">${s.tag ? `<span class="tag">${esc(s.tag)}</span>` : ""}${s.lead ? `<span class="soft">${esc(s.lead)}</span> ` : ""}${body}${e.meta?.note ? ` <span class="has-note" title="Agent note">note</span>` : ""}${e.kidCount && S.collapsed.has(e.id) ? ` <span class="kids">+${e.kidCount}</span>` : ""}</span>${meta ? `<span class="rmeta">${meta}</span>` : ""}<span class="right">${d ? `<span class="dur" title="${durTitle(e, t0)}"><i style="${durStyle(e, t0, span)}"></i><b>${d < 1000 ? d + " ms" : (d / 1000).toFixed(2) + " s"}</b></span>` : ""}<span class="when">${clock(e.ts)}</span></span>${rowDesc(e)}</button>
       <div class="detail"><div><div class="pane">${open ? pane(e) : ""}</div></div></div></li>`;
@@ -3091,7 +3227,7 @@ function attentionRun(p) {
   return (f && canon(f.project) === p ? f.run : null) || S.pauses.find(x => canon(x.project) === p)?.run || null;
 }
 async function loadAll() {
-  try { await loadProjects(); await loadRuns(); await Promise.all([loadRun(), loadStatus(), loadProblems()]); S.loaded = true; setOnline(); }
+  try { await loadProjects(); await loadRuns(); await Promise.all([loadRun(), loadStatus(), loadProblems()]); S.loaded = true; setOnline(); if (!S.version) api("/v1/info").then(i => { S.version = i.version || ""; }).catch(() => {}); }
   catch (err) { if (err instanceof Stale) return; goneOffline(err instanceof TypeError ? "" : err.message); console.warn("glint: load failed", err); }
   render();
 }
@@ -3122,6 +3258,9 @@ function onEvent(e) {
   // A project not in the menu yet: list projects again (at most every few seconds).
   if (e.project && !S.projectInfo.some(p => p.project === e.project || p.includes?.includes(e.project)) && !projTimer) projTimer = setTimeout(() => { projTimer = null; loadProjects().then(render).catch(() => {}); }, 2000);
   if (e.kind === "ctl.pause" || e.kind === "ctl.resume") api("/v1/ctl").then(r => { S.pauses = r.pauses; knowRuns([S.pauses[0]?.project]).then(n => n && render()); render(); }).catch(() => {});
+  // A shell command of an agent ended: if it was a passing test run, glintd has just marked the
+  // failures inside it as expected, so the status line, Problems and runs are asked again.
+  if (e.kind === "agent.tool_result" && e.payload?.tool === "Bash" && e.payload?.ok) { clearTimeout(S.testsTimer); S.testsTimer = setTimeout(() => { S.testsFor.clear(); Promise.all([loadStatus(), loadRuns(), loadProblems()]).then(render).catch(() => {}); }, 300); }
   // Failures of every project reach the status line.
   if (isFail(e)) { S.fails.push(e); pickFail(); if (!quietProject(e.project)) announceFailure(e); if (!inProject) knowRuns([e.project]).then(n => n && render()); }
   // The run list is refreshed at most once a second, however busy the stream (an agent's hooks
@@ -3276,7 +3415,11 @@ document.addEventListener("click", ev => {
   if (dl) { ev.preventDefault(); return openPage("docs", dl.getAttribute("href")); }
   const b = ev.target.closest("button"); if (!b) return;
   const act = b.dataset.act;
-  if (b.closest("#moreMenu")) closeMenu($("moreMenu"), ["report", "sample", "setup"].includes(act));
+  // Checking for updates answers in the menu, so it stays open.
+  if (b.closest("#moreMenu") && !["update-check", "update-install"].includes(act)) closeMenu($("moreMenu"), ["report", "sample", "setup", "releases"].includes(act));
+  if (act === "update-check") return checkUpdates();
+  if (act === "update-install") return installUpdate();
+  if (act === "releases") return void window.open(RELEASES, "_blank", "noopener");
   if (act === "show") return showFailure(b.dataset.again ? S.seen : b.dataset.id ? S.fails.find(f => f.id === b.dataset.id) : null);
   if (act === "dismiss") return dismissFailure(S.fails.find(f => f.id === b.dataset.id));
   if (act === "dismiss-all") { failItems().forEach(ackFail); S.moreOpen = false; S.seen = null; toast("Dismissed. The failures stay in their runs."); render(); return; }
@@ -4129,6 +4272,9 @@ function gallery() {
         <div class="more" role="none"><span>Showing the newest 100 of 412 runs</span><button role="menuitem">Load 200 more</button></div></div>`)}
       ${cell("project menu · pinned, this week, Elsewhere unfolded", `<div class="menu" role="menu" aria-label="Projects" style="width:100%">${projGroups(galProjects, "shop-api")}</div>`)}
       ${cell("more menu · Settings current", (moreMenu(), `<div class="menu more-menu" role="menu" aria-label="Settings, docs and more, sample" style="width:100%">${$("moreMenu").innerHTML.replace('data-act="settings"', 'data-act="settings" aria-current="true"')}</div>`))}
+      ${cell("more menu · in the app, an update found", (() => { const keep = [window.glintApp, S.upd, window.glintAppVersion]; window.glintApp = true; window.glintAppVersion = "0.2.1"; S.upd = { state: "available", version: "0.2.2" }; const h = updateItems(); [window.glintApp, S.upd, window.glintAppVersion] = keep; return `<div class="menu more-menu" role="menu" aria-label="Update, sample" style="width:100%">${h}</div>`; })())}
+      ${cell("more menu · could not check", (() => { const keep = [window.glintApp, S.upd]; window.glintApp = true; S.upd = { state: "error", error: "error sending request for url (https://github.com/…/latest.json)" }; const h = updateItems(); [window.glintApp, S.upd] = keep; return `<div class="menu more-menu" role="menu" aria-label="Update error, sample" style="width:100%">${h}</div>`; })())}
+      ${cell("test run note · failures expected in a passing run, one new", `<div class="tests-note" role="note" style="width:100%"><div class="say quiet">${icon("check")}<div class="text"><span class="line">Passed test run <code class="mono">npm test</code> 2 min ago: 3 failures inside, expected in tests</span><ul><li><span class="tag-new">new</span><span>TypeError: bad port</span><span class="m mono">check-ai.js:1019</span><button class="link">Show</button></li><li><span>Error: mock upstream answered 503</span><span class="m mono">mock.js:14</span><span class="m">2 times</span><button class="link">Show</button></li></ul></div></div></div>`)}
       ${cell("palette", `<div class="palette" style="width:100%"><div class="box"><input role="combobox" aria-expanded="true" aria-controls="galPl" aria-label="Jump to a run, or type an action" placeholder="Jump to a run, or type an action…"><ul id="galPl" role="listbox" aria-label="Runs and actions">
         <li class="grp" role="presentation">Runs</li><li role="option" aria-selected="true">${icon("x")}POST /checkout<span class="hint">failed · 2 min</span></li><li role="option" aria-selected="false" class="is-hover">${icon("check")}GET /orders<span class="hint">14:07</span></li>
         <li class="grp" role="presentation">Actions</li><li role="option" aria-selected="false">${ico("i-gear")}Settings<span class="hint"><kbd>,</kbd></span></li></ul></div></div>`)}

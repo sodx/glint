@@ -48,6 +48,32 @@ Cursor and others) reads the same events. Everything stays on your machine.
    /Applications/Glint.app/Contents/Resources/bin/glint install
    ```
 
+## Try it on one project first
+
+Setup changes your shell profile, PHP and Python settings and your coding agents' settings in one
+go. To try Glint on a single project before that, open the app (it starts glintd) and skip step 4.
+The `glint` command inside the app carries its own copy of the PHP, Python and Node SDKs, so it
+can give Glint to one command, or to one terminal window, and to nothing else:
+
+```bash
+alias glint=/Applications/Glint.app/Contents/Resources/bin/glint
+glint run -- npm test
+glint run --timeout 20 -- npm start
+```
+
+`glint run` runs the command with `glint()` and uncaught-error capture in PHP, Python and Node,
+stops it at the time limit (60 seconds unless you pass `--timeout`, 0 for none), and prints what
+failed. An Electron app runs with its windows hidden. For a whole terminal session instead:
+
+```bash
+eval "$(glint env)"          # zsh and bash; fish: glint env | source
+```
+
+Both set only `NODE_OPTIONS`, `PYTHONPATH`, `PHP_INI_SCAN_DIR`, `GLINT_URL` and `GLINT_PROJECT` for
+that command or shell. They point at a copy of the SDKs that `glint` unpacks into
+`~/Library/Caches/glint/`, one folder per version. Nothing else on the Mac changes, and closing the
+terminal undoes it. When you like it, run setup as in step 4.
+
 ## Check it
 
 ```bash
@@ -74,7 +100,10 @@ run `glint docker` in the project folder and add what it prints to your compose 
 
 Glint updates itself: when a new version is out, the spark's menu shows **Update to x.y.z…** and
 the window shows a banner with **Update and restart**; one click installs it, glintd and the `glint` command included, and
-restarts Glint. The version you have is in the window title and in About Glint.
+restarts Glint. The version you have is in the window title, in About Glint and at the bottom of
+the window's ⋯ menu, where **Check for updates** looks right away and answers in the menu: "Up to
+date", **Update to x.y.z and restart**, or why it could not check. Glint opened in a browser tab
+shows the version there and links to the releases page instead.
 
 ## What setup changes on your Mac
 

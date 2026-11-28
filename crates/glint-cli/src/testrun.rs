@@ -3,22 +3,20 @@
 //! - `glint junit <file>…` sends the failing tests and a summary from JUnit XML (written by
 //!   `pytest --junitxml`, jest-junit, vitest's junit reporter, PHPUnit's `--log-junit`, Playwright,
 //!   Go's gotestsum, Gradle, …).
-//! - `glint run -- <test command>` runs the command with its output and exit code untouched, all of
-//!   it in one Glint run (`GLINT_RUN`, which the SDKs read). When it ends: if Glint's runner hooks
-//!   already reported (pytest, unittest, jest, vitest, mocha, node --test, PHPUnit), nothing more is
-//!   sent; else JUnit XML files the command wrote are read; else the output's common FAIL lines
-//!   and summary line are, as a last resort.
+//! - `glint run -- <test command>` (`crate::run`) puts the command's events in one run and, when
+//!   it ends, calls [`report`]: if Glint's runner hooks already reported (pytest, unittest, jest,
+//!   vitest, mocha, node --test, PHPUnit), nothing more is sent; else JUnit XML files the command
+//!   wrote are read; else the output's common FAIL lines and summary line are, as a last resort.
 //!
 //! Events: a failing test is a `core.exception` labelled "test failed" with `payload.test`
 //! (`name`, `file`, `line`, `runner`); the run ends with a root `core.measure` named like
 //! "pytest: 2 failed, 41 passed in 3.2 s" holding the counts in `payload.test`.
 
 use std::collections::BTreeSet;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
 use std::sync::LazyLock;
-use std::time::{Instant, SystemTime};
+use std::time::SystemTime;
 
 use regex::Regex;
 use serde_json::{Value, json};
@@ -497,13 +495,7 @@ impl OutputScan {
     }
 }
 
-// ---------------------------------------------------------------- glint run
-
-pub struct RunArgs {
-    pub command: Vec<String>,
-    /// Don't read the output or JUnit files: only group the command's events in one run.
-    pub no_parse: bool,
-}
+// ---------------------------------------------------------------- after `glint run`
 
 /// What the SDKs already sent into `run`: (failing tests, a summary).
 fn reported(url: &str, run: &str) -> (usize, bool) {
@@ -515,67 +507,9 @@ fn reported(url: &str, run: &str) -> (usize, bool) {
     (tests, summary)
 }
 
-pub fn run(url: &str, args: &RunArgs, base: &Base, client: &Client) -> ExitCode {
-    let Some((prog, rest)) = args.command.split_first() else {
-        eprintln!("glint: give the command after --, as in: glint run -- npm test");
-        return ExitCode::from(2);
-    };
-    let started = SystemTime::now();
-    let t0 = Instant::now();
-    let spawned = Command::new(prog).args(rest).env("GLINT_RUN", &base.run).stdin(Stdio::inherit()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
-    let mut child = match spawned {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("glint: cannot run `{prog}`: {e}");
-            return ExitCode::from(127);
-        }
-    };
-    let (tx, rx) = std::sync::mpsc::channel::<String>();
-    let mut readers = Vec::new();
-    let pipes: [(Option<Box<dyn Read + Send>>, bool); 2] =
-        [(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>), false), (child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>), true)];
-    for (pipe, to_err) in pipes {
-        let Some(pipe) = pipe else { continue };
-        let tx = tx.clone();
-        readers.push(std::thread::spawn(move || {
-            let mut r = BufReader::new(pipe);
-            let mut buf = Vec::new();
-            loop {
-                buf.clear();
-                match r.read_until(b'\n', &mut buf) {
-                    Ok(0) | Err(_) => break,
-                    Ok(_) => {}
-                }
-                // byte for byte, as the command wrote it; a closed terminal stops nothing
-                let _ = if to_err {
-                    let mut o = std::io::stderr().lock();
-                    o.write_all(&buf).and_then(|()| o.flush())
-                } else {
-                    let mut o = std::io::stdout().lock();
-                    o.write_all(&buf).and_then(|()| o.flush())
-                };
-                let _ = tx.send(String::from_utf8_lossy(&buf).trim_end_matches(['\n', '\r']).to_owned());
-            }
-        }));
-    }
-    drop(tx);
-    let mut scan = OutputScan::default();
-    for line in rx {
-        if !args.no_parse {
-            scan.line(&line);
-        }
-    }
-    for r in readers {
-        let _ = r.join();
-    }
-    let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(1);
-    if !args.no_parse {
-        report(url, base, client, &scan, started, t0.elapsed().as_secs_f64());
-    }
-    ExitCode::from(u8::try_from(code.clamp(0, 255)).unwrap_or(1))
-}
-
-fn report(url: &str, base: &Base, client: &Client, scan: &OutputScan, started: SystemTime, secs: f64) {
+/// What `glint run` sends when the command is done: nothing when Glint's runner hooks reported into
+/// the run (`GLINT_RUN`), else the JUnit XML files it wrote, else what its output said.
+pub fn report(url: &str, base: &Base, client: &Client, scan: &OutputScan, started: SystemTime, secs: f64) {
     let (tests, summary) = reported(url, &base.run);
     if summary || tests > 0 {
         return; // Glint's runner hooks saw it, stacks included

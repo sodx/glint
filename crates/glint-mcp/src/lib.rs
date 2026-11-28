@@ -24,21 +24,30 @@ pub use tools::Ctx;
 /// Protocol revisions this server speaks, newest first.
 pub const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Glint records what programs on this machine actually did: exceptions with their \
-stack and values, logs (also errors a program caught and logged), SQL, HTTP calls, timings, LLM calls. \
-Use it instead of guessing from the code or adding print statements:\n\
-- After a program you ran failed, or a Glint hook named a failure: glint_last_error gives the stack, the \
-failing frame's values and what ran before it; glint_problems what keeps failing. Tools read this agent's \
-project (every reply names it).\n\
-- To see a value at runtime, add glint(value) (a global in PHP, Python and Node after `glint install`; \
-no import), run the program, and read it with glint_wait_for. Remove those calls when done.\n\
-- A failure shows in a command's output but not in Glint (errors caught and logged to a file, tests \
-printed as text): say so, add temporary glint() calls in the catch or at the failing check, read them with \
-glint_wait_for and remove them; a permanent hook (logger, glint tail, glint run) only with the user's OK.\n\
-- Before changing a function whose failure may come from a caller: glint_callers.\n\
-- Browser errors of a dev web page: add <script src=\"http://127.0.0.1:23600/v1/browser.js\" \
-data-project=\"<project>\"></script> to it.\n\
-Ids are opaque; glint_events id=<id> gives one event in full.";
+/// What the MCP client is told once, at `initialize`: a contract of what Glint sees and what to do
+/// in each case, so agents use it for what it does and nothing else. Keep it under 1.5 KB (a test
+/// checks) and in step with docs/agents.md ("What Glint sees") and the hook's lines.
+pub(crate) const INSTRUCTIONS: &str = "Glint records what programs here did while they ran.\n\
+Recorded with no code, in development after `glint install`: uncaught errors in PHP, Python and \
+Node with stack and values; 5xx requests and failed HTTP calls; SQL; failing tests of pytest, \
+unittest, jest, vitest, mocha, node --test, PHPUnit; errors caught and logged (Python logging, \
+Monolog, console.error, pino, winston, electron-log); browser errors of a dev page that loads \
+<script src=\"http://127.0.0.1:23600/v1/browser.js\" data-project=\"<project>\"></script>; \
+Electron; LLM calls over OpenTelemetry.\n\
+Not seen: errors written only to the app's own log file (`glint tail <log>` follows it); other \
+test runners; production builds; processes without Glint's shim (another machine, a \
+container).\n\
+What to do:\n\
+- A program failed and Glint has it: glint_last_error (stack, values); \
+glint_problems for what keeps failing; glint_callers when the cause may be in a caller.\n\
+- Glint can't see a failure: add temporary glint() calls where it matters (the catch block, the \
+failing assertion or its inputs), run, read them with glint_wait_for, then remove every one and \
+tell the user.\n\
+- To run a program, tests or an Electron app (hidden) with Glint for it only: \
+`glint run --timeout 20 -- npm test`.\n\
+Do not: call the tools before anything ran; add Glint to production code; keep a glint() call or \
+wire Glint in for good (a logger hook, `glint tail`) without the user's OK.\n\
+Tools read this agent's project; glint_events id=<id> gives one event in full.";
 
 #[derive(Clone)]
 pub struct McpServer {

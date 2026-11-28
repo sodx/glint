@@ -702,6 +702,9 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show(app)))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // The window's ⋯ menu checks for updates through these (capabilities/window.json lets
+        // glintd's page on loopback call them, and nothing else).
+        .invoke_handler(tauri::generate_handler![update::check_for_updates, update::install_update])
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
@@ -783,7 +786,7 @@ fn main() {
                 .on_page_load(|w, p| {
                     if p.event() == PageLoadEvent::Finished {
                         // Tells the page it runs in the app, which can start glintd for it.
-                        let _ = w.eval("window.glintApp = true");
+                        let _ = w.eval(format!("window.glintApp = true; window.glintAppVersion = {:?}", update::VERSION));
                         update::banner(w.app_handle());
                     }
                 })

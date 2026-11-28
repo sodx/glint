@@ -135,7 +135,7 @@ pub fn definitions() -> Value {
         {
             "name": "glint_problems",
             "title": "Problems",
-            "description": "Call this to see what keeps failing in this project, including errors a program caught and logged: failures grouped by signature, one line each with how many times, in how many runs, where, and the newest id (pass it to glint_events id=).",
+            "description": "Call this to see what keeps failing in this project, including errors logged through Python logging, Laravel's Log or console.error: failures grouped by signature, one line each with how many times, in how many runs, where, and the newest id (pass it to glint_events id=).",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
                 "days": { "type": "integer", "minimum": 0, "default": 7, "description": "0: all kept." },
@@ -545,11 +545,13 @@ async fn problems(hub: &Hub, a: ProblemsArgs, ctx: &Ctx) -> Result<String, Strin
         limit: a.limit.unwrap_or(20).clamp(1, 100),
         ..Default::default()
     };
+    let expected = glint_core::ProblemFilter { expected: true, limit: 5, ..f.clone() };
     let list = hub.problems(s.project(), f).await.map_err(store_err)?;
     let mut out = s.head();
     let window = if days > 0 { format!("in the last {days} days") } else { "kept".to_owned() };
+    let tail = expected_in_tests(hub, s.project(), expected).await;
     if list.is_empty() {
-        out.push_str(&format!("No problems {window}."));
+        out.push_str(&format!("No problems {window}.{tail}"));
         return Ok(out);
     }
     out.push_str(&format!("Problems {window}, newest first (title · times · runs · first seen · last seen · where · newest id):\n"));
@@ -567,7 +569,27 @@ async fn problems(hub: &Hub, a: ProblemsArgs, ctx: &Ctx) -> Result<String, Strin
             p.last_id
         ));
     }
+    out.push_str(tail.trim_start_matches('\n'));
     Ok(out)
+}
+
+/// Failures recorded inside passing test runs (a mock answering 500, a stub that throws on
+/// purpose): left out of the problems, named after them in a few lines, `new` when no earlier
+/// passing test run had that signature.
+async fn expected_in_tests(hub: &Hub, project: Option<String>, f: glint_core::ProblemFilter) -> String {
+    let Ok(list) = hub.problems(project.clone(), f).await else { return String::new() };
+    if list.is_empty() {
+        return String::new();
+    }
+    let runs = hub.test_runs(project, glint_core::TestRunFilter { limit: 50, ..Default::default() }).await.unwrap_or_default();
+    let new: std::collections::HashSet<&str> = runs.iter().flat_map(|t| &t.failures).filter(|x| x.new).map(|x| x.signature.as_str()).collect();
+    let mut out = String::from("\nExpected in passing test runs (left out above):\n");
+    for p in &list {
+        let at = p.file.as_deref().map(|f| format!(" · {f}{}", p.line.map(|l| format!(":{l}")).unwrap_or_default())).unwrap_or_default();
+        let tag = if new.contains(p.signature.as_str()) { " · NEW: no earlier passing run had it" } else { "" };
+        out.push_str(&format!("- {} · {}×{at} · {}{tag}\n", clip(&p.title, 160), p.count, p.last_id));
+    }
+    out
 }
 
 async fn wait_for(hub: &Hub, a: Value, ctx: &Ctx) -> Result<String, String> {

@@ -65,14 +65,32 @@ pub struct Args {
 
 pub fn run(a: &Args) -> Result<(), String> {
     let kit = a.home.join(".glint/sdk/container");
-    write_kit(&kit)?;
+    write_kit(&kit, MOUNT)?;
     eprintln!("glint: SDK for containers written to {}", kit.display());
     print!("{}", render(a, &kit));
     Ok(())
 }
 
-/// Writes the container copy of the SDKs. Paths inside it are container paths (`MOUNT`).
-pub fn write_kit(kit: &Path) -> Result<(), String> {
+/// Files of the global shims, as `write_kit` lays them out (besides the SDKs).
+const AUTOLOAD_PHP: &str = include_str!("../../../sdks/global/autoload.php");
+const BUILTIN_PY: &str = include_str!("../../../sdks/global/glint_builtin.py");
+const SITECUSTOMIZE_PY: &str = include_str!("../../../sdks/global/sitecustomize.py");
+const GLOBAL_MJS: &str = include_str!("../../../sdks/global/global.mjs");
+
+/// A short hash of everything `write_kit` writes: a copy made by another build has another one.
+pub fn kit_hash() -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for body in PHP.iter().chain(PYTHON).chain(JS).flat_map(|(p, b)| [*p, *b]).chain([AUTOLOAD_PHP, BUILTIN_PY, SITECUSTOMIZE_PY, GLOBAL_MJS]) {
+        for b in body.bytes().chain([0]) {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    format!("{h:016x}")
+}
+
+/// Writes a copy of the SDKs and the global shims to `kit`. `root` is where that copy is seen by
+/// the programs that load it: `MOUNT` in a container, `kit` itself for `glint run` on this machine.
+pub fn write_kit(kit: &Path, root: &str) -> Result<(), String> {
     let put = |rel: &str, body: &str| -> Result<(), String> {
         let p = kit.join(rel);
         if let Some(d) = p.parent() {
@@ -83,11 +101,11 @@ pub fn write_kit(kit: &Path) -> Result<(), String> {
     for (rel, body) in PHP.iter().chain(PYTHON).chain(JS) {
         put(rel, body)?;
     }
-    put("php/autoload.php", include_str!("../../../sdks/global/autoload.php"))?;
-    put("php/conf.d/99-glint.ini", &format!("; Written by `glint docker`.\nauto_prepend_file=\"{MOUNT}/php/autoload.php\"\n"))?;
-    put("python/glint_builtin.py", &include_str!("../../../sdks/global/glint_builtin.py").replace("__GLINT_SDK__", &format!("{MOUNT}/python")))?;
-    put("python/sitecustomize.py", include_str!("../../../sdks/global/sitecustomize.py"))?;
-    put("js/global.mjs", include_str!("../../../sdks/global/global.mjs"))?;
+    put("php/autoload.php", AUTOLOAD_PHP)?;
+    put("php/conf.d/99-glint.ini", &format!("; Written by `glint docker` or `glint run`.\nauto_prepend_file=\"{root}/php/autoload.php\"\n"))?;
+    put("python/glint_builtin.py", &BUILTIN_PY.replace("__GLINT_SDK__", &format!("{root}/python")))?;
+    put("python/sitecustomize.py", SITECUSTOMIZE_PY)?;
+    put("js/global.mjs", GLOBAL_MJS)?;
     Ok(())
 }
 
@@ -294,7 +312,7 @@ mod tests {
     #[test]
     fn kit_is_complete() {
         let d = std::env::temp_dir().join(format!("glint-kit-{}", std::process::id()));
-        write_kit(&d).unwrap();
+        write_kit(&d, MOUNT).unwrap();
         for f in ["php/autoload.php", "php/src/Transport.php", "php/conf.d/99-glint.ini", "python/glint/__init__.py", "python/glint_builtin.py", "python/sitecustomize.py", "js/src/index.js", "js/global.mjs"] {
             assert!(d.join(f).is_file(), "{f}");
         }

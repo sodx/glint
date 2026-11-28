@@ -52,4 +52,6 @@ frameworks:
   nextjs: { status: supported, via: sdks/js/src/frameworks.js, verified: "15.5 next dev on Node 24" }
   node-http: { status: supported, via: sdks/js/src/frameworks.js, note: "any node:http or node:https server (Fastify, Koa); only plain node:http run" }
   vite: { status: supported, via: sdks/js/src/vite.js, verified: "6.4" }
+  electron: { status: supported, via: sdks/js/src/electron.js, verified: "45.5 (electron ., electron-vite 4.0 dev) on macOS", note: "development only; packaged apps ignore NODE_OPTIONS. electron-forge not run yet" }
+  react-native: { status: supported, via: "sdks/js/src/metro.cjs (withGlint in metro.config.js), sdks/js/src/react-native-core.js", verified: "Expo SDK 58, React Native 0.88: Metro bundles and the device module in Node", note: "not yet run on a simulator, emulator or phone; Hermes gives no frame values" }
   prisma: { status: planned, note: "not hooked; docs show a $on('query') snippet" }

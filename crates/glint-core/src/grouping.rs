@@ -155,6 +155,15 @@ pub fn signature(e: &Envelope) -> String {
     format!("{:016x}", fnv1a(&format!("{what}\u{1f}{at}")))
 }
 
+/// Where a failure was thrown: its first frame outside libraries, else where it was reported.
+pub fn throw_site(e: &Envelope) -> (Option<String>, Option<u32>) {
+    let frame = e.payload.get("frames").and_then(Value::as_array).and_then(|fs| fs.iter().find(|f| f.get("vendor") != Some(&Value::Bool(true)) && f.get("file").is_some_and(Value::is_string)));
+    match frame {
+        Some(f) => (f.get("file").and_then(Value::as_str).map(str::to_owned), f.get("line").and_then(Value::as_u64).and_then(|l| u32::try_from(l).ok())),
+        None => (e.origin.file.clone(), e.origin.line),
+    }
+}
+
 /// What a problem is called: `KeyError: 'sku'`, else its message.
 pub fn title(e: &Envelope) -> String {
     let first = |s: &str| s.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().chars().take(200).collect::<String>();

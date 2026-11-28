@@ -458,3 +458,12 @@ async fn last_error_names_the_callers_of_the_failing_function() {
     assert!(text.contains("`zone` came in as a parameter: routes/orders.mjs:3 passes `ZONES[o.country]`"), "{text}");
     let _ = std::fs::remove_dir_all(repo.parent().unwrap());
 }
+
+#[test]
+fn instructions_are_a_short_contract() {
+    let text = crate::INSTRUCTIONS;
+    assert!(text.len() <= 1536, "instructions are {} bytes; keep them under 1.5 KB", text.len());
+    for part in ["Recorded with no code", "Not seen:", "What to do:", "Do not:", "glint_last_error", "glint_wait_for"] {
+        assert!(text.contains(part), "missing {part}");
+    }
+}

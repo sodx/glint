@@ -350,6 +350,11 @@ def sections():
 {cmd("glint doctor")}
 <p>Building from source instead:</p>
 {cmd("cargo build --release -p glintd -p glint-cli && target/release/glint install")}
+<h2>Or try it on one project</h2>
+<p>To try Glint without changing your shell, PHP, Python or agent settings, open the app and give Glint to one command, or to one terminal window. The <code>glint</code> command carries its own copy of the SDKs:</p>
+{cmd("/Applications/Glint.app/Contents/Resources/bin/glint run -- npm test")}
+{cmd('eval "$(/Applications/Glint.app/Contents/Resources/bin/glint env)"')}
+<p>They set <code>NODE_OPTIONS</code>, <code>PYTHONPATH</code>, <code>PHP_INI_SCAN_DIR</code>, <code>GLINT_URL</code> and <code>GLINT_PROJECT</code> for that command or shell only. <code>glint run</code> stops the command after 60 seconds (<code>--timeout</code>) and prints what failed.</p>
 <p class="aside">SDKs send nothing in production: when <code>APP_ENV</code> or <code>NODE_ENV</code> is <code>production</code>, or <code>GLINT_ENABLED=0</code>. Events never leave this machine.</p>
 """))
     s.append(("d-api", "Methods", """
@@ -364,13 +369,36 @@ def sections():
 <table class="ref">
 <tr><td>PHP</td><td>uncaught exceptions and fatal errors (out of memory, a parse error in an included file). Works for scripts, php-fpm, Valet, Herd and <code>php -S -t public</code>. PHP skips the prepend file for a <code>php -S</code> router script: start that server with <code>glint php-serve</code> and the same arguments (<code>glint php-serve localhost:8000 router.php</code>), and <code>glint doctor</code> names a project script that does not. For <code>artisan serve</code> Glint loads it anyway.</td></tr>
 <tr><td>Python</td><td>uncaught exceptions in any thread, and errors a program catches and logs (<code>logging.exception()</code>, any ERROR record), so a job that logs a failure and goes on is not silent.</td></tr>
-<tr><td>Node</td><td>uncaught exceptions and unhandled promise rejections.</td></tr>
+<tr><td>Node</td><td>uncaught exceptions and unhandled promise rejections, and errors a program catches and logs: <code>console.error</code> from your own code, and the error level of pino, winston and electron-log.</td></tr>
 <tr><td>Browser</td><td>with one tag in the page you are developing: uncaught errors, unhandled rejections, <code>console.error</code> and <code>console.warn</code>, failed requests and resources that failed to load.</td></tr>
 </table>
 {cmd('<script src="http://127.0.0.1:23600/v1/browser.js" data-project="shop"></script>', "html")}
 <p>Only pages on <code>localhost</code>, <code>127.0.0.1</code>, <code>*.localhost</code> or <code>*.test</code> can send. Leave the tag out of production builds.</p>
+<p>A wrapper around <code>fetch</code> or a logger that only passes its arguments on is skipped, so an event names the line that called it, and requests and logs keep the next five callers. Name a wrapper the SDK misses with <code>GLINT_ORIGIN_SKIP=ledgered,withRetry</code> (in the browser: <code>data-origin-skip</code> on the tag).</p>
 <p>A request to this machine that finds nothing listening (a script polling a server that is still starting) is recorded as a warning, not a failure.</p>
 <p class="aside">Frameworks catch exceptions to render an error page, so those are never uncaught. Glint hooks into WordPress, Laravel, Django, Flask, FastAPI, Express and Next.js to report them anyway (see each one's page). For another framework, call <code>glint($e)</code> in its error handler.</p>
+"""))
+    s.append(("d-tests", "Tests and logged errors", """
+<h2>Test runs and errors a program logs</h2>
+<p>A failing test is not a crash: the runner catches it, prints <code>FAIL</code> and goes on. Glint reads the results from the runner itself, with no reporter, plugin or config in your project:</p>
+<table class="ref">
+<tr><td>Python</td><td>pytest (pytest-xdist too) and unittest (<code>python -m unittest</code>, Django's test runner)</td></tr>
+<tr><td>Node</td><td>jest, vitest, mocha and <code>node --test</code></td></tr>
+<tr><td>PHP</td><td>PHPUnit 10 and later, and Pest. For PHPUnit 9, run it with <code>glint run</code>.</td></tr>
+</table>
+<p>Each failing test arrives as one failure: the test's name, the file and line of the assertion that failed, expected and actual when it compared two values, and the error with its stack. Passing tests are not sent one by one; the run ends with one summary that names it, such as <code>pytest: 2 failed, 41 passed in 3.2 s</code>, and the run is listed under Test runs. Workers and the servers a test starts report into the same run. <code>GLINT_TESTS=off</code> turns this off.</p>
+<p>Another runner, or one Glint cannot hook into: run it through <code>glint run</code>. It keeps the output and exit code as they are, reads the JUnit XML files the command wrote, and as a last resort the common <code>FAIL</code> lines and summary lines of its output.</p>
+""" + cmd('glint run -- npx playwright test\nglint junit build/test-results/test/*.xml') + """
+<h3>Errors a program catches and logs</h3>
+<p>An app that catches its errors and writes them to a log never crashes, so nothing of it reached Glint. These now arrive marked <b>handled</b>: they show in Problems grouped like any failure, and the row says the program caught them.</p>
+<table class="ref">
+<tr><td>Python</td><td><code>logging</code> at ERROR and up, <code>logger.exception()</code> with its traceback</td></tr>
+<tr><td>Node</td><td><code>console.error</code> called from your own code (a library's own messages stay out), pino's error and fatal, winston's error, electron-log's error</td></tr>
+<tr><td>PHP</td><td>Laravel's log with no setup. Other Monolog loggers need one line where the logger is built: <code>$logger-&gt;pushHandler(new \\Glint\\MonologHandler());</code></td></tr>
+</table>
+<p>An app that writes errors to its own file, or <code>error_log()</code> going to a file: follow that file, and each error line with the stack under it becomes an event.</p>
+""" + cmd('glint tail ~/Library/Logs/MyApp/main.log') + """
+<p>It waits for a file the app creates later and starts over after rotation. Only error lines count: an upper-case <code>FAIL</code>, a failure count above zero or an error word, never a line that says <code>error: null</code>, <code>0 errors</code> or ok. For other formats, <code>--error-pattern</code> and <code>--ok-pattern</code> decide. A Node app that prints failures with <code>console.log</code>: set <code>GLINT_LOG_PATTERN</code> to a regex, and matching lines count too. Handled errors stay out of the status line; Glint keeps no info or debug lines.</p>
 """))
     s.append(("d-wp", "WordPress", f"""
 <h2>WordPress</h2>
@@ -510,6 +538,38 @@ import glint from "glint-sdk/vite"; // sdks/js in the Glint repository, or ~/.gl
 export default { plugins: [glint()] };""", "js")}
 <p>Options: <code>glint({{ project: "shop", url: "http://127.0.0.1:23600" }})</code>. Without them the project is the git repository's name and the address comes from <code>GLINT_URL</code>.</p>
 """))
+    s.append(("d-electron", "Electron", f"""
+<h2>Electron</h2>
+<p>An Electron app in development reports with nothing added to it. Electron reads <code>NODE_OPTIONS</code> while it runs unpackaged, so Glint's Node shim loads into <code>electron .</code>, <code>npm start</code>, electron-forge and <code>electron-vite dev</code>, and from the main process it reaches the rest.</p>
+<table class="ref">
+<tr><td>Main process</td><td><code>glint()</code>, uncaught errors with the failing frame's values, unhandled promise rejections, renderers and helpers that crash</td></tr>
+<tr><td>Renderers</td><td>uncaught errors, <code>console.error</code>, failed requests and <code>window.glint()</code>, like a dev web page</td></tr>
+<tr><td>Utility processes</td><td><code>glint()</code> and uncaught errors with values</td></tr>
+</table>
+<p>Each process is a run of its own: <code>Electron main</code>, <code>Electron renderer: index.html</code> (or the dev server address) and <code>Electron utility: worker.js</code>. Pages send their events to the main process, so context isolation, sandboxed renderers and a strict Content-Security-Policy all work. Only the app's own pages get the script, never a website a window opens.</p>
+<p>A packaged app ignores <code>NODE_OPTIONS</code>, so nothing of this runs in a build you ship. <code>GLINT_ELECTRON=off</code> turns it off in development too.</p>
+<h3>Run it hidden</h3>
+<p><code>glint run</code> starts a program for a while, stops it, and prints what failed. Coding agents use it to run a test command, or to try an Electron app without opening windows over your work. Everything the program sends goes into one run, and for a test command Glint reads its JUnit XML or <code>FAIL</code> lines when no runner hook reported (see Tests and logged errors):</p>
+{cmd("glint run --timeout 20 -- npm start")}
+<p>Windows stay hidden and unfocused, the app stays out of the Dock, an uncaught main-process error goes to the terminal instead of a dialog box, and <code>userData</code> is a temporary folder, so it runs next to your own copy. At the time limit, on Ctrl-C or when it exits, Glint stops only the processes the program started. The exit status is the program's when it failed, else 1 when Glint recorded a failure, else 0. <code>--show</code> leaves the windows alone.</p>
+"""))
+    s.append(("d-rn", "React Native", f"""
+<h2>React Native</h2>
+<p>An Expo or React Native app in development reports uncaught errors, unhandled promise rejections, <code>console.error</code> and <code>console.warn</code>, failed <code>fetch</code> and XHR requests, and <code>glint()</code> markers. Stacks are mapped back to your source files by Metro, and each event names the platform and device, such as <code>iOS 18.2 simulator (iPhone)</code>. Syntax errors and imports that do not resolve, the red box, come from Metro itself with the file and line. A release build has nothing of Glint in it.</p>
+{code("""// metro.config.js
+const {{ getDefaultConfig }} = require("expo/metro-config"); // bare React Native: @react-native/metro-config
+const {{ withGlint }} = require("glint-sdk/metro"); // npm i -D ~/.glint/sdk/js
+
+module.exports = withGlint(getDefaultConfig(__dirname));""", "js")}
+<p>Restart Metro after changing its config. If you cannot change <code>metro.config.js</code>, put <code>import "glint-sdk/react-native";</code> on the first line of <code>index.js</code> instead.</p>
+<table class="ref">
+<tr><td>iOS simulator</td><td>works as is: it shares this Mac's network</td></tr>
+<tr><td>Android emulator</td><td>works as is: the app reaches glintd at <code>10.0.2.2</code>. Metro also runs <code>adb reverse tcp:23600 tcp:23600</code> for attached devices.</td></tr>
+<tr><td>Android phone on USB</td><td>works after <code>adb reverse</code>, which Metro runs when it starts; run it again for a phone plugged in later. Prefer this to Wi-Fi.</td></tr>
+<tr><td>iPhone, or a phone on Wi-Fi</td><td>needs the phones listener: <code>glint devices on</code>, or Settings, Phones on Wi-Fi. It listens on every network of this Mac with a new token that Metro hands to the app, takes events only, and runs until you turn it off or glintd stops; a line in this window says so while it is on. Anyone on that network who asks Metro for the token can then add events, which your agents read, so turn it off when you are done.</td></tr>
+</table>
+<p>Hermes does not let a program read its own local variables, so exceptions arrive without frame values; put <code>glint(value)</code> where you need one.</p>
+"""))
     s.append(("d-tree", "Call tree", f"""
 <h2>Call tree and timing</h2>
 <p>Wrap work in <code>measure()</code> and everything it sends nests under it. A checkout request then reads <code>checkout → load order → select …</code> instead of a flat list. Click the arrow left of a row to fold it. The bars on the right are a small waterfall: where in the run each piece started and how long it took. OpenTelemetry spans nest the same way.</p>
@@ -540,7 +600,8 @@ export default { plugins: [glint()] };""", "js")}
 <li>At session start it learns that Glint records this project, that <code>glint()</code> needs no import, and which failures happened in the last day. When glintd is not running it still learns all that, plus that Glint is off and how to start it.</li>
 <li>With each of your prompts it gets the failures that are new since the previous one, identical ones as one line that says how many times. When you write "it's broken", it already has <code>TypeError … cart.js:11</code>.</li>
 <li>After each shell command it runs, it hears what failed in your programs while that command ran, with file and line, and which tool tells more. A check that prints only "HTTP 500" no longer hides the <code>TypeError</code> behind it.</li>
-<li>When it wants to finish a turn during which your programs failed, it is sent back once to fix them or explain why they are expected. A failure in a file it edited afterwards is left out once a later run of the same program passed; until then it is listed as possibly fixed.</li>
+<li>After a test command that passed, failures inside it (a mock answering 500, a stub that throws on purpose) are expected in tests. It hears one short line only when a signature is new, that is when no earlier passing test run had it: "Tests passed, but 1 new failure inside: …". Nothing when nothing is new, and at most once per signature per session.</li>
+<li>When it wants to finish a turn during which your programs failed, it is sent back once to fix them or explain why they are expected; failures expected in a passing test run do not count. A failure in a file it edited afterwards is left out once a later run of the same program passed; until then it is listed as possibly fixed.</li>
 </ul>
 <p>All of these count only failures from the agent's own checkout: when two agents work in two worktrees of one repository, neither hears about the other's.</p>
 <p>Both can be turned off in Settings. Its session is not a program run: it is listed in the Agents view, under its project, with what Glint showed it. A tool call of the agent's that failed (a <code>Bash</code> command that exited 1) is its own business: it never counts as a failure of your program.</p>
@@ -574,6 +635,10 @@ export default { plugins: [glint()] };""", "js")}
 <tr><td><code>glint send 42 '{"a":1}' hello</code></td><td>send values; <code>--kind core.log --level warn</code>, <code>--label</code></td></tr>
 <tr><td><code>npm run dev 2&gt;&amp;1 | glint pipe -l web</code></td><td>forward a program's output line by line; levels and stack traces are recognised</td></tr>
 <tr><td><code>glint expect … -- command</code></td><td>a check from markers</td></tr>
+<tr><td><code>eval "$(glint env)"</code></td><td>Glint in PHP, Python and Node for this terminal only, with no install; <code>--shell fish</code></td></tr>
+<tr><td><code>glint run --timeout 20 -- npm start</code></td><td>run a program hidden for a while (an Electron app keeps its windows closed), stop it and everything it started, and print what failed</td></tr>
+<tr><td><code>glint tail app.log</code></td><td>follow an app's own log file and send its error lines with their stacks, marked handled</td></tr>
+<tr><td><code>glint junit results.xml</code></td><td>send the failing tests and a summary from JUnit XML files</td></tr>
 <tr><td><code>glint install</code></td><td>set up this machine; <code>--only service,php,python,node,agents</code>, <code>--dry-run</code></td></tr>
 <tr><td><code>glint doctor</code></td><td>is glintd up, does <code>glint()</code> work in each language, which agents know Glint, how big the data is</td></tr>
 <tr><td><code>glint uninstall</code></td><td>undo install; your data in <code>~/.glint</code> stays</td></tr>
@@ -585,7 +650,7 @@ export default { plugins: [glint()] };""", "js")}
 """))
     s.append(("d-app", "This window", """
 <h2>Using this window</h2>
-<p>The top line covers every project: it says what failed and where, which program waits for you, or that all is quiet everywhere. When more than one thing needs you, it says how many and lists the rest under it; the open run's own failure always comes first. Show opens a failure in its run, Dismiss marks it seen without opening it, and a failure in another project opens there with a way back. A paused program waits until you answer: Answer shows what it asks and what it sent, then Continue, or Stop, which asks first. Twelve identical failures are one line that says "12 times"; a coding agent's own failed tool calls never show up there, and neither do failures of folders under Elsewhere unless you are looking at one. Below it, the section bar holds the project's four views. <b>Problems</b> groups its failures by signature (an exception's class and the line of your code it came from, else the message with its numbers left out), each with how often, in how many runs, when first and last seen, and Open latest. <b>Runs</b> shows one run at a time, the newest by when its last event happened, named by what it did (<code>POST /checkout</code>); the run menu groups them into requests, jobs and workers, scripts and tests, and browser pages. <b>Code</b> ranks the files most likely to break next and shows the repository as a code map. <b>Agents</b> shows what coding agents did with Glint. Settings and these docs open from the menu at the top right (or <kbd>,</kbd> and <kbd>?</kbd>) in the same frame, named at the end of the section bar; <kbd>esc</kbd> or its close button goes back to where you were. Every place has its own address, such as <code>#/project/shop/problems</code>, so the browser's back and forward buttons and bookmarks work.</p>
+<p>The top line covers every project: it says what failed and where, which program waits for you, or that all is quiet everywhere. When more than one thing needs you, it says how many and lists the rest under it; the open run's own failure always comes first. Show opens a failure in its run, Dismiss marks it seen without opening it, and a failure in another project opens there with a way back. A paused program waits until you answer: Answer shows what it asks and what it sent, then Continue, or Stop, which asks first. Twelve identical failures are one line that says "12 times"; a coding agent's own failed tool calls never show up there, and neither do failures of folders under Elsewhere unless you are looking at one. Below it, the section bar holds the project's four views. <b>Problems</b> groups its failures by signature (an exception's class and the line of your code it came from, else the message with its numbers left out), each with how often, in how many runs, when first and last seen, and Open latest. Failures recorded while a coding agent's test command passed (<code>npm test</code>, <code>pytest</code>, a file under <code>tests/</code>, exit 0) are expected in tests: they stay out of the top line and are folded below the problems, a signature no earlier passing run had marked <b>new</b>, since a test that passes while a request inside it fails may check the wrong thing. Their run says "expected in tests" in the run menu and names the test command above its events. <b>Runs</b> shows one run at a time, the newest by when its last event happened, named by what it did (<code>POST /checkout</code>); the run menu groups them into requests, jobs and workers, scripts and tests, and browser pages. <b>Code</b> ranks the files most likely to break next and shows the repository as a code map. <b>Agents</b> shows what coding agents did with Glint. Settings and these docs open from the menu at the top right (or <kbd>,</kbd> and <kbd>?</kbd>) in the same frame, named at the end of the section bar; <kbd>esc</kbd> or its close button goes back to where you were. Every place has its own address, such as <code>#/project/shop/problems</code>, so the browser's back and forward buttons and bookmarks work.</p>
 <p>A project is a git repository, with all its worktrees. The project menu lists projects active this week, then older ones, each with its open problems and last activity; pin one to keep it on top, hide it, or clear it to delete its events. Folders outside any repository are under Elsewhere at the bottom, folded. Throwaway inline code run inside a repository (a heredoc piped into <code>python3 -</code>, <code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is not that repository's program: its events go to <b>inline code</b> under Elsewhere; a web server that served a site and its subfolder (WordPress and its <code>wp-admin</code>) is one project. Projects with only agent sessions are in the Agents view.</p><p> Switch runs and projects with the menus at the top or with <kbd>⌘K</kbd>; next to the run's name, Previous opens the run before it of the same request or script, to compare a failing run with one that passed.</p>
 <table class="ref">
 <tr><td><kbd>⌘K</kbd></td><td>jump to a run, project or action; it also finds what events say, in every project, and opens a match in its run</td></tr>
@@ -598,6 +663,7 @@ export default { plugins: [glint()] };""", "js")}
 <tr><td><kbd>?</kbd>, <kbd>,</kbd>, <kbd>esc</kbd></td><td>these docs, Settings, and back to the section you came from</td></tr>
 </table>
 <p>Click an event to open it: values as foldable JSON, the code around a failing line, the stack. Click a <code>file:line</code> to open it in your editor. In the desktop app, <kbd>⌥⌘G</kbd> shows and hides the window from anywhere, and the menu-bar spark turns red on a failure of a program, never on an agent's own tool error (its menu names the run and counts today's failures), amber when a program waits, and is struck through when glintd is not running. If glintd stops, this window says so, marks what it shows as out of date, and picks up again when glintd is back.</p>
+<p>The bottom of the menu at the top right shows the version. In the desktop app, Check for updates looks right away and answers there: Up to date, Update to x.y.z and restart (one click installs it and restarts Glint), or why it could not check. In a browser tab it links to the releases page, since only the app can update itself.</p>
 """))
     s.append(("d-config", "Settings and data", """
 <h2>Settings and data</h2>

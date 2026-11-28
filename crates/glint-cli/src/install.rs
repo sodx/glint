@@ -46,7 +46,12 @@ fn skip_service_start() -> bool {
 macro_rules! sdk_files {
     ($($path:literal),* $(,)?) => { &[$(($path, include_str!(concat!("../../../sdks/", $path)))),*] };
 }
-pub(crate) const JS: &[(&str, &str)] = sdk_files!["js/src/index.js", "js/src/encode.js", "js/src/frameworks.js", "js/src/tests.js", "js/src/locals.js", "js/src/vite.js", "js/src/index.d.ts", "js/package.json"];
+// browser/glint.js lands in sdk/js/browser: src/electron.js runs it in Electron renderers.
+pub(crate) const JS: &[(&str, &str)] = sdk_files![
+    "js/src/index.js", "js/src/encode.js", "js/src/locals.js", "js/src/frameworks.js", "js/src/vite.js", "js/src/tests.js", "js/src/electron.js",
+    "js/src/electron-preload.cjs", "js/src/index.d.ts", "js/package.json", "browser/glint.js",
+    "js/src/react-native-core.js", "js/src/react-native.js", "js/src/metro.cjs", "js/src/metro-transformer.cjs", "js/src/react-native.d.ts", "js/react-native.js",
+];
 pub(crate) const PYTHON: &[(&str, &str)] = sdk_files![
     "python/glint/__init__.py", "python/glint/_config.py", "python/glint/_encode.py",
     "python/glint/_ids.py", "python/glint/_origin.py", "python/glint/_transport.py", "python/glint/_frameworks.py", "python/glint/_tests.py", "python/glint/_values.py", "python/glint/py.typed",
@@ -1130,14 +1135,32 @@ pub(crate) fn php_router_warning(dir: &Path) -> String {
     )
 }
 
+/// The phones listener (`glint devices`): named while it is on, since it listens beyond this Mac.
+fn phones_step(d: &serde_json::Value) -> Step {
+    if d["enabled"].as_bool() != Some(true) {
+        return done("phones", "off: glintd listens on this Mac only (`glint devices on` lets phones on Wi-Fi send events)".into());
+    }
+    done(
+        "phones",
+        format!(
+            "ON: phones on this network may send events to {}:{} with this session's token ({} so far); `glint devices off` stops it",
+            d["address"].as_str().unwrap_or("0.0.0.0"),
+            d["port"],
+            d["accepted"]
+        ),
+    )
+}
+
 pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
     let mut steps = Vec::new();
     let info = crate::client::builder().build().get(&format!("{}/v1/info", base_url.trim_end_matches('/'))).timeout(std::time::Duration::from_secs(1)).call();
     let mut answering_pid = None;
+    let mut phones = None;
     steps.push(match info {
         Ok(r) => {
             let v: serde_json::Value = r.into_json().unwrap_or_default();
             answering_pid = v["pid"].as_u64();
+            phones = Some(phones_step(&v["devices"]));
             let d = &v["data"];
             let data = if d.is_object() {
                 format!(
@@ -1165,6 +1188,7 @@ pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
         });
         out.ok().map(|o| String::from_utf8_lossy(&o.stdout).trim() == "yes")
     };
+    steps.extend(phones);
     steps.push(doctor_service(a, answering_pid));
     steps.push(doctor_login(a));
     // `php -r` skips auto_prepend_file; a script on stdin does not.
@@ -1298,6 +1322,45 @@ fn doctor_service(a: &Args, answering_pid: Option<u64>) -> Step {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every file the installed JS SDK loads (a relative import, the Electron preload, the browser
+    /// script) is one `glint install` writes: a missing one silently turns the Node shim off.
+    #[test]
+    fn install_writes_every_file_the_js_sdk_loads() {
+        let names: Vec<&str> = JS.iter().map(|(p, _)| *p).collect();
+        let re = regex_lite_imports();
+        for (path, body) in JS.iter().filter(|(p, _)| p.starts_with("js/src/") && (p.ends_with(".js") || p.ends_with(".cjs"))) {
+            for rel in re(body) {
+                let target = format!("js/src/{}", rel.trim_start_matches("./"));
+                assert!(names.contains(&target.as_str()), "{path} loads {rel}, which install does not write");
+            }
+        }
+        let global = include_str!("../../../sdks/global/global.mjs");
+        for rel in re(global) {
+            assert!(names.contains(&format!("js/{}", rel.trim_start_matches("./")).as_str()), "global.mjs loads {rel}, which install does not write");
+        }
+        assert!(names.contains(&"browser/glint.js") && names.contains(&"js/src/electron-preload.cjs"));
+    }
+
+    /// `"./x.js"` in `import … from "./x.js"`, `import("./x.js")` and `new URL("./x.cjs", …)`.
+    fn regex_lite_imports() -> impl Fn(&str) -> Vec<String> {
+        |body: &str| {
+            let mut out = Vec::new();
+            for line in body.lines().map(str::trim).filter(|l| !l.starts_with("//") && !l.starts_with('*')) {
+                for (i, _) in line.match_indices("\"./") {
+                    let rest = &line[i + 1..];
+                    if let Some(end) = rest.find('"') {
+                        let rel = &rest[..end];
+                        let call = &line[..i];
+                        if (rel.ends_with(".js") || rel.ends_with(".cjs")) && (call.ends_with("from ") || call.ends_with("import(") || call.ends_with("new URL(")) {
+                            out.push(rel.to_owned());
+                        }
+                    }
+                }
+            }
+            out
+        }
+    }
 
     #[test]
     fn profile_block_is_idempotent_and_removable() {

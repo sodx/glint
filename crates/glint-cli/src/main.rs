@@ -10,6 +10,7 @@
 //! glint install                          # glintd at login + glint() in PHP, Python, Node
 //! glint docker                           # the same inside a container (compose snippet)
 //! glint report                           # a diagnostics file in ~/Downloads, sent nowhere
+//! glint run --timeout 20 -- npx electron . # run hidden, stop it, say what failed
 //! glint run -- npm test                  # one run, failing tests and a summary
 //! glint tail storage/app.log             # an app's own log: its errors and stacks
 //! glint junit build/test-results/*.xml   # JUnit XML
@@ -29,6 +30,7 @@ mod mcp;
 mod php_serve;
 mod pipe;
 mod report;
+mod run;
 mod send;
 mod stack;
 mod stats;
@@ -94,19 +96,6 @@ enum Command {
         levels: LevelPatterns,
         #[command(flatten)]
         common: Common,
-    },
-    /// Run a command (a test command, usually) as one Glint run, its output and exit code as they
-    /// are. Failing tests and a summary are recorded: from Glint's runner hooks when they saw the
-    /// run, else from JUnit XML files it wrote, else from the FAIL lines it printed.
-    Run {
-        /// Only group the command's events in one run; don't read its output or JUnit files.
-        #[arg(long)]
-        no_parse: bool,
-        #[command(flatten)]
-        common: Common,
-        /// The command.
-        #[arg(last = true, required = true)]
-        command: Vec<String>,
     },
     /// Follow a log file an app writes itself: error records and the stacks under them become
     /// events marked handled. Starts at the end of the file; Ctrl-C stops.
@@ -202,6 +191,19 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Let phones on Wi-Fi send events (React Native apps on a physical device), or stop that.
+    ///
+    /// `on` starts a listener on every network of this Mac with a new token, which Metro hands to
+    /// the app; it only takes events, each with the token. It lasts until `off` or glintd stops.
+    /// USB Android phones need none of this: `adb reverse tcp:23600 tcp:23600`.
+    Devices {
+        /// on, off or status (default).
+        #[arg(default_value = "status", value_parser = ["on", "off", "status"])]
+        action: String,
+        /// Port for `on`.
+        #[arg(long, default_value_t = 23601)]
+        port: u16,
+    },
     /// Check that glintd is reachable and glint() is available in each language.
     Doctor {
         /// Also print the result as one machine-readable line, `GLINT_JSON:[…]`.
@@ -226,6 +228,47 @@ enum Command {
         /// Also print `GLINT_JSON:{"path":…}` (for the window).
         #[arg(long)]
         json: bool,
+    },
+    /// Run a program hidden for a while and say what failed in it (for coding agents).
+    ///
+    /// `glint run --timeout 20 -- npx electron .`. The program gets Glint in PHP, Python and Node
+    /// with no `glint install` (the variables `glint env` prints) and its own process group; an Electron app in development keeps its windows hidden and unfocused and
+    /// uses a temporary userData folder (--show leaves windows alone). At the time limit, on
+    /// Ctrl-C or when it exits, everything it started is stopped (only its own processes). Then a
+    /// summary of the failures Glint recorded from those processes. Everything goes into one run;
+    /// for a test command Glint's runner hooks report each failing test, else the JUnit XML it
+    /// wrote or its FAIL lines are read. Exit status: the program's when it failed, else 1 when a
+    /// failure was recorded, else 0.
+    Run {
+        /// Stop the program after this many seconds (0: no limit).
+        #[arg(long, default_value_t = 60)]
+        timeout: u64,
+        /// Show the app's windows (Electron).
+        #[arg(long)]
+        show: bool,
+        /// Don't read the output for test results (JUnit XML, FAIL lines); a terminal program
+        /// keeps its terminal.
+        #[arg(long)]
+        no_parse: bool,
+        /// Project name for the events (GLINT_PROJECT); default: the git repository's.
+        #[arg(short, long)]
+        project: Option<String>,
+        /// The program and its arguments, after `--`.
+        #[arg(last = true, required = true)]
+        command: Vec<String>,
+    },
+    /// Print the variables that give one shell Glint in PHP, Python and Node, with no install.
+    ///
+    /// `eval "$(glint env)"` (fish: `glint env | source`). They point at this build's copy of
+    /// the SDKs in a cache folder; nothing else on the machine changes. `glint run` sets the same
+    /// ones for its command.
+    Env {
+        /// Shell syntax: zsh, bash or fish (default: from $SHELL).
+        #[arg(long, value_parser = ["zsh", "bash", "sh", "fish"])]
+        shell: Option<String>,
+        /// Project name (GLINT_PROJECT); default: this folder's git repository.
+        #[arg(short, long)]
+        project: Option<String>,
     },
     /// A test from what programs did: wait for events matching each expectation, fail on errors.
     ///
@@ -448,6 +491,31 @@ impl Setup {
     }
 }
 
+fn devices_cmd(url: &str, action: &str, port: u16) -> Result<(), String> {
+    let agent = client::builder().timeout(std::time::Duration::from_secs(5)).build();
+    let at = format!("{}/v1/devices", url.trim_end_matches('/'));
+    let res = match action {
+        "on" => agent.post(&at).send_json(serde_json::json!({ "enabled": true, "port": port })),
+        "off" => agent.post(&at).send_json(serde_json::json!({ "enabled": false })),
+        _ => agent.get(&at).call(),
+    };
+    let v: serde_json::Value = match res {
+        Ok(r) => r.into_json().map_err(|e| e.to_string())?,
+        Err(ureq::Error::Status(_, r)) => return Err(r.into_string().unwrap_or_default()),
+        Err(e) => return Err(format!("glintd not reachable at {url} ({e}). Is glintd running?")),
+    };
+    if v["enabled"].as_bool() == Some(true) {
+        let addr = v["address"].as_str().unwrap_or("this Mac's LAN address");
+        println!("Phones on this network can send events to {addr}:{} ({} so far).", v["port"], v["accepted"]);
+        println!("Each request needs this session's token, which Metro (withGlint) passes to the app; nothing can be read there.");
+        println!("Anyone on this network who gets the token (Metro serves it to the app) can add events. Stop with: glint devices off");
+    } else {
+        println!("Off: glintd listens on this Mac only. Simulators and emulators work anyway; USB Android phones need `adb reverse tcp:23600 tcp:23600`.");
+        println!("For a phone on Wi-Fi (an iPhone, or Android without USB): glint devices on");
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn docker_cmd(
     url: &str,
@@ -531,9 +599,6 @@ fn main() -> ExitCode {
         }
         Command::Pipe { quiet, levels, common } => levels.get().and_then(|patterns| pipe::run(&pipe::PipeArgs { quiet, patterns }, &base(common, "pipe"), &client)),
         Command::Mcp => mcp::run(&cli.url),
-        Command::Run { no_parse, common, command } => {
-            return testrun::run(&cli.url, &testrun::RunArgs { command, no_parse }, &base(common, "run"), &client);
-        }
         Command::Tail { file, from_start, once, levels, mut common } => {
             if common.label.is_none() {
                 common.label = file.file_name().map(|n| n.to_string_lossy().into_owned());
@@ -558,6 +623,7 @@ fn main() -> ExitCode {
             s.args(&cli.url).and_then(|a| setup(&install::uninstall(&a), dry, "", json))
         }
         Command::Docker { run, devcontainer, ssh, lang, app_dir, dir, project } => docker_cmd(&cli.url, run, devcontainer, ssh, lang, app_dir, dir, project),
+        Command::Devices { action, port } => devices_cmd(&cli.url, &action, port),
         Command::Doctor { json } => Setup { only: vec![], dry_run: false, php_ini_dir: None, shell_profile: None, json }
             .args(&cli.url)
             .and_then(|a| setup(&install::doctor(&a, &cli.url), false, "", json)),
@@ -577,6 +643,11 @@ fn main() -> ExitCode {
         Command::Eval { cmd } => eval::run(&cli.url, cmd.into_cmd()),
         Command::Fragile { path, project, limit, json } => fragile::run(&cli.url, &fragile::Args { path, project, limit, json }),
         Command::PhpServe { args } => return php_serve::run(&args),
+        Command::Env { shell, project } => run::print_env(&cli.url, project, shell.as_deref()),
+        Command::Run { timeout, show, no_parse, project, command } => {
+            let run = base(Common { label: None, color: None, project: project.clone(), tags: vec![] }, "run");
+            return run::run(&cli.url, &run::Args { command, timeout, show, project, no_parse, run });
+        }
         Command::Conformance { scenarios, command } => conformance::run(&conformance::Args { command, scenarios }),
     };
     match result {

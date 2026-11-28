@@ -102,20 +102,7 @@ fn check(app: &AppHandle, asked: bool) {
         updater.check().await.map_err(|e| e.to_string())
     });
     match result {
-        Ok(Some(u)) => {
-            let fresh = st.found.lock().ok().is_some_and(|f| f.as_ref().map(|f| &f.version) != Some(&u.version));
-            let _ = st.item.set_text(format!("Update to {}…", u.version));
-            if fresh || asked {
-                notify(app, &format!("Glint {} is ready", u.version), &ready_text(&u.version));
-            }
-            if let Ok(mut f) = st.found.lock() {
-                *f = Some(u.clone());
-            }
-            banner(app);
-            if std::env::var_os("GLINT_UPDATE_NOW").is_some() {
-                install(app, u);
-            }
-        }
+        Ok(Some(u)) => remember(app, u, asked),
         Ok(None) => {
             if asked {
                 notify(app, "Glint is up to date", &format!("You have Glint {VERSION}, the newest version."));
@@ -127,6 +114,57 @@ fn check(app: &AppHandle, asked: bool) {
             }
         }
     }
+}
+
+/// An update was found: the menu item and the window's banner offer it.
+fn remember(app: &AppHandle, u: Update, notify_anyway: bool) {
+    let st = app.state::<Updates>();
+    let fresh = st.found.lock().ok().is_some_and(|f| f.as_ref().map(|f| &f.version) != Some(&u.version));
+    let _ = st.item.set_text(format!("Update to {}…", u.version));
+    if fresh || notify_anyway {
+        notify(app, &format!("Glint {} is ready", u.version), &ready_text(&u.version));
+    }
+    if let Ok(mut f) = st.found.lock() {
+        *f = Some(u.clone());
+    }
+    banner(app);
+    if std::env::var_os("GLINT_UPDATE_NOW").is_some() {
+        install(app, u);
+    }
+}
+
+/// The window's ⋯ menu, "Check for updates": the same check as the menu-bar item, answered in
+/// the menu instead of a notification. `{"current": "0.2.1", "state": "current" | "available" |
+/// "installing", "version": "0.2.2"}`; an error is the reason as text.
+#[tauri::command]
+pub async fn check_for_updates(app: AppHandle) -> Result<serde_json::Value, String> {
+    if app.state::<Updates>().busy.load(Ordering::Relaxed) {
+        return Ok(serde_json::json!({ "current": VERSION, "state": "installing" }));
+    }
+    let found = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    Ok(match found {
+        Some(u) => {
+            let version = u.version.clone();
+            // The window shows it; a notification on top would say it twice.
+            let st = app.state::<Updates>();
+            if let Ok(mut f) = st.found.lock() {
+                *f = Some(u.clone());
+            }
+            let _ = st.item.set_text(format!("Update to {version}…"));
+            banner(&app);
+            serde_json::json!({ "current": VERSION, "state": "available", "version": version })
+        }
+        None => serde_json::json!({ "current": VERSION, "state": "current" }),
+    })
+}
+
+/// The window's ⋯ menu, "Update to x.y.z and restart": installs the update the check found.
+#[tauri::command]
+pub fn install_update(app: AppHandle) -> Result<(), String> {
+    let found = app.state::<Updates>().found.lock().ok().and_then(|f| f.clone());
+    let u = found.ok_or_else(|| "No update is waiting; check again.".to_owned())?;
+    install(&app, u);
+    Ok(())
 }
 
 fn install(app: &AppHandle, update: Update) {

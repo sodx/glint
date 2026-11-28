@@ -4,6 +4,7 @@
 //! listener are served (stops DNS rebinding), and requests carrying a foreign `Origin` are
 //! refused (stops random web pages from writing or reading).
 
+pub mod devices;
 mod file_failures;
 mod guard;
 mod otlp;
@@ -73,6 +74,10 @@ impl Default for Options {
 /// Builds the router for a server reachable at `addr`. Live streams end when `stop`
 /// turns true.
 pub fn router(hub: Hub, addr: SocketAddr, stop: watch::Receiver<bool>, opts: Options) -> Router {
+    router_for(hub, Allowlist::for_addr(addr), stop, opts)
+}
+
+pub(crate) fn router_for(hub: Hub, allow: Allowlist, stop: watch::Receiver<bool>, opts: Options) -> Router {
     source::set_default_editor(opts.editor.clone());
     let state = routes::AppState {
         mcp: glint_mcp::McpServer::new(hub.clone()),
@@ -81,7 +86,7 @@ pub fn router(hub: Hub, addr: SocketAddr, stop: watch::Receiver<bool>, opts: Opt
         adapters: Arc::new(opts.adapters),
         admin: opts.admin,
     };
-    routes::router(state).layer(axum::middleware::from_fn_with_state(Allowlist::for_addr(addr), guard::check))
+    routes::router(state).layer(axum::middleware::from_fn_with_state(allow, guard::check))
 }
 
 /// Serves the native API and UI until `shutdown` resolves, then closes live streams so

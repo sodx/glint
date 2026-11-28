@@ -82,7 +82,7 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
         return None;
     }
 
-    let mut url = format!("{base}/v1/events?project={}&level=error&limit={FETCH}", enc(&project));
+    let mut url = format!("{base}/v1/events?project={}&level=error&expected=false&limit={FETCH}", enc(&project));
     if event == "UserPromptSubmit"
         && let Some(id) = &last_seen
     {
@@ -160,7 +160,7 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
         }
         return None;
     };
-    let url = format!("{base}/v1/events?project={}&level=error&limit={FETCH}&after={}", enc(&project), enc(&mark));
+    let url = format!("{base}/v1/events?project={}&level=error&expected=false&limit={FETCH}&after={}", enc(&project), enc(&mark));
     let got: Value = http.get(&url).call().ok()?.into_json().ok()?;
     let events: Vec<Envelope> = serde_json::from_value(got["events"].clone()).ok()?;
     if let Some(newest) = events.last() {
@@ -168,18 +168,26 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     }
     let here = Checkouts::new(cwd);
     let programs: Vec<&Envelope> = events.iter().filter(|e| e.origin.lang.as_deref() != Some("agent") && here.owns(e)).collect();
+    // At most one of three lines per command: what failed (Glint recorded failures), else "tests
+    // passed, but N new failures inside" (a passing test command with expected ones), else the
+    // blind spot (the output shows a failure and Glint recorded none).
     if programs.is_empty() {
+        // A test command that passed: what failed inside it was expected, so only signatures no
+        // earlier passing run had get one short line.
+        let green = if event == "PostToolUse" { green_line(http, base, hook, session, here.root.as_deref()) } else { None };
         // The command failed in its output, yet Glint recorded no failure for this project: Glint
         // is blind here (errors caught and logged to a file, tests printed as text). Said once
         // per session and project, so the agent tells the user on the first failure, not later.
-        if command_failed(hook) && first_blind(&turn, &project) {
+        if green.is_none() && command_failed(hook) && first_blind(&turn, &project) {
             record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &[], json!({ "event": event, "blind": true }));
             return Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": BLIND } }).to_string());
         }
         // A command that ran clean: the Stop guard's evidence that an earlier failure is fixed
         // even when the passing run recorded nothing (a script that prints and exits).
         write_mark(&turn.with_extension("clean"), &chrono::Utc::now().to_rfc3339());
-        return None;
+        let (text, ids) = green?;
+        record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": event, "new_in_tests": ids.len() }));
+        return Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string());
     }
     let capped = events.len() >= FETCH;
     let ids: Vec<String> = programs.iter().rev().take(SHOWN).map(|e| e.id.clone()).collect();
@@ -203,6 +211,38 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     let code_n = code.matches('\n').count();
     record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": event, "failures": programs.len(), "code_lines": code_n }));
     Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string())
+}
+
+/// After a test command that passed: one line for failures inside it whose signature no earlier
+/// passing test run of the project had, each named once per session. "Tests passed, but 1 new
+/// failure inside: TypeError: bad port at check-ai.js:1019. glint_events id=… has it." `None`
+/// when nothing is new. Under ~200 bytes, one local request.
+fn green_line(http: &ureq::Agent, base: &str, hook: &Value, session: &str, root: Option<&std::path::Path>) -> Option<(String, Vec<String>)> {
+    let id = format!("cc-{session}-{}", hook["tool_use_id"].as_str()?);
+    let r: Value = http.get(&format!("{base}/v1/tests?id={}", enc(&id))).call().ok()?.into_json().ok()?;
+    let fails = r["tests"][0]["failures"].as_array()?;
+    let told_file = state_file(session)?.with_extension("sigs");
+    let told = std::fs::read_to_string(&told_file).unwrap_or_default();
+    let new: Vec<&Value> = fails.iter().filter(|f| f["new"] == true && f["signature"].as_str().is_some_and(|s| !told.lines().any(|l| l == s))).collect();
+    let first = new.first()?;
+    let sigs: String = new.iter().filter_map(|f| f["signature"].as_str()).map(|s| format!("{s}\n")).collect();
+    let _ = std::fs::write(&told_file, format!("{told}{sigs}"));
+    let what: String = first["title"].as_str().unwrap_or("a failure").chars().take(60).collect();
+    let at = first["file"]
+        .as_str()
+        .map(|f| {
+            let f = local_path(f, root);
+            let short = if f.len() > 32 { f.rsplit('/').next().unwrap_or(&f).to_owned() } else { f };
+            format!(" at {short}{}", first["line"].as_u64().map(|l| format!(":{l}")).unwrap_or_default())
+        })
+        .unwrap_or_default();
+    let last_id = first["last_id"].as_str().unwrap_or("");
+    let text = if new.len() == 1 {
+        format!("Tests passed, but 1 new failure inside: {what}{at}. glint_events id={last_id} has it.")
+    } else {
+        format!("Tests passed, but {} new failures inside, first {what}{at}. glint_problems lists them.", new.len())
+    };
+    Some((text, new.iter().filter_map(|f| f["last_id"].as_str().map(str::to_owned)).collect()))
 }
 
 /// The blind-spot line: under 250 bytes.
@@ -372,7 +412,7 @@ fn stop_guard(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
         }
         return None;
     };
-    let url = format!("{base}/v1/events?project={}&level=error&limit={FETCH}&after={}", enc(&project), enc(&mark));
+    let url = format!("{base}/v1/events?project={}&level=error&expected=false&limit={FETCH}&after={}", enc(&project), enc(&mark));
     let got: Value = http.get(&url).call().ok()?.into_json().ok()?;
     let events: Vec<Envelope> = serde_json::from_value(got["events"].clone()).ok()?;
     let capped = events.len() >= FETCH;

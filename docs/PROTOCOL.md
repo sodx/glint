@@ -28,6 +28,35 @@ The key words MUST, SHOULD and MAY are used as defined in RFC 2119.
   curl -H 'X-Glint: 1' 'http://127.0.0.1:23600/v1/events?level=error&limit=5'
   ```
 
+- An Android emulator reaches this machine's loopback as `10.0.2.2` (Genymotion: `10.0.3.2`), so
+  those two IP literals are accepted as `Host` on the main listener. They are not origins, and a
+  page cannot use an IP literal for DNS rebinding.
+
+### 1.1 Phones listener (opt-in)
+
+Apps on a physical device on the same Wi-Fi (React Native, docs/capture.md) cannot reach
+loopback. For them glintd can run a second listener, off by default:
+
+- It starts only when a program on this machine asks, `POST /v1/devices {"enabled": true, "port":
+  23601}` with `X-Glint: 1` (also `glint devices on` and Settings in the window), never from a
+  config file, and stops with `{"enabled": false}`, `glint devices off`, the window's Turn off, or
+  when glintd stops.
+- It listens on `0.0.0.0:<port>` and accepts any IP literal or `*.local` name with that port as
+  `Host`, since a phone names this machine by its LAN address.
+- Every start makes a new 128-bit token. Each request must carry `X-Glint: 1` and
+  `X-Glint-Token: <token>`, or gets `401`; anything but `POST /v1/events` gets `403`. Turning it
+  off ends the token.
+- `GET /v1/devices` (with `X-Glint: 1`, so programs on this machine only) answers `{enabled, port,
+  address, since, token, accepted}`; `/v1/info` has the same without the token under `devices`,
+  which the window and `glint doctor` show while it is on.
+
+The trade-off: while it is on, anyone on the network who has the token can add events, and
+coding agents read those events. Metro hands the token to the apps it serves
+(`GET /glint/devices` on Metro, from `withGlint()`), and Metro answers anyone who can reach it, so
+treat the token as known to that network while the listener is on. Nobody can read events,
+settings or files through it. Simulators, emulators and USB Android phones (`adb reverse`) never
+need it.
+
 ## 2. Sending events
 
 ```
@@ -217,7 +246,8 @@ Each of these needs `X-Glint: 1` (§1).
 | `GET /v1/projects` | every project with stored events, most recently active first: `{project, kind, runs, failing, problems, sessions, last, includes?, pinned, hidden}`. `kind`: `repo` (a git repository), `named` (named by the client, no folder known), `elsewhere` (a folder outside any repository), `system` (every run's code is system code: events stored before system code stopped naming projects, or system tools' crashes recorded with `system_crashes` on) or `agent` (agent sessions only). `runs` and `failing` count program runs; `problems` is the open problems (§7.1); `includes` lists names shown as part of this project (a web server process that served both a folder and a subfolder of it, such as a WordPress site and its `wp-admin`) |
 | `POST /v1/projects/<name>` | `{pinned?, hidden?}`: pin or hide a project in the project menu; returns `{project, pinned, hidden}` |
 | `POST /v1/projects/<name>/clear` | deletes every event of the project and of the names it includes: `{removed}` |
-| `GET /v1/problems?project=&days=7&signature=&limit=100` | failures grouped by signature (§7.1), most recently seen first: `{problems: [{signature, project, title, kind, count, runs, first, last, last_id, last_run, file?, line?, system?}]}` (`days=0`: everything kept) |
+| `GET /v1/problems?project=&days=7&signature=&limit=100` | failures grouped by signature (§7.1), most recently seen first: `{problems: [{signature, project, title, kind, count, runs, first, last, last_id, last_run, file?, line?, system?}]}` (`days=0`: everything kept). Failures expected in a passing test run are left out; `expected=true` lists only those |
+| `GET /v1/tests?project=&id=&run=&limit=20` | test commands a coding agent ran that exited 0 while programs recorded failures, newest first: `{tests: [{id, project, command, cwd?, started, ended, source, session?, runs, failures: [{signature, title, kind, count, last_id, file?, line?, new}]}]}`. Those failures carry `meta.expected` (the test run's `id`); `new`: no earlier passing test run of the project had that signature. `id`: one test run; `run`: those with a failure from that run |
 | `GET /v1/source?event=&frame=` | the lines around an event's call site, or around `payload.frames[frame]`: `{file, line, start, lines}`. Only files an event names, or `?project=&file=&line=` for a source file of the project's checkout that the fragile map indexed (ADR 0006). |
 | `GET /v1/fragile?project=&root=&path=&limit=&cached=` | the fragile code map (`docs/design/fragile-map.md`): `{project, root, root_from, files, git, truncated, pending, indexed_at, failures, window_days, headline, more, spots: [{path, score, parts: {runtime, churn, fan_in, untested}, reasons, failures, broke_here, slow_queries, last_failure?, last_event?, last_frame?, last_line?, last_what?, events, commits, last_change?, fan_in, tested, lines, functions: [{name, line?, failures, tested}], indexed}], text}`. `root`: a folder of the project's checkout (else the newest event's); `path`: one file's detail or a folder prefix; `cached=1` never waits for indexing (`pending` says one is running); `text` is what `glint_fragile` returns. |
 | `GET /v1/codemap?project=&root=&path=&cached=` | every source file of the project's checkout (or under the folder `path`), sorted: `{project, root, root_from, git, pending, indexed_at, headline, counts: {high, medium, low}, truncated, files: [{path, level?, test?, lines?, spot?}], text}`. `level` is `high` (broke there), `medium` (on a failing stack, slow queries, or score ≥ 7) or `low` (score ≥ 5); `spot` is that file's `/v1/fragile` entry. `text` is what `glint_fragile tree=true` returns. |
@@ -227,7 +257,7 @@ Each of these needs `X-Glint: 1` (§1).
 | `POST /v1/open?event=&frame=&editor=` | opens that place in the editor (vscode, cursor, windsurf, zed, phpstorm, idea, webstorm, pycharm, sublime; default `GLINT_EDITOR`, else the first installed) |
 | `POST /v1/expect` | `{expect: [..], ordered?, no_errors?, project?, run?, after?, lookback_s?, timeout_s?}` returns `{pass, steps: [{expect, met, matched, needed, events}], failure?, events_seen, report}`. It waits until decided or timeout (syntax: `crates/glint-core/src/expect.rs`). |
 | `GET /v1/editors` | editors found on this machine, the default first |
-| `GET /v1/events?run=&kind=&level=&q=&failures=&since=&limit=` | query; `q` is full text over the kind, label, source file and every distinct key, string and number in the payload (the first 256 KB of that text); `failures=true`: program failures only (§7.1). With `project`, the names that project includes count too |
+| `GET /v1/events?run=&kind=&level=&q=&failures=&expected=&since=&limit=` | query; `expected=false` leaves out failures expected in a passing test run, `expected=true` keeps only them (with `failures` and no `expected`, they are left out); `q` is full text over the kind, label, source file and every distinct key, string and number in the payload (the first 256 KB of that text); `failures=true`: program failures only (§7.1). With `project`, the names that project includes count too |
 | `GET /v1/events/<id>` | one envelope |
 | `GET /v1/stream?filter=` (WebSocket) | live envelopes |
 | `GET /v1/agents/stats?days=7&project=&within_min=10` | what coding agents did with Glint (`glint-core/src/agents.rs`): `{since, within_min, totals, groups: [{day, project, agents: {name: {sessions, calls, hooks}}, tools: {tool: n}, calls, call_errors, calls_with_failures, result_bytes, hook_context, hook_failures, stop_guard, stop_fixed, stop_explained, failures, read, read_in_time, told, median_read_s?, failed?: [{id, run, ts, read_by?, read_s?, told}]}]}` (`failed` lists the newest 20 failures behind `failures`, so a view can link the count to them) |

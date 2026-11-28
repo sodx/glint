@@ -67,6 +67,20 @@ signature, the disk image and `latest.json`. GitHub then serves that `latest.jso
 release, and installed copies pick it up within six hours (or at once from "Check for Updates…").
 Commit the version change afterwards: `git commit -am "Release 0.1.1" && git tag v0.1.1`.
 
+The code's own repository, `sodx/glint`, gets a release for the same tag with no files: its notes
+start with a link to the downloads on `sodx/glint-releases`, then the same notes, so a link shared
+to `github.com/sodx/glint/releases/tag/v0.1.1` still leads to the disk image. The files are
+uploaded once, to `sodx/glint-releases`. That release needs the tag on `sodx/glint`; when it is
+not there yet, `--publish` says so. Push the tag, then:
+
+```bash
+app/release.sh 0.1.1 --mirror-only
+```
+
+`--mirror-only` builds nothing and needs no key: it creates the source repo's release, or updates
+its notes if it exists, taking the notes from the `sodx/glint-releases` release unless `--notes`
+gives them. `GLINT_SOURCE_REPO` names another repository.
+
 The build follows the usual settings: `CARGO_TARGET_DIR` and the release profile variables work,
 and `GLINT_SKIP_BUILD=1` reuses binaries that are already built.
 

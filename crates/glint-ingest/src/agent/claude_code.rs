@@ -178,6 +178,67 @@ pub fn decode(body: &[u8]) -> Result<Vec<IncomingEnvelope>, HookError> {
     Ok(out)
 }
 
+/// A shell command that ran tests and passed: PostToolUse of Bash with no error, not interrupted
+/// and (when Claude Code says) exit code 0. A failing command comes as PostToolUseFailure.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PassedTest {
+    /// The id its PreToolUse event was stored under: where the command started.
+    pub call_id: String,
+    pub session: String,
+    pub command: String,
+    pub cwd: Option<String>,
+}
+
+pub fn passed_test(body: &[u8]) -> Option<PassedTest> {
+    let h: Value = serde_json::from_slice(body).ok()?;
+    let s = |k: &str| h.get(k).and_then(Value::as_str).filter(|v| !v.is_empty());
+    if s("hook_event_name")? != "PostToolUse" || s("tool_name")? != "Bash" || h.get("error").is_some_and(|e| !e.is_null()) {
+        return None;
+    }
+    let r = &h["tool_response"];
+    if r["interrupted"] == true || r.get("exit_code").and_then(Value::as_i64).is_some_and(|c| c != 0) {
+        return None;
+    }
+    let command = h["tool_input"]["command"].as_str()?;
+    if !is_test_command(command) {
+        return None;
+    }
+    let session = s("session_id").unwrap_or("unknown");
+    Some(PassedTest {
+        call_id: format!("cc-{session}-{}", s("tool_use_id")?),
+        session: session.to_owned(),
+        command: clip_str(command, 500),
+        cwd: s("cwd").map(str::to_owned),
+    })
+}
+
+/// Test runners called by name.
+const RUNNERS: &[&str] = &[
+    "pytest", "py.test", "jest", "vitest", "mocha", "ava", "tap", "karma", "jasmine", "phpunit", "pest", "paratest", "phpspec",
+    "codecept", "behat", "rspec", "minitest", "nextest", "tox", "nox", "unittest", "nose2", "ctest", "playwright", "cypress",
+];
+
+/// Whether a shell command runs tests: a test runner (`pytest`, `vitest`, `phpunit`), a `test`
+/// script or subcommand (`npm test`, `npm run test:unit`, `cargo test`, `go test`, `make test`,
+/// `php artisan test`, `node --test`), or a test file (`tests/…`, `test_cart.py`,
+/// `cart.test.js`, `CartTest.php`).
+pub fn is_test_command(cmd: &str) -> bool {
+    cmd.split(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | ')' | '"' | '\'' | '`'))
+        .filter(|w| !w.is_empty())
+        .any(|w| {
+            let php_test = w.ends_with("Test.php");
+            let w = w.to_ascii_lowercase();
+            let name = w.rsplit('/').next().unwrap_or(&w);
+            RUNNERS.contains(&name)
+                || matches!(name, "test" | "tests" | "--test" | "check-tests")
+                || ["test:", "test-", "tests:", "tests-"].iter().any(|p| name.starts_with(p))
+                || name.starts_with("test_")
+                || php_test
+                || [".test.", ".spec.", "_test.", "_spec."].iter().any(|p| name.contains(p))
+                || (w.contains('/') && (w.starts_with("tests/") || w.starts_with("test/") || w.contains("/tests/") || w.contains("/test/") || w.contains("/__tests__/")))
+        })
+}
+
 fn obj(pairs: &[(&str, Value)]) -> Map<String, Value> {
     pairs.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| ((*k).to_owned(), v.clone())).collect()
 }
@@ -226,6 +287,43 @@ mod tests {
             v[k] = x.clone();
         }
         v
+    }
+
+    #[test]
+    fn test_commands_are_told_apart() {
+        for c in [
+            "npm test",
+            "npm run test:unit -- --watch=false",
+            "cargo test --release --workspace",
+            "go test ./...",
+            "cd app && pytest -x tests",
+            "python -m unittest discover",
+            "vendor/bin/phpunit --filter Cart",
+            "php artisan test",
+            "node --test",
+            "npx vitest run",
+            "node tests/check-ai.js",
+            "python test_cart.py",
+            "bun cart.test.ts",
+            "php tests/Unit/CartTest.php",
+            "make test 2>&1 | tail -20",
+        ] {
+            assert!(is_test_command(c), "{c}");
+        }
+        for c in ["npm run build", "ls -la", "cargo build --release", "python app.py", "curl http://127.0.0.1:8000/latest", "node server.js", "attestation check", "php latest.php"] {
+            assert!(!is_test_command(c), "{c}");
+        }
+    }
+
+    #[test]
+    fn only_a_passing_test_command_counts() {
+        let body = |event: &str, cmd: &str, extra: Value| serde_json::to_vec(&hook(event, json!({"tool_name": "Bash", "tool_input": {"command": cmd}, "tool_use_id": "toolu_9", "tool_response": extra}))).unwrap();
+        let t = passed_test(&body("PostToolUse", "npm test", json!({"stdout": "ok", "interrupted": false}))).unwrap();
+        assert_eq!((t.call_id.as_str(), t.command.as_str(), t.session.as_str()), ("cc-S1-toolu_9", "npm test", "S1"));
+        assert_eq!(passed_test(&body("PostToolUseFailure", "npm test", json!({}))), None);
+        assert_eq!(passed_test(&body("PostToolUse", "npm test", json!({"interrupted": true}))), None);
+        assert_eq!(passed_test(&body("PostToolUse", "npm test", json!({"exit_code": 1}))), None);
+        assert_eq!(passed_test(&body("PostToolUse", "npm run build", json!({}))), None);
     }
 
     #[test]

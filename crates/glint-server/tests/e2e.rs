@@ -399,3 +399,52 @@ async fn llm_calls_become_eval_cases_over_http() {
     let ds: Value = http.get(format!("http://{addr}/v1/evals")).send().await.unwrap().json().await.unwrap();
     assert!(ds["datasets"].as_array().unwrap().is_empty());
 }
+
+/// Phones on Wi-Fi: off until turned on, events only, the session's token on every request, and
+/// gone (with its token) when turned off.
+#[tokio::test]
+async fn phones_listener_is_opt_in_token_bound_and_events_only() {
+    let addr = start().await;
+    let c = client();
+    let base = format!("http://{addr}");
+    let off: Value = c.get(format!("{base}/v1/devices")).send().await.unwrap().json().await.unwrap();
+    assert_eq!(off["enabled"], false);
+    // Programs on this machine only: without X-Glint the switch is refused.
+    let page = reqwest::Client::new().post(format!("{base}/v1/devices")).json(&json!({"enabled": true})).send().await.unwrap();
+    assert_eq!(page.status(), 403);
+
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let on: Value = c.post(format!("{base}/v1/devices")).json(&json!({"enabled": true, "port": port})).send().await.unwrap().json().await.unwrap();
+    assert_eq!(on["enabled"], true);
+    let token = on["token"].as_str().unwrap().to_owned();
+    assert_eq!(token.len(), 32);
+    let info: Value = c.get(format!("{base}/v1/info")).send().await.unwrap().json().await.unwrap();
+    assert_eq!(info["devices"]["enabled"], true);
+    assert!(info["devices"].get("token").is_none(), "{info}");
+
+    // As a phone would: by IP, with no Glint client headers of its own.
+    let phone = reqwest::Client::new();
+    let url = format!("http://127.0.0.1:{port}/v1/events");
+    let event = json!([{"kind": "core.value", "payload": {"value": "from a phone"}}]);
+    let no_token = phone.post(&url).header("x-glint", "1").json(&event).send().await.unwrap();
+    assert_eq!(no_token.status(), 401);
+    let wrong = phone.post(&url).header("x-glint", "1").header("x-glint-token", "0".repeat(32)).json(&event).send().await.unwrap();
+    assert_eq!(wrong.status(), 401);
+    let no_header = phone.post(&url).header("x-glint-token", &token).json(&event).send().await.unwrap();
+    assert_eq!(no_header.status(), 401);
+    let ok = phone.post(&url).header("x-glint", "1").header("x-glint-token", &token).json(&event).send().await.unwrap();
+    assert_eq!(ok.status(), 202);
+    let read = phone.get(&url).header("x-glint", "1").header("x-glint-token", &token).send().await.unwrap();
+    assert_eq!(read.status(), 403);
+    let settings = phone.get(format!("http://127.0.0.1:{port}/v1/settings")).header("x-glint", "1").header("x-glint-token", &token).send().await.unwrap();
+    assert_eq!(settings.status(), 403);
+    let lan = phone.post(&url).header("host", format!("192.168.1.20:{port}")).header("x-glint", "1").header("x-glint-token", &token).json(&event).send().await.unwrap();
+    assert_eq!(lan.status(), 202, "a phone names this machine by its LAN address");
+
+    let st: Value = c.get(format!("{base}/v1/devices")).send().await.unwrap().json().await.unwrap();
+    assert_eq!(st["accepted"], 2);
+    let off: Value = c.post(format!("{base}/v1/devices")).json(&json!({"enabled": false})).send().await.unwrap().json().await.unwrap();
+    assert_eq!(off["enabled"], false);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(phone.post(&url).header("x-glint", "1").header("x-glint-token", &token).json(&event).send().await.is_err(), "stopped listening");
+}

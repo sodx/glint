@@ -66,15 +66,31 @@ Framework integrations with no code, hooked in by the global shims: Laravel (`sd
 via an `env()` defined before Laravel's), Django, Flask, FastAPI, SQLAlchemy, requests and httpx
 (`sdks/python/glint/_frameworks.py`, via a `sys.meta_path` hook), Node servers, Express, Next.js,
 fetch, pg, mysql2 and node:sqlite (`sdks/js/src/frameworks.js`), plus a Vite plugin
-(`sdks/js/src/vite.js`). One run per request with a `core.measure` root; manifest in
+(`sdks/js/src/vite.js`), and React Native/Expo through Metro (`withGlint()` in
+`sdks/js/src/metro.cjs` appends `react-native-core.js` to InitializeCore in dev bundles only; it
+reaches glintd at 127.0.0.1 or 10.0.2.2; phones on Wi-Fi only through the opt-in phones listener,
+`glint-server::devices`, token per session, PROTOCOL §1.1). One run per request with a `core.measure` root; manifest in
 `docs/mappings/frameworks.md`; `python3 examples/frameworks/check.py` checks them live.
+
+Electron (`sdks/js/src/electron.js`, loaded by global.mjs when `process.versions.electron` is set;
+dev only, Electron honours NODE_OPTIONS unpackaged): main-process rejections and crashed helpers, a
+session preload (`electron-preload.cjs`) that runs the browser script in every renderer of the
+app's own pages with events sent over IPC to main, a run per process (`origin.thread` main,
+renderer, utility). `glint run` (`crates/glint-cli/src/run.rs`) runs a program in its own process
+group, hidden for Electron (`GLINT_ELECTRON_HIDDEN`, temp userData), stops its tree at the time
+limit and sums up its failures by pid; `check.py electron electron-vite` checks both live.
+`glint run` and `glint env` need no install: `run::kit` unpacks the SDKs embedded in `glint` into
+`~/Library/Caches/glint/sdk-<version>-<hash>` and `run::program_env` sets NODE_OPTIONS, PYTHONPATH,
+PHP_INI_SCAN_DIR for that command only. Origins skip forwarding wrappers (`pickFrame` in
+sdks/js/src/index.js: the frame's source line forwards its args, or `GLINT_ORIGIN_SKIP`) and keep
+callers in `origin.stack`.
 
 Test runs and handled errors with no project edits (`docs/capture.md`): pytest, unittest
 (`sdks/python/glint/_tests.py`), jest, vitest, mocha, `node --test` (`sdks/js/src/tests.js`) and
 PHPUnit 10+ (`sdks/php/src/PHPUnit.php`) send each failing test as `core.exception` labelled
 `test failed` with `payload.test`, and one root `core.measure` summary that names the run (run kind
-`test`); runners share their run through `GLINT_RUN`. `glint run -- <cmd>` (JUnit XML, then FAIL
-lines), `glint junit`, `glint tail <log>` (`crates/glint-cli/src/{testrun,tail,stack}.rs`). Errors
+`test`); runners share their run through `GLINT_RUN`. `glint run` also groups a test command's run and
+reads JUnit XML, then FAIL lines, `glint junit`, `glint tail <log>` (`crates/glint-cli/src/{testrun,tail,stack}.rs`). Errors
 a program catches and logs carry `meta.handled` (Python logging, Node console.error/pino/winston/
 electron-log, `Glint\MonologHandler`).
 

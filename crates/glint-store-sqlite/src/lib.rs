@@ -11,7 +11,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use glint_core::agents::{Activity, EventRead, Failure};
 use glint_core::evals::{DatasetSummary, EvalCase, Label};
 use glint_core::grouping::{self, ProjectPrefs};
-use glint_core::{Problem, ProblemFilter, Query, RunFilter, RunSummary, Store, StoreError};
+use glint_core::{Problem, ProblemFilter, Query, RunFilter, RunSummary, Store, StoreError, TestFailure, TestRun, TestRunFilter};
 use glint_protocol::Envelope;
 use rusqlite::{Connection, OpenFlags, params_from_iter, types::Value as Sql};
 use serde_json::Value;
@@ -89,7 +89,37 @@ fn migrate(c: &Connection) -> rusqlite::Result<()> {
     if version < 2 {
         migrate_v2(c)?;
     }
+    if version < 3 {
+        migrate_v3(c)?;
+    }
     Ok(())
+}
+
+/// Schema version 3: failures expected in a passing test run. `events.expected` holds the test
+/// run's id (also in the body as `meta.expected`); `test_runs` keeps the test commands that passed
+/// (`glint_core::TestRun`). Nothing existing changes.
+fn migrate_v3(c: &Connection) -> rusqlite::Result<()> {
+    let tx = c.unchecked_transaction()?;
+    let cols: Vec<String> = tx.prepare("PRAGMA table_info(events)")?.query_map([], |r| r.get(1))?.collect::<Result<_, _>>()?;
+    if !cols.iter().any(|c| c == "expected") {
+        tx.execute_batch("ALTER TABLE events ADD COLUMN expected TEXT")?;
+    }
+    tx.execute_batch(
+        "CREATE INDEX IF NOT EXISTS events_expected ON events (expected) WHERE expected IS NOT NULL;
+         CREATE TABLE IF NOT EXISTS test_runs (
+             id      TEXT PRIMARY KEY,
+             project TEXT NOT NULL,
+             command TEXT NOT NULL,
+             cwd     TEXT,
+             started TEXT NOT NULL,
+             ended   TEXT NOT NULL,
+             source  TEXT NOT NULL,
+             session TEXT
+         );
+         CREATE INDEX IF NOT EXISTS test_runs_project ON test_runs (project, ended);
+         PRAGMA user_version = 3;",
+    )?;
+    tx.commit()
 }
 
 /// Schema version 2: events from inline code (a heredoc, `python -c`, `node -e`, `php -r`) that
@@ -349,7 +379,8 @@ impl SqliteStore {
             conn.execute_batch(
                 "DELETE FROM agent_reads WHERE activity IN (SELECT seq FROM agent_activity
                      WHERE ts < COALESCE((SELECT min(ts) FROM events), '9999'));
-                 DELETE FROM agent_activity WHERE ts < COALESCE((SELECT min(ts) FROM events), '9999');",
+                 DELETE FROM agent_activity WHERE ts < COALESCE((SELECT min(ts) FROM events), '9999');
+                 DELETE FROM test_runs WHERE ended < COALESCE((SELECT min(ts) FROM events), '9999');",
             )
             .map_err(backend)?;
         }
@@ -433,6 +464,11 @@ impl Store for SqliteStore {
         if q.failures {
             sql.push_str(" AND sig IS NOT NULL");
         }
+        match q.expected_filter() {
+            Some(false) => sql.push_str(" AND expected IS NULL"),
+            Some(true) => sql.push_str(" AND expected IS NOT NULL"),
+            None => {}
+        }
         if let Some(r) = &q.run {
             sql.push_str(" AND run = ?");
             args.push(Sql::Text(r.clone()));
@@ -504,9 +540,10 @@ impl Store for SqliteStore {
                              json_extract(f.body, '$.meta.label')),
                     g.agent, json_extract(f.body, '$.origin.cwd'), json_extract(f.body, '$.origin.host'),
                     json_extract(f.body, '$.origin.pid'), json_extract(f.body, '$.origin.runtime'),
-                    json_extract(f.body, '$.origin.worktree')
+                    json_extract(f.body, '$.origin.worktree'), g.expected
              FROM (SELECT run, MAX(project) AS project, MIN(ts) AS first, MAX(ts) AS last,
-                          COUNT(*) AS n, SUM(sig IS NOT NULL) AS errors, MAX(seq) AS last_seq,
+                          COUNT(*) AS n, SUM(sig IS NOT NULL AND expected IS NULL) AS errors,
+                          SUM(expected IS NOT NULL) AS expected, MAX(seq) AS last_seq,
                           MIN(seq) AS first_seq, MIN(agent) AS agent
                    FROM events
                    WHERE kind NOT IN ('core.update', 'ctl.resume'){filter}
@@ -539,6 +576,7 @@ impl Store for SqliteStore {
                         pid: r.get::<_, Option<i64>>(13)?.and_then(|p| u32::try_from(p).ok()),
                         runtime: r.get(14)?,
                         worktree: r.get(15)?,
+                        expected: r.get::<_, Option<i64>>(16)?.unwrap_or(0).try_into().unwrap_or(0),
                         kind: String::new(),
                     };
                     s.kind = grouping::run_kind(&s).to_owned();
@@ -562,6 +600,7 @@ impl Store for SqliteStore {
             filter.push_str(" AND sig = ?");
             args.push(Sql::Text(sig.clone()));
         }
+        filter.push_str(if f.expected { " AND expected IS NOT NULL" } else { " AND expected IS NULL" });
         let group = if f.projects.is_empty() { "project, sig" } else { "sig" };
         args.push(Sql::Integer(i64::try_from(f.limit.max(1)).unwrap_or(i64::MAX)));
         let sql = format!(
@@ -607,7 +646,7 @@ impl Store for SqliteStore {
     fn problem_keys(&self, since: DateTime<Utc>) -> Result<Vec<(String, String)>, StoreError> {
         let since = since.to_rfc3339_opts(SecondsFormat::Micros, true);
         self.read(|conn| {
-            let mut st = conn.prepare_cached("SELECT DISTINCT project, sig FROM events WHERE sig IS NOT NULL AND ts >= ?1").map_err(backend)?;
+            let mut st = conn.prepare_cached("SELECT DISTINCT project, sig FROM events WHERE sig IS NOT NULL AND expected IS NULL AND ts >= ?1").map_err(backend)?;
             let rows = st.query_map([&since], |r| Ok((r.get(0)?, r.get(1)?))).map_err(backend)?;
             rows.collect::<Result<_, _>>().map_err(backend)
         })
@@ -930,6 +969,112 @@ impl Store for SqliteStore {
         }
         Ok(n)
     }
+
+    fn mark_test_run(&self, t: &TestRun, projects: &[String]) -> Result<u64, StoreError> {
+        // Failures between the command's start and end, in a run that began after it started: a
+        // process the test command ran. A server that was already up keeps its failures.
+        let mut args = vec![Sql::Text(t.id.clone()), Sql::Text(t.id.clone()), Sql::Text(t.started.clone()), Sql::Text(t.ended.clone())];
+        let filter = in_projects("e.project", projects, &mut args);
+        args.push(Sql::Text(t.started.clone()));
+        let sql = format!(
+            "UPDATE events SET expected = ?, body = json_set(body, '$.meta.expected', ?)
+             WHERE seq IN (SELECT e.seq FROM events e
+                           WHERE e.sig IS NOT NULL AND e.expected IS NULL AND e.agent = 0
+                             AND e.ts >= ? AND e.ts <= ?{filter}
+                             AND NOT EXISTS (SELECT 1 FROM events o WHERE o.run = e.run AND o.ts < ?))"
+        );
+        let conn = self.writer.lock().unwrap_or_else(|p| p.into_inner());
+        let tx = conn.unchecked_transaction().map_err(backend)?;
+        let n = tx.execute(&sql, params_from_iter(args)).map_err(backend)?;
+        if n > 0 {
+            tx.execute(
+                "INSERT OR REPLACE INTO test_runs (id, project, command, cwd, started, ended, source, session)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                rusqlite::params![t.id, t.project, t.command, t.cwd, t.started, t.ended, t.source, t.session],
+            )
+            .map_err(backend)?;
+        }
+        tx.commit().map_err(backend)?;
+        Ok(n as u64)
+    }
+
+    fn test_runs(&self, f: &TestRunFilter) -> Result<Vec<TestRun>, StoreError> {
+        let mut args: Vec<Sql> = Vec::new();
+        let mut filter = in_projects("t.project", &f.projects, &mut args);
+        if let Some(id) = &f.id {
+            filter.push_str(" AND t.id = ?");
+            args.push(Sql::Text(id.clone()));
+        }
+        if let Some(run) = &f.run {
+            filter.push_str(" AND EXISTS (SELECT 1 FROM events e WHERE e.expected = t.id AND e.run = ?)");
+            args.push(Sql::Text(run.clone()));
+        }
+        args.push(Sql::Integer(i64::try_from(f.limit.max(1)).unwrap_or(i64::MAX)));
+        let sql = format!(
+            "SELECT t.id, t.project, t.command, t.cwd, t.started, t.ended, t.source, t.session FROM test_runs t
+             WHERE 1 = 1{filter} ORDER BY t.ended DESC LIMIT ?"
+        );
+        self.read(|conn| {
+            let mut runs: Vec<TestRun> = {
+                let mut st = conn.prepare_cached(&sql).map_err(backend)?;
+                st.query_map(params_from_iter(args), |r| {
+                    Ok(TestRun {
+                        id: r.get(0)?,
+                        project: r.get(1)?,
+                        command: r.get(2)?,
+                        cwd: r.get(3)?,
+                        started: r.get(4)?,
+                        ended: r.get(5)?,
+                        source: r.get(6)?,
+                        session: r.get(7)?,
+                        ..TestRun::default()
+                    })
+                })
+                .map_err(backend)?
+                .collect::<Result<_, _>>()
+                .map_err(backend)?
+            };
+            let mut groups = conn
+                .prepare_cached(
+                    "SELECT g.sig, g.n, e.body FROM (SELECT sig, COUNT(*) AS n, MAX(seq) AS last_seq FROM events
+                                                     WHERE expected = ?1 GROUP BY sig) g
+                     JOIN events e ON e.seq = g.last_seq ORDER BY g.last_seq DESC",
+                )
+                .map_err(backend)?;
+            // New: no earlier passing test run of the project had it.
+            let mut before = conn
+                .prepare_cached(
+                    "SELECT EXISTS (SELECT 1 FROM events WHERE project = ?1 AND sig = ?2 AND expected IS NOT NULL
+                                    AND expected <> ?3 AND ts < ?4)",
+                )
+                .map_err(backend)?;
+            let mut run_ids = conn.prepare_cached("SELECT DISTINCT run FROM events WHERE expected = ?1").map_err(backend)?;
+            for t in &mut runs {
+                let rows: Vec<(String, i64, String)> = groups
+                    .query_map([&t.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                    .map_err(backend)?
+                    .collect::<Result<_, _>>()
+                    .map_err(backend)?;
+                for (signature, n, body) in rows {
+                    let e = decode(&body)?;
+                    let seen: bool = before.query_row(rusqlite::params![e.project, signature, t.id, t.started], |r| r.get(0)).map_err(backend)?;
+                    let (file, line) = grouping::throw_site(&e);
+                    t.failures.push(TestFailure {
+                        title: grouping::title(&e),
+                        kind: e.kind.clone(),
+                        count: n.try_into().unwrap_or(0),
+                        last_id: e.id.clone(),
+                        file,
+                        line,
+                        new: !seen,
+                        signature,
+                    });
+                }
+                t.runs = run_ids.query_map([&t.id], |r| r.get(0)).map_err(backend)?.collect::<Result<_, _>>().map_err(backend)?;
+            }
+            Ok(runs)
+        })
+    }
 }
 
 fn backend(e: rusqlite::Error) -> StoreError {
@@ -1051,7 +1196,7 @@ mod tests {
             c.execute_batch("PRAGMA user_version = 1;").unwrap();
             migrate(&c).unwrap();
             let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-            assert_eq!(v, 2);
+            assert_eq!(v, 3);
         }
         let all = s.query(&Query { limit: Some(10), ..Default::default() }).unwrap();
         let project_of = |f: &str| all.iter().find(|e| e.origin.file.as_deref() == Some(f)).map(|e| e.project.clone()).unwrap();
