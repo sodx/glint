@@ -67,6 +67,9 @@ answer = glint.pause("check the discount before charging")         # waits until
   turns markers into checks. [More](docs/call-tree.md)
 - Code in Docker, dev containers or on a server over SSH reports to the same window.
   [More](docs/docker.md)
+- React Native and Expo apps in development report errors, failed requests and markers from the
+  simulator, the emulator or a phone, with one line in `metro.config.js`.
+  [More](docs/capture.md#react-native-and-expo)
 - Passwords, tokens and keys are replaced before anything is stored. [More](docs/secrets.md)
 
 ## Coding agents
@@ -84,7 +87,7 @@ reached them. [How it works](docs/agents.md)
 | --- | --- |
 | [Install on a Mac](docs/INSTALL.md) | the app, first launch, what setup changes, uninstalling |
 | [Building from source](docs/from-source.md) | `glint install` on macOS and Linux, how the global `glint()` gets in |
-| [Errors and frameworks](docs/capture.md) | uncaught errors, the browser script, each framework and WordPress |
+| [Errors and frameworks](docs/capture.md) | uncaught errors, the browser script, each framework, React Native and WordPress |
 | [Coding agents](docs/agents.md) | MCP, Claude Code hooks, the Agents view, connecting by hand |
 | [Call tree, pauses and checks](docs/call-tree.md) | `measure`, `pause`, `glint expect` |
 | [Docker and remote machines](docs/docker.md) | `glint docker`, dev containers, SSH |

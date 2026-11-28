@@ -356,6 +356,96 @@ def vite(c: Checker) -> Result:
     return "pass" if all(x for x, _ in checks) else "fail", checks, ""
 
 
+def react_native(c: Checker) -> Result:
+    """Metro with withGlint(): the device module in development bundles only, bundling errors
+    from Metro, and the device module itself (run in Node with React Native faked) against glintd.
+    No simulator is started; docs/capture.md has the steps for one."""
+    if not (shutil.which("node") and shutil.which("npm")):
+        return "skip", [], "node or npm missing"
+    dest = os.path.join(c.work, "react-native")
+    log = os.path.join(c.work, "react-native.log")
+    if not os.path.isdir(dest):
+        shutil.copytree(os.path.join(HERE, "react-native"), dest)
+        pkg = os.path.join(dest, "package.json")
+        with open(pkg) as f:
+            text = f.read().replace("file:../../../sdks/js", "file:" + os.path.join(SDKS, "js"))
+        with open(pkg, "w") as f:
+            f.write(text)
+    if not os.path.isdir(os.path.join(dest, "node_modules")):
+        if not run(["npm", "install", "--no-audit", "--no-fund", "--loglevel=error"], dest, env=dict(os.environ, NODE_OPTIONS=""), log=log):
+            return "skip", [], "`npm install` failed (see react-native.log)"
+    # Files the app never imports, bundled on their own to make Metro fail.
+    with open(os.path.join(dest, "broken.js"), "w") as f:
+        f.write("export default function Broken() {\n  return <View>{items.map((i) => i.name}</View>;\n}\n")
+    with open(os.path.join(dest, "unresolved.js"), "w") as f:
+        f.write('import Nope from "./does-not-exist";\nexport default Nope;\n')
+    # The other way in, for apps that cannot change metro.config.js.
+    with open(os.path.join(dest, "manual.js"), "w") as f:
+        f.write('import "glint-sdk/react-native";\nimport "./index";\n')
+    port = free_port(23836)
+    env = dict(os.environ, NODE_OPTIONS="", GLINT_URL=c.glint, GLINT_PROJECT="check-rn", CI="1", EXPO_OFFLINE="1", EXPO_NO_TELEMETRY="1")
+    p = c.start([os.path.join(dest, "node_modules/.bin/expo"), "start", "--port", str(port)], dest, env, log)
+    metro = f"http://127.0.0.1:{port}"
+    checks: List[Tuple[bool, str]] = []
+    if not wait_http(metro + "/status", 120, p):
+        c.stop(p)
+        return "fail", [(False, "Metro started (see react-native.log)")], ""
+    _, dev = get(metro + "/index.bundle?platform=ios&dev=true&minify=false", timeout=600)
+    core = os.path.join(SDKS, "js/src/react-native-core.js")
+    checks.append((f'"{core}").install(' in dev and '"./Devtools/getDevServer"' in dev and f'"cwd": "{dest}"' in dev, "a development bundle runs the device module after InitializeCore"))
+    _, android = get(metro + "/index.bundle?platform=android&dev=true&minify=false", timeout=600)
+    checks.append((f'"{core}").install(' in android and '"../Utilities/Platform"' in android, "so does an Android development bundle"))
+    status, release = get(metro + "/index.bundle?platform=ios&dev=false&minify=true", timeout=600)
+    checks.append((status == 200 and len(release) > 10000 and "glint-react-native/" not in release and "react-native-core" not in release, "a release bundle has nothing of Glint"))
+    _, manual_dev = get(metro + "/manual.bundle?platform=ios&dev=true&minify=false", timeout=600)
+    status, manual_rel = get(metro + "/manual.bundle?platform=ios&dev=false&minify=true", timeout=600)
+    checks.append(("glint-sdk/src/react-native.js" in manual_dev or "sdks/js/src/react-native.js" in manual_dev, "import 'glint-sdk/react-native' bundles the module in development"))
+    checks.append((status == 200 and "glint-react-native/" not in manual_rel and "react-native-core" not in manual_rel, "and leaves nothing of Glint in a release bundle"))
+    get(metro + "/broken.bundle?platform=ios&dev=true", timeout=300)
+    get(metro + "/unresolved.bundle?platform=ios&dev=true", timeout=300)
+    evs = c.wait("check-rn", lambda e: sum(x["kind"] == "core.exception" for x in e) >= 2)
+    exc = [e for e in evs if e["kind"] == "core.exception"]
+    syntax = [e for e in exc if e["payload"].get("class") == "SyntaxError"]
+    checks.append((len(syntax) == 1 and syntax[0]["origin"].get("file", "").endswith("/broken.js") and syntax[0]["origin"].get("line") == 2, "a syntax error arrives once from Metro, with file and line"))
+    unres = [e for e in exc if "does-not-exist" in e["payload"].get("message", "")]
+    checks.append((len(unres) == 1 and unres[0]["origin"].get("file", "").endswith("/unresolved.js") and unres[0]["origin"].get("line") == 1, "an import that does not resolve arrives with its line"))
+    # A phone on Wi-Fi asks Metro for glintd's phones listener: off, then on with a token, then off.
+    def phones() -> Dict[str, Any]:
+        st, body = get(metro + "/glint/devices", timeout=10)
+        try:
+            return json.loads(body) if st == 200 else {"status": st}
+        except ValueError:
+            return {"status": st}
+    before = phones()
+    phones_port = free_port(23822)
+    req = urllib.request.Request(c.glint + "/v1/devices", data=json.dumps({"enabled": True, "port": phones_port}).encode(), headers={"x-glint": "1", "content-type": "application/json"})
+    on_state = json.loads(urllib.request.urlopen(req, timeout=10).read())
+    during = phones()
+    req = urllib.request.Request(c.glint + "/v1/devices", data=b'{"enabled": false}', headers={"x-glint": "1", "content-type": "application/json"})
+    urllib.request.urlopen(req, timeout=10).read()
+    after = phones()
+    checks.append((before == {"enabled": False} and during.get("token") == on_state.get("token") and during.get("port") == phones_port and after == {"enabled": False}, "Metro tells a phone whether glintd's phones listener is on, with its port and token"))
+    c.stop(p)
+
+    # The device side, against the same glintd.
+    out = subprocess.run(["node", os.path.join(SDKS, "js/test/react-native.mjs"), "--glint", c.glint, "--project", "check-rn-app"], capture_output=True, text=True, env=dict(os.environ, NODE_OPTIONS=""), timeout=60)
+    try:
+        device = json.loads(out.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        device = {"run": None, "results": [[False, "the device check ran: " + (out.stderr or out.stdout)[-300:]]]}
+    checks += [(bool(ok), "device: " + what) for ok, what in device["results"] if not ok]
+    evs = c.wait("check-rn-app", lambda e: sum(x["kind"] == "core.exception" for x in e) >= 4)
+    run_evs = [e for e in evs if e.get("run") == device["run"]]
+    host = {e["origin"].get("host") for e in run_evs}
+    checks.append((host == {"iOS 18.2 simulator (iPhone)"}, f"every event of the app's run names the device ({', '.join(sorted(map(str, host)))})"))
+    fatal = [e for e in run_evs if e["kind"] == "core.exception" and e.get("meta", {}).get("label") == "fatal"]
+    checks.append((len(fatal) == 1 and fatal[0]["payload"]["frames"][0]["file"] == "/proj/App.js", "an uncaught error arrives with symbolicated frames"))
+    checks.append((any(e.get("meta", {}).get("label") == "unhandled rejection" for e in run_evs), "an unhandled rejection arrives"))
+    checks.append((any(e.get("meta", {}).get("label") == "request" and "→ 500" in e["payload"]["message"] for e in run_evs), "a failed request arrives"))
+    checks.append((any(e["kind"] == "core.value" for e in run_evs), "glint() markers arrive"))
+    return "pass" if all(ok for ok, _ in checks) else "fail", checks, "no simulator started; Metro and the device module checked"
+
+
 def laravel(c: Checker) -> Result:
     if not (shutil.which("php") and shutil.which("composer")):
         return "skip", [], "php or composer missing"
@@ -552,6 +642,7 @@ FRAMEWORKS: Dict[str, Callable[[Checker], Result]] = {
     "vite": vite,
     "electron": electron,
     "electron-vite": electron_vite,
+    "react-native": react_native,
 }
 
 

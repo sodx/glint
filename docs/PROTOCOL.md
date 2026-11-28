@@ -28,6 +28,35 @@ The key words MUST, SHOULD and MAY are used as defined in RFC 2119.
   curl -H 'X-Glint: 1' 'http://127.0.0.1:23600/v1/events?level=error&limit=5'
   ```
 
+- An Android emulator reaches this machine's loopback as `10.0.2.2` (Genymotion: `10.0.3.2`), so
+  those two IP literals are accepted as `Host` on the main listener. They are not origins, and a
+  page cannot use an IP literal for DNS rebinding.
+
+### 1.1 Phones listener (opt-in)
+
+Apps on a physical device on the same Wi-Fi (React Native, docs/capture.md) cannot reach
+loopback. For them glintd can run a second listener, off by default:
+
+- It starts only when a program on this machine asks, `POST /v1/devices {"enabled": true, "port":
+  23601}` with `X-Glint: 1` (also `glint devices on` and Settings in the window), never from a
+  config file, and stops with `{"enabled": false}`, `glint devices off`, the window's Turn off, or
+  when glintd stops.
+- It listens on `0.0.0.0:<port>` and accepts any IP literal or `*.local` name with that port as
+  `Host`, since a phone names this machine by its LAN address.
+- Every start makes a new 128-bit token. Each request must carry `X-Glint: 1` and
+  `X-Glint-Token: <token>`, or gets `401`; anything but `POST /v1/events` gets `403`. Turning it
+  off ends the token.
+- `GET /v1/devices` (with `X-Glint: 1`, so programs on this machine only) answers `{enabled, port,
+  address, since, token, accepted}`; `/v1/info` has the same without the token under `devices`,
+  which the window and `glint doctor` show while it is on.
+
+The trade-off: while it is on, anyone on the network who has the token can add events, and
+coding agents read those events. Metro hands the token to the apps it serves
+(`GET /glint/devices` on Metro, from `withGlint()`), and Metro answers anyone who can reach it, so
+treat the token as known to that network while the listener is on. Nobody can read events,
+settings or files through it. Simulators, emulators and USB Android phones (`adb reverse`) never
+need it.
+
 ## 2. Sending events
 
 ```

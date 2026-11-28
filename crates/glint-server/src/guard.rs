@@ -11,6 +11,10 @@ use axum::response::{IntoResponse, Response};
 pub struct Allowlist {
     hosts: Arc<Vec<String>>,
     origins: Arc<Vec<String>>,
+    /// The phones listener on every interface (`devices.rs`): a phone names
+    /// this machine by whatever address its network gives it, so any IP literal or `*.local`
+    /// name with this port is accepted as Host. Never set for the main listener.
+    any_ip_port: Option<u16>,
 }
 
 impl Allowlist {
@@ -18,18 +22,23 @@ impl Allowlist {
         let port = addr.port();
         // host.docker.internal is how containers reach the host (Docker Desktop, or
         // `host-gateway` on Linux). A web page cannot make a browser send it as Host.
+        // 10.0.2.2 (Android emulator) and 10.0.3.2 (Genymotion) are the names an Android emulator
+        // gives this machine's loopback; its requests arrive on 127.0.0.1 with that Host. Like
+        // host.docker.internal, a page cannot use an IP literal for DNS rebinding.
         let mut hosts = vec![
             format!("127.0.0.1:{port}"),
             format!("localhost:{port}"),
             format!("[::1]:{port}"),
             format!("host.docker.internal:{port}"),
+            format!("10.0.2.2:{port}"),
+            format!("10.0.3.2:{port}"),
         ];
         if !addr.ip().is_loopback() && !addr.ip().is_unspecified() {
             hosts.push(addr.to_string());
         }
         let mut origins: Vec<String> = hosts
             .iter()
-            .filter(|h| !h.starts_with("host.docker.internal"))
+            .filter(|h| !h.starts_with("host.docker.internal") && !h.starts_with("10.0."))
             .map(|h| format!("http://{h}"))
             .collect();
         // The Tauri shell serves its own pages from `tauri://localhost` on macOS and Linux. Only
@@ -42,16 +51,38 @@ impl Allowlist {
         Self {
             hosts: Arc::new(hosts),
             origins: Arc::new(origins),
+            any_ip_port: None,
         }
     }
 
+    /// For the phones listener (`devices`, opt-in, token required). Bound to every interface, it
+    /// also answers to any IP literal or `*.local` name with its port: phones on the same Wi-Fi
+    /// reach this machine by its LAN address, which changes from network to network.
+    pub fn for_remote(addr: SocketAddr) -> Self {
+        let mut a = Self::for_addr(addr);
+        if addr.ip().is_unspecified() {
+            a.any_ip_port = Some(addr.port());
+        }
+        a
+    }
+
     fn host_ok(&self, host: &str) -> bool {
-        self.hosts.iter().any(|h| h.eq_ignore_ascii_case(host))
+        self.hosts.iter().any(|h| h.eq_ignore_ascii_case(host)) || self.any_ip_port.is_some_and(|port| lan_host(host, port))
     }
 
     fn origin_ok(&self, origin: &str) -> bool {
         self.origins.iter().any(|o| o.eq_ignore_ascii_case(origin))
     }
+}
+
+/// `192.168.1.20:23601`, `[fe80::1]:23601` or `mac.local:23601`, with exactly this port.
+fn lan_host(host: &str, port: u16) -> bool {
+    let Some((name, p)) = host.rsplit_once(':') else { return false };
+    if p.parse::<u16>().ok() != Some(port) {
+        return false;
+    }
+    let bare = name.strip_prefix('[').and_then(|n| n.strip_suffix(']')).unwrap_or(name);
+    bare.parse::<std::net::IpAddr>().is_ok() || (name.len() > ".local".len() && name.to_ascii_lowercase().ends_with(".local") && !name.contains(['/', '@']))
 }
 
 /// A page served by a local development server: `http(s)://localhost`, `127.0.0.1`, `[::1]`,
@@ -264,6 +295,31 @@ mod tests {
         }
         let a = Allowlist::for_addr("172.17.0.1:23600".parse().unwrap());
         assert!(a.host_ok("host.docker.internal:23600") && a.host_ok("172.17.0.1:23600"));
+    }
+
+    #[test]
+    fn android_emulator_names_this_machine_10_0_2_2() {
+        let a = Allowlist::for_addr("127.0.0.1:23600".parse().unwrap());
+        assert!(a.host_ok("10.0.2.2:23600") && a.host_ok("10.0.3.2:23600"));
+        assert!(!a.host_ok("10.0.2.2:80") && !a.host_ok("10.0.2.3:23600") && !a.host_ok("192.168.1.20:23600"));
+        // Not an origin: a page cannot claim one of them.
+        assert!(!a.origin_ok("http://10.0.2.2:23600"));
+    }
+
+    #[test]
+    fn remote_listener_on_every_interface_takes_lan_names() {
+        let any = Allowlist::for_remote("0.0.0.0:23601".parse().unwrap());
+        for ok in ["192.168.1.20:23601", "10.0.0.7:23601", "[fe80::1]:23601", "Stepans-Mac.local:23601", "127.0.0.1:23601"] {
+            assert!(any.host_ok(ok), "{ok}");
+        }
+        for no in ["192.168.1.20:23600", "evil.example:23601", "192.168.1.20", ".local:23601", "rebind.example.local.evil.com:23601", "a@b.local:23601"] {
+            assert!(!any.host_ok(no), "{no}");
+        }
+        // On one address, and the main listener, stay as strict as before.
+        let one = Allowlist::for_remote("192.168.1.20:23601".parse().unwrap());
+        assert!(one.host_ok("192.168.1.20:23601") && !one.host_ok("192.168.1.21:23601"));
+        let main = Allowlist::for_addr("127.0.0.1:23600".parse().unwrap());
+        assert!(!main.host_ok("192.168.1.20:23600") && !main.host_ok("mac.local:23600"));
     }
 
     #[test]

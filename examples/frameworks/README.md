@@ -22,6 +22,7 @@ python3 examples/frameworks/check.py --keep /tmp/fw   # keep the installs and re
 
 The Electron checks never open a window: they run the app hidden, once as `electron .` with the
 shim in `NODE_OPTIONS` and once under `glint run`.
+| `react-native/` | node, npm | expo, react-native (Metro only: no simulator is started) |
 
 It needs a glintd binary (`cargo build --release -p glintd`, or `--glintd PATH`), and never
 touches your own glintd, `~/.glint` or shell profile.

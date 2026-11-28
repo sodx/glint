@@ -7,11 +7,29 @@
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
   "exports": {
-    ".": { "types": "./src/index.d.ts", "default": "./src/index.js" },
-    "./vite": { "default": "./src/vite.js" }
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./vite": {
+      "default": "./src/vite.js"
+    },
+    "./react-native": {
+      "types": "./src/react-native.d.ts",
+      "default": "./src/react-native.js"
+    },
+    "./metro": {
+      "default": "./src/metro.cjs"
+    },
+    "./package.json": "./package.json"
   },
-  "engines": { "node": ">=18" },
-  "files": ["src"],
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "src",
+    "react-native.js"
+  ],
   "license": "MIT OR Apache-2.0",
   "scripts": {
     "conformance": "glint conformance -- node conformance.mjs"

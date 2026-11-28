@@ -531,6 +531,23 @@ export default { plugins: [glint()] };""", "js")}
 {cmd("glint run --timeout 20 -- npm start")}
 <p>Windows stay hidden and unfocused, the app stays out of the Dock, an uncaught main-process error goes to the terminal instead of a dialog box, and <code>userData</code> is a temporary folder, so it runs next to your own copy. At the time limit, on Ctrl-C or when it exits, Glint stops only the processes the program started. The exit status is the program's when it failed, else 1 when Glint recorded a failure, else 0. <code>--show</code> leaves the windows alone.</p>
 """))
+    s.append(("d-rn", "React Native", f"""
+<h2>React Native</h2>
+<p>An Expo or React Native app in development reports uncaught errors, unhandled promise rejections, <code>console.error</code> and <code>console.warn</code>, failed <code>fetch</code> and XHR requests, and <code>glint()</code> markers. Stacks are mapped back to your source files by Metro, and each event names the platform and device, such as <code>iOS 18.2 simulator (iPhone)</code>. Syntax errors and imports that do not resolve, the red box, come from Metro itself with the file and line. A release build has nothing of Glint in it.</p>
+{code("""// metro.config.js
+const {{ getDefaultConfig }} = require("expo/metro-config"); // bare React Native: @react-native/metro-config
+const {{ withGlint }} = require("glint-sdk/metro"); // npm i -D ~/.glint/sdk/js
+
+module.exports = withGlint(getDefaultConfig(__dirname));""", "js")}
+<p>Restart Metro after changing its config. If you cannot change <code>metro.config.js</code>, put <code>import "glint-sdk/react-native";</code> on the first line of <code>index.js</code> instead.</p>
+<table class="ref">
+<tr><td>iOS simulator</td><td>works as is: it shares this Mac's network</td></tr>
+<tr><td>Android emulator</td><td>works as is: the app reaches glintd at <code>10.0.2.2</code>. Metro also runs <code>adb reverse tcp:23600 tcp:23600</code> for attached devices.</td></tr>
+<tr><td>Android phone on USB</td><td>works after <code>adb reverse</code>, which Metro runs when it starts; run it again for a phone plugged in later. Prefer this to Wi-Fi.</td></tr>
+<tr><td>iPhone, or a phone on Wi-Fi</td><td>needs the phones listener: <code>glint devices on</code>, or Settings, Phones on Wi-Fi. It listens on every network of this Mac with a new token that Metro hands to the app, takes events only, and runs until you turn it off or glintd stops; a line in this window says so while it is on. Anyone on that network who asks Metro for the token can then add events, which your agents read, so turn it off when you are done.</td></tr>
+</table>
+<p>Hermes does not let a program read its own local variables, so exceptions arrive without frame values; put <code>glint(value)</code> where you need one.</p>
+"""))
     s.append(("d-tree", "Call tree", f"""
 <h2>Call tree and timing</h2>
 <p>Wrap work in <code>measure()</code> and everything it sends nests under it. A checkout request then reads <code>checkout → load order → select …</code> instead of a flat list. Click the arrow left of a row to fold it. The bars on the right are a small waterfall: where in the run each piece started and how long it took. OpenTelemetry spans nest the same way.</p>

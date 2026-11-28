@@ -435,3 +435,15 @@ fn a_php_crash_carries_the_failing_calls_arguments() {
     assert_eq!(frames[1]["vars"]["$password"], "[redacted]", "{exc}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// The React Native module, run in Node with React Native's globals, Metro's symbolicate and
+/// glintd faked (`sdks/js/test/react-native.mjs`).
+#[test]
+fn react_native_module_reports_what_an_app_does() {
+    if !has("node") {
+        return eprintln!("skipping: node not installed");
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = Command::new("node").arg("sdks/js/test/react-native.mjs").current_dir(&root).env_remove("NODE_OPTIONS").output().unwrap();
+    assert!(out.status.success(), "{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+}

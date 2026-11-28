@@ -161,6 +161,19 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Let phones on Wi-Fi send events (React Native apps on a physical device), or stop that.
+    ///
+    /// `on` starts a listener on every network of this Mac with a new token, which Metro hands to
+    /// the app; it only takes events, each with the token. It lasts until `off` or glintd stops.
+    /// USB Android phones need none of this: `adb reverse tcp:23600 tcp:23600`.
+    Devices {
+        /// on, off or status (default).
+        #[arg(default_value = "status", value_parser = ["on", "off", "status"])]
+        action: String,
+        /// Port for `on`.
+        #[arg(long, default_value_t = 23601)]
+        port: u16,
+    },
     /// Check that glintd is reachable and glint() is available in each language.
     Doctor {
         /// Also print the result as one machine-readable line, `GLINT_JSON:[…]`.
@@ -425,6 +438,31 @@ impl Setup {
     }
 }
 
+fn devices_cmd(url: &str, action: &str, port: u16) -> Result<(), String> {
+    let agent = client::builder().timeout(std::time::Duration::from_secs(5)).build();
+    let at = format!("{}/v1/devices", url.trim_end_matches('/'));
+    let res = match action {
+        "on" => agent.post(&at).send_json(serde_json::json!({ "enabled": true, "port": port })),
+        "off" => agent.post(&at).send_json(serde_json::json!({ "enabled": false })),
+        _ => agent.get(&at).call(),
+    };
+    let v: serde_json::Value = match res {
+        Ok(r) => r.into_json().map_err(|e| e.to_string())?,
+        Err(ureq::Error::Status(_, r)) => return Err(r.into_string().unwrap_or_default()),
+        Err(e) => return Err(format!("glintd not reachable at {url} ({e}). Is glintd running?")),
+    };
+    if v["enabled"].as_bool() == Some(true) {
+        let addr = v["address"].as_str().unwrap_or("this Mac's LAN address");
+        println!("Phones on this network can send events to {addr}:{} ({} so far).", v["port"], v["accepted"]);
+        println!("Each request needs this session's token, which Metro (withGlint) passes to the app; nothing can be read there.");
+        println!("Anyone on this network who gets the token (Metro serves it to the app) can add events. Stop with: glint devices off");
+    } else {
+        println!("Off: glintd listens on this Mac only. Simulators and emulators work anyway; USB Android phones need `adb reverse tcp:23600 tcp:23600`.");
+        println!("For a phone on Wi-Fi (an iPhone, or Android without USB): glint devices on");
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn docker_cmd(
     url: &str,
@@ -525,6 +563,7 @@ fn main() -> ExitCode {
             s.args(&cli.url).and_then(|a| setup(&install::uninstall(&a), dry, "", json))
         }
         Command::Docker { run, devcontainer, ssh, lang, app_dir, dir, project } => docker_cmd(&cli.url, run, devcontainer, ssh, lang, app_dir, dir, project),
+        Command::Devices { action, port } => devices_cmd(&cli.url, &action, port),
         Command::Doctor { json } => Setup { only: vec![], dry_run: false, php_ini_dir: None, shell_profile: None, json }
             .args(&cli.url)
             .and_then(|a| setup(&install::doctor(&a, &cli.url), false, "", json)),
