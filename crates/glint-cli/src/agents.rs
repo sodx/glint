@@ -151,9 +151,34 @@ fn found(a: &Args, folder: &Path, apps: &[&str], commands: &[&str]) -> Option<St
     (!how.is_empty()).then(|| how.join(", "))
 }
 
+/// How Claude Code was found: its folder (~/.claude) or command, the desktop app, or the VS Code,
+/// Cursor or Windsurf extension (`anthropic.claude-code-<version>`). Someone who uses only the
+/// extension has no `claude` on PATH.
+fn claude_found(a: &Args) -> Option<String> {
+    let mut how: Vec<String> = found(a, &a.home.join(".claude"), &["Claude"], &["claude"]).into_iter().collect();
+    for dir in [".vscode/extensions", ".cursor/extensions", ".windsurf/extensions", ".vscode-insiders/extensions"] {
+        let dir = a.home.join(dir);
+        let ext = fs::read_dir(&dir).into_iter().flatten().flatten().find(|e| e.file_name().to_string_lossy().starts_with("anthropic.claude-code"));
+        if let Some(e) = ext {
+            how.push(format!("extension {}", e.path().display()));
+        }
+    }
+    (!how.is_empty()).then(|| how.join(", "))
+}
+
+/// Glint's MCP server at Claude Code's user scope: in ~/.claude.json, else as `claude mcp get`
+/// says (when the command is there and probing is on).
+fn claude_has_glint(a: &Args) -> bool {
+    let in_file = fs::read_to_string(a.home.join(".claude.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .is_some_and(|v| v.get("mcpServers").and_then(|s| s.get(NAME)).is_some());
+    in_file || (a.probe && claude(a, &["mcp", "get", NAME]).is_some_and(|o| o.status.success()))
+}
+
 /// Every agent Glint knows, and how each was found (for `glint report`).
 pub fn detected(a: &Args) -> Vec<(&'static str, Option<String>)> {
-    let mut v = vec![("Claude Code", found(a, &a.home.join(".claude"), &[], &["claude"]))];
+    let mut v = vec![("Claude Code", claude_found(a))];
     let vscode = vscode_dir(a);
     v.push(("Cursor", found(a, &a.home.join(".cursor"), &["Cursor"], &["cursor"])));
     v.push(("VS Code", found(a, &vscode, &["Visual Studio Code"], &["code"])));
@@ -330,7 +355,7 @@ fn remove_hooks(root: &mut Map<String, Value>) -> bool {
 
 fn install_claude(a: &Args, steps: &mut Vec<Step>) {
     let settings = a.home.join(".claude/settings.json");
-    if !installed(a, &a.home.join(".claude"), &[], &["claude"]) {
+    if claude_found(a).is_none() {
         return; // no Claude Code here
     }
     let has_cli = claude(a, &["--version"]).is_some_and(|o| o.status.success());
@@ -444,8 +469,10 @@ pub fn uninstall(a: &Args) -> Vec<Step> {
 pub fn doctor(a: &Args) -> Vec<Step> {
     let mut found = Vec::new();
     let mut missing = Vec::new();
-    if let Some(o) = installed(a, &a.home.join(".claude"), &[], &["claude"]).then(|| claude(a, &["mcp", "get", NAME])).flatten() {
-        if o.status.success() { found.push("Claude Code".to_owned()) } else { missing.push("Claude Code".to_owned()) }
+    // Found by its folder, extension or app even without the `claude` command (the VS Code
+    // extension alone): then it is listed as set up or not, never left out.
+    if claude_found(a).is_some() {
+        if claude_has_glint(a) { found.push("Claude Code".to_owned()) } else { missing.push("Claude Code".to_owned()) }
     }
     for ag in json_agents(a) {
         if !ag.present {
@@ -489,6 +516,30 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn claude_code_as_an_extension_only_is_found_and_doctor_names_it() {
+        let text = |d: Vec<Step>| match &d[0].result {
+            Ok(t) | Err(t) => t.clone(),
+        };
+        let home = sandbox("claude-ext");
+        let a = args(&home);
+        assert_eq!(claude_found(&a), None);
+        fs::create_dir_all(home.join(".vscode/extensions/anthropic.claude-code-2.1.3-darwin-arm64")).unwrap();
+        assert!(claude_found(&a).is_some_and(|h| h.contains("extension")));
+        let t = text(doctor(&a));
+        assert!(t.contains("not set up in Claude Code"), "{t}");
+        // Set up at user scope (what `claude mcp add --scope user` writes).
+        fs::write(home.join(".claude.json"), r#"{"mcpServers":{"glint":{"type":"http","url":"http://127.0.0.1:23600/mcp"}}}"#).unwrap();
+        let t = text(doctor(&a));
+        assert!(t.contains("set up in Claude Code") && !t.contains("not set up"), "{t}");
+        // ~/.claude alone counts too, with no command on PATH.
+        let home2 = sandbox("claude-dir");
+        fs::create_dir_all(home2.join(".claude")).unwrap();
+        assert!(text(doctor(&args(&home2))).contains("not set up in Claude Code"));
+        let _ = fs::remove_dir_all(home);
+        let _ = fs::remove_dir_all(home2);
     }
 
     #[test]
