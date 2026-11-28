@@ -352,6 +352,7 @@ pub async fn run(hub: &crate::Hub, x: Expectation, s: Scope) -> Result<Verdict, 
             after: s.after.clone(),
             before: None,
             limit: Some(crate::Query::MAX_LIMIT),
+            ..Default::default()
         })
         .await?;
     let cutoff = chrono::Utc::now() - chrono::Duration::seconds(i64::try_from(s.lookback_s.unwrap_or(30)).unwrap_or(30));

@@ -66,6 +66,7 @@ async fn main() -> Result<()> {
     let store = Arc::new(store);
     let (hub, writer) = Hub::start(store.clone(), HubConfig::default());
     hub.set_redactor(redactor(&settings));
+    hub.set_system_crashes(settings.system_crashes);
     if !settings.redact {
         tracing::warn!("secrets redaction is off: passwords and tokens in events are stored as sent");
     }
@@ -353,6 +354,7 @@ impl glint_server::Admin for Admin {
         file_view.save()?;
         glint_server::set_default_editor(Some(next.editor.clone()));
         self.hub.set_redactor(redactor(&next));
+        self.hub.set_system_crashes(next.system_crashes);
         *self.settings.write().unwrap_or_else(|p| p.into_inner()) = next;
         tracing::info!(?changes, "settings changed");
         Ok(glint_server::Admin::settings(self))

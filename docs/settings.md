@@ -9,6 +9,31 @@ which editor files open in, and whether agents hear about failures. It saves to
 `~/.glint/config.toml`, which you can also edit by hand; an environment variable of the same name
 wins over both.
 
+Crashes of system tools are not recorded: an exception whose every frame is system code (Homebrew,
+`/usr`, `/System`, `/Library`, interpreter installations such as `~/.pyenv/versions` or
+`Python.framework`) is a tool crashing on its own, not your program. Turn on **Record crashes of
+system tools** in Settings (`system_crashes`, `GLINT_SYSTEM_CRASHES`) to keep them. A script of
+yours that fails inside the standard library is always recorded, in your project.
+
+## Projects, problems and runs
+
+A project is a git repository: every linked worktree of a repository is the same project. Events
+from a folder outside any repository go to a project named after the folder, listed under
+**Elsewhere** at the bottom of the project menu, folded. A web server process that served a folder
+and a subfolder of it (a WordPress site and its `wp-admin`) is one project. Projects with only
+coding-agent sessions in them are not in the menu: agent sessions live in the Agents view. The menu
+lists projects active this week first, then older ones, each with its open problems and last
+activity; pin one to keep it on top, hide one you do not want to see, or clear one to delete its
+events.
+
+Inside a project, **Problems** groups failures by signature: an exception's class and the line of
+your code it came from, else the message with its numbers and quoted values left out and where it
+was reported. Twelve identical errors are one problem that says "12 times in 12 runs", with when
+it was first and last seen and a button to open the newest. **Runs** lists runs grouped by what
+they are: requests, jobs and workers, scripts and tests, browser pages. A coding agent's failed tool
+call (a `Bash` command that exited 1) is never a program failure: it does not turn the status line
+or the tray red and is not a problem.
+
 When something does not work, **Save diagnostics report** in Settings (or `glint report`) writes one file
 to your Downloads folder with versions, what setup found, its log and glintd's log. Nothing is
 sent anywhere; you pass the file on yourself.

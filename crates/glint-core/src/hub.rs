@@ -9,7 +9,9 @@ use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout_at};
 
 use crate::control::{Control, PauseInfo, Resolution, ResolveError};
-use crate::{Normaliser, Query, RunSummary, Store, StoreError};
+use crate::grouping::{Catalog, ProjectPrefs};
+use crate::project::ProjectResolver;
+use crate::{Normaliser, Problem, ProblemFilter, Query, RunFilter, RunSummary, Store, StoreError};
 
 #[derive(Debug, Clone)]
 pub struct HubConfig {
@@ -47,7 +49,17 @@ struct Inner {
     bus: broadcast::Sender<Arc<Envelope>>,
     normaliser: Mutex<Normaliser>,
     control: Control,
+    /// Crashes of system tools are dropped unless this is on (settings: `system_crashes`).
+    system_crashes: std::sync::atomic::AtomicBool,
+    /// The project catalog, rebuilt when older than [`CATALOG_TTL`].
+    catalog: Mutex<Option<(std::time::Instant, Arc<Catalog>)>>,
+    resolver: Arc<Mutex<ProjectResolver>>,
 }
+
+/// How long the project catalog is reused before it is built again.
+const CATALOG_TTL: Duration = Duration::from_secs(3);
+/// How old a catalog may be for folding project names into queries.
+const FOLD_TTL: Duration = Duration::from_secs(30);
 
 /// One `submit` call: its events and who to tell once they are stored.
 struct Job {
@@ -88,6 +100,9 @@ impl Hub {
                 bus,
                 normaliser: Mutex::new(Normaliser::new()),
                 control: Control::new(),
+                system_crashes: std::sync::atomic::AtomicBool::new(false),
+                catalog: Mutex::new(None),
+                resolver: Arc::new(Mutex::new(ProjectResolver::default())),
             }),
         };
         (hub, writer)
@@ -107,7 +122,12 @@ impl Hub {
 
     /// Stores and then publishes `events`. Returns once they are durable, so a read
     /// issued afterwards sees them. Concurrent submissions share one transaction.
-    pub async fn submit(&self, events: Vec<Envelope>) -> Result<(), SubmitError> {
+    pub async fn submit(&self, mut events: Vec<Envelope>) -> Result<(), SubmitError> {
+        // A system tool's own crash (the normaliser marks it `origin.system`) is not the user's
+        // problem: left out unless the settings ask for it.
+        if !self.inner.system_crashes.load(std::sync::atomic::Ordering::Relaxed) {
+            events.retain(|e| e.origin.extra.get("system") != Some(&Value::Bool(true)));
+        }
         if events.is_empty() {
             return Ok(());
         }
@@ -163,18 +183,97 @@ impl Hub {
         Ok(info)
     }
 
+    /// Records crashes of system tools from now on, or leaves them out (the default).
+    pub fn set_system_crashes(&self, on: bool) {
+        self.inner.system_crashes.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Runs of `project` (with the names folded into it), newest first. `agents`: see
+    /// [`RunFilter::agents`].
     pub async fn runs(&self, project: Option<String>, limit: usize) -> Result<Vec<RunSummary>, StoreError> {
+        self.runs_of(project, None, limit).await
+    }
+
+    pub async fn runs_of(&self, project: Option<String>, agents: Option<bool>, limit: usize) -> Result<Vec<RunSummary>, StoreError> {
+        let projects = match project {
+            Some(p) => self.members(&p).await?,
+            None => Vec::new(),
+        };
         let store = self.inner.store.clone();
-        tokio::task::spawn_blocking(move || store.runs(project.as_deref(), limit))
+        let f = RunFilter { projects, agents, limit };
+        tokio::task::spawn_blocking(move || store.runs(&f))
             .await
             .map_err(|e| StoreError::Backend(e.to_string()))?
     }
 
-    pub async fn projects(&self) -> Result<Vec<crate::ProjectSummary>, StoreError> {
+    /// Every project with what the project menu shows (see [`crate::grouping::catalog`]).
+    pub async fn catalog(&self) -> Result<Arc<Catalog>, StoreError> {
+        self.catalog_within(CATALOG_TTL).await
+    }
+
+    async fn catalog_within(&self, ttl: Duration) -> Result<Arc<Catalog>, StoreError> {
+        if let Some((at, c)) = self.inner.catalog.lock().unwrap_or_else(|p| p.into_inner()).as_ref()
+            && at.elapsed() < ttl
+        {
+            return Ok(c.clone());
+        }
         let store = self.inner.store.clone();
-        tokio::task::spawn_blocking(move || store.projects())
+        let resolver = self.inner.resolver.clone();
+        let c = tokio::task::spawn_blocking(move || -> Result<Catalog, StoreError> {
+            let runs = store.runs(&RunFilter { projects: Vec::new(), agents: None, limit: usize::MAX })?;
+            let since = Utc::now() - chrono::Duration::days(crate::grouping::OPEN_DAYS);
+            let problems = store.problem_keys(since)?;
+            let prefs = store.project_prefs()?;
+            let mut r = resolver.lock().unwrap_or_else(|p| p.into_inner());
+            Ok(crate::grouping::catalog(&runs, &problems, &prefs, &mut |d| r.resolve(d).map(|x| x.project)))
+        })
+        .await
+        .map_err(|e| StoreError::Backend(e.to_string()))??;
+        let c = Arc::new(c);
+        *self.inner.catalog.lock().unwrap_or_else(|p| p.into_inner()) = Some((std::time::Instant::now(), c.clone()));
+        Ok(c)
+    }
+
+    /// The names whose events make up `project`: itself, and those folded into it.
+    pub async fn members(&self, project: &str) -> Result<Vec<String>, StoreError> {
+        Ok(self.catalog_within(FOLD_TTL).await?.members(project))
+    }
+
+    /// The project menu changed or events were deleted: build the catalog again on next use.
+    pub fn forget_catalog(&self) {
+        *self.inner.catalog.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+
+    /// Problems (failures grouped by signature) of `project`, or of every project.
+    pub async fn problems(&self, project: Option<String>, mut f: ProblemFilter) -> Result<Vec<Problem>, StoreError> {
+        if let Some(p) = project {
+            f.projects = self.members(&p).await?;
+        }
+        let store = self.inner.store.clone();
+        tokio::task::spawn_blocking(move || store.problems(&f))
             .await
             .map_err(|e| StoreError::Backend(e.to_string()))?
+    }
+
+    /// Pins or hides a project in the menu.
+    pub async fn set_project_prefs(&self, project: String, prefs: ProjectPrefs) -> Result<(), StoreError> {
+        let store = self.inner.store.clone();
+        let r = tokio::task::spawn_blocking(move || store.set_project_prefs(&project, &prefs))
+            .await
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        self.forget_catalog();
+        r
+    }
+
+    /// Deletes every event of `project` and of the names folded into it.
+    pub async fn clear_project(&self, project: &str) -> Result<u64, StoreError> {
+        let names = self.members(project).await?;
+        let store = self.inner.store.clone();
+        let r = tokio::task::spawn_blocking(move || store.clear_projects(&names))
+            .await
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        self.forget_catalog();
+        r
     }
 
     /// Records agent activity. Never fails the caller: losing a statistic is fine.
@@ -195,10 +294,51 @@ impl Hub {
     pub async fn agent_stats(&self, days: u32, project: Option<String>, within_min: u64) -> Result<crate::agents::AgentStats, StoreError> {
         let store = self.inner.store.clone();
         let since = Utc::now() - chrono::Duration::days(i64::from(days.max(1)));
+        // Names folded into a project (wp-admin into its site) count as that project.
+        let catalog = self.catalog_within(FOLD_TTL).await?;
+        let project = project.map(|p| catalog.canonical(&p).to_owned());
         tokio::task::spawn_blocking(move || {
-            let act = store.activity_since(since)?;
-            let fails = store.failures_since(since)?;
+            let mut act = store.activity_since(since)?;
+            let mut fails = store.failures_since(since)?;
+            for a in &mut act {
+                if let Some(p) = a.project.as_mut() {
+                    *p = catalog.canonical(p).to_owned();
+                }
+            }
+            for f in &mut fails {
+                f.project = catalog.canonical(&f.project).to_owned();
+            }
             Ok(crate::agents::stats(&act, &fails, Some(since), within_min, project.as_deref()))
+        })
+        .await
+        .map_err(|e| StoreError::Backend(e.to_string()))?
+    }
+
+    /// Coding-agent sessions of the last `days` days (of `project`, or all), newest first, each
+    /// with the events it was shown (newest first, at most `per` of them, and how many in all).
+    pub async fn agent_sessions(&self, days: u32, project: Option<String>, limit: usize, per: usize) -> Result<Vec<crate::agents::SessionSummary>, StoreError> {
+        let since = Utc::now() - chrono::Duration::days(i64::from(days.max(1)));
+        let runs = self.runs_of(project, Some(true), limit).await?;
+        let store = self.inner.store.clone();
+        tokio::task::spawn_blocking(move || {
+            let reads = store.session_reads(since)?;
+            let mut out = Vec::new();
+            for r in runs.into_iter().filter(|r| r.last >= since.to_rfc3339_opts(chrono::SecondsFormat::Micros, true)) {
+                let mut ids: Vec<&str> = Vec::new();
+                for (agent, session, id) in reads.iter().rev() {
+                    if r.run.strip_prefix(agent.as_str()).and_then(|x| x.strip_prefix(':')) == Some(session.as_str()) && !ids.contains(&id.as_str()) {
+                        ids.push(id);
+                    }
+                }
+                let mut read = Vec::new();
+                for id in ids.iter().take(per) {
+                    if let Some(e) = store.get(id)? {
+                        read.push(crate::agents::ReadEvent { id: e.id.clone(), run: e.run.clone(), project: e.project.clone(), kind: e.kind.clone(), title: crate::grouping::title(&e), failure: crate::grouping::is_failure(&e) });
+                    }
+                }
+                out.push(crate::agents::SessionSummary { read_count: ids.len() as u64, read, run: r });
+            }
+            Ok(out)
         })
         .await
         .map_err(|e| StoreError::Backend(e.to_string()))?
@@ -217,7 +357,12 @@ impl Hub {
         self.inner.bus.subscribe()
     }
 
-    pub async fn query(&self, q: Query) -> Result<Vec<Envelope>, StoreError> {
+    pub async fn query(&self, mut q: Query) -> Result<Vec<Envelope>, StoreError> {
+        if let Some(p) = q.project.clone()
+            && q.also.is_empty()
+        {
+            q.also = self.members(&p).await?.into_iter().filter(|m| *m != p).collect();
+        }
         let store = self.inner.store.clone();
         tokio::task::spawn_blocking(move || store.query(&q))
             .await
@@ -361,6 +506,21 @@ mod tests {
     #[derive(Default)]
     struct MemStore(Mutex<Vec<Envelope>>);
 
+    #[tokio::test]
+    async fn system_tool_crashes_are_left_out_unless_asked_for() {
+        let store = Arc::new(MemStore::default());
+        let (hub, _writer) = Hub::start(store.clone(), HubConfig::default());
+        let crash = |run: &str| {
+            let j = format!(r#"{{"kind":"core.exception","run":"{run}","payload":{{"class":"E","frames":[{{"file":"/opt/homebrew/Library/Homebrew/x.py"}}]}}}}"#);
+            hub.normalise(parse_body(j.as_bytes(), BodyFormat::Json).unwrap().into_iter().map(Result::unwrap).collect())
+        };
+        hub.submit(crash("a")).await.unwrap();
+        assert!(store.0.lock().unwrap().is_empty());
+        hub.set_system_crashes(true);
+        hub.submit(crash("b")).await.unwrap();
+        assert_eq!(store.0.lock().unwrap().iter().map(|e| e.run.as_str()).collect::<Vec<_>>(), ["b"]);
+    }
+
     impl Store for MemStore {
         fn insert(&self, events: &[Envelope]) -> Result<(), StoreError> {
             self.0.lock().unwrap().extend_from_slice(events);
@@ -372,7 +532,7 @@ mod tests {
         fn get(&self, id: &str) -> Result<Option<Envelope>, StoreError> {
             Ok(self.0.lock().unwrap().iter().find(|e| e.id == id).cloned())
         }
-        fn runs(&self, _: Option<&str>, _: usize) -> Result<Vec<RunSummary>, StoreError> {
+        fn runs(&self, _: &RunFilter) -> Result<Vec<RunSummary>, StoreError> {
             Ok(vec![])
         }
     }
@@ -431,8 +591,8 @@ mod tests {
         fn get(&self, id: &str) -> Result<Option<Envelope>, StoreError> {
             self.1.get(id)
         }
-        fn runs(&self, p: Option<&str>, l: usize) -> Result<Vec<RunSummary>, StoreError> {
-            self.1.runs(p, l)
+        fn runs(&self, f: &RunFilter) -> Result<Vec<RunSummary>, StoreError> {
+            self.1.runs(f)
         }
     }
 

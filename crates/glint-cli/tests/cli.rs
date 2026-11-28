@@ -228,7 +228,7 @@ async fn stop_guard_starts_counting_without_a_mark_and_counts_what_it_does_not_s
         let reason = v["reason"].as_str().unwrap();
         assert!(reason.contains("recorded 7 failures"), "{reason}");
         assert!(reason.contains("boom 6") && reason.contains("boom 2") && !reason.contains("boom 1"), "{reason}");
-        assert!(reason.contains("(2 more not shown; glint_events project=shop level=error after="), "{reason}");
+        assert!(reason.contains("(2 more not shown; glint_problems project=shop groups them, glint_events project=shop level=error after="), "{reason}");
         // Reported once.
         let out = glint_home(&url, &home, &[], &["hook"], stop);
         assert!(out.stdout.is_empty());

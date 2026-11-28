@@ -82,6 +82,14 @@ SDKs send the `GLINT_PATH_MAP` environment variable here. The server rewrites `o
 `origin.cwd` and each `payload.frames[].file` that starts with a container path (the longest
 match wins), then drops `path_map`; the project is then derived from the host paths.
 
+The server derives the project from `origin`: the git repository of the calling file's folder,
+else of `cwd` (every linked worktree names its repository), else the name of `cwd`. System code is
+never where a project is (`/usr`, `/System`, `/Library`, Homebrew, interpreter installations like
+`~/.pyenv/versions` or `Python.framework`, `node:internal`): an exception reported with no call
+site is located at its first frame outside system code and Glint's own SDK. An exception whose
+every frame is system code is a system tool's own crash: the server marks it `origin.system = true`
+and does not store it unless the `system_crashes` setting is on (the request still answers 202).
+
 ### 3.2 `meta`
 
 | Field | Type | Meaning |
@@ -152,8 +160,10 @@ continues.
 ## 5.3 MCP
 
 `POST /mcp` speaks the Model Context Protocol (Streamable HTTP, JSON responses). Tools:
-`glint_runs`, `glint_events`, `glint_event`, `glint_last_error`, `glint_wait_for`,
-`glint_pauses`, `glint_resume`, `glint_annotate`, `glint_show`, `glint_clear`. `glint mcp` serves
+`glint_runs`, `glint_events`, `glint_event`, `glint_last_error`, `glint_problems`,
+`glint_wait_for`, `glint_pauses`, `glint_resume`, `glint_annotate`, `glint_show`, `glint_clear`,
+`glint_llm_calls`. `glint_last_error` and `glint_problems` report program failures only (§7), and
+`glint_runs` lists program runs, not agent sessions. `glint mcp` serves
 the same tools over stdio. Agent annotations are `core.update` events with `meta.note`.
 
 The answer to `initialize` carries an `Mcp-Session-Id` of the form `glint-<n>-<client name>`;
@@ -183,18 +193,33 @@ Each of these needs `X-Glint: 1` (§1).
 | Endpoint | Purpose |
 |----------|---------|
 | `GET /v1/info` | server version, process id (`pid`), supported `v`, known kinds, enabled adapters |
-| `GET /v1/runs?project=&limit=` | recent runs, newest first by the time of their last event (`limit` up to 5000): `{run, project, first, last, events, errors, last_id, file?, head?, name?}` (`file`: the first event's calling file; `head`: its first log line; `name`: the name of the root `core.measure` it ended with, else its first event's label) |
-| `GET /v1/projects` | every project with stored events, most recently active first: `{project, runs, failing, last}` (`failing`: runs with an error) |
+| `GET /v1/runs?project=&limit=&agents=` | recent program runs, newest first by the time of their last event (`limit` up to 5000): `{run, project, kind, first, last, events, errors, last_id, file?, head?, name?}` (`kind`: `request`, `job`, `script`, `browser` or `agent`; `errors`: program failures; `file`: the first event's calling file; `head`: its first log line; `name`: the name of the root `core.measure` it ended with, else its first event's label). A run every event of which came from a coding agent (`origin.lang = "agent"`) is an agent session: left out unless `agents=only` (sessions only) or `agents=all` |
+| `GET /v1/projects` | every project with stored events, most recently active first: `{project, kind, runs, failing, problems, sessions, last, includes?, pinned, hidden}`. `kind`: `repo` (a git repository), `named` (named by the client, no folder known), `elsewhere` (a folder outside any repository), `system` (every run's code is system code: events stored before system code stopped naming projects, or system tools' crashes recorded with `system_crashes` on) or `agent` (agent sessions only). `runs` and `failing` count program runs; `problems` is the open problems (§7.1); `includes` lists names shown as part of this project (a web server process that served both a folder and a subfolder of it, such as a WordPress site and its `wp-admin`) |
+| `POST /v1/projects/<name>` | `{pinned?, hidden?}`: pin or hide a project in the project menu; returns `{project, pinned, hidden}` |
+| `POST /v1/projects/<name>/clear` | deletes every event of the project and of the names it includes: `{removed}` |
+| `GET /v1/problems?project=&days=7&signature=&limit=100` | failures grouped by signature (§7.1), most recently seen first: `{problems: [{signature, project, title, kind, count, runs, first, last, last_id, last_run, file?, line?, system?}]}` (`days=0`: everything kept) |
 | `GET /v1/source?event=&frame=` | the lines around an event's call site, or around `payload.frames[frame]`: `{file, line, start, lines}`. Only files an event names. |
 | `POST /v1/open?event=&frame=&editor=` | opens that place in the editor (vscode, cursor, windsurf, zed, phpstorm, idea, webstorm, pycharm, sublime; default `GLINT_EDITOR`, else the first installed) |
 | `POST /v1/expect` | `{expect: [..], ordered?, no_errors?, project?, run?, after?, lookback_s?, timeout_s?}` returns `{pass, steps: [{expect, met, matched, needed, events}], failure?, events_seen, report}`. It waits until decided or timeout (syntax: `crates/glint-core/src/expect.rs`). |
 | `GET /v1/editors` | editors found on this machine, the default first |
-| `GET /v1/events?run=&kind=&level=&q=&since=&limit=` | query; `q` is full text over the kind, label, source file and every distinct key, string and number in the payload (the first 256 KB of that text) |
+| `GET /v1/events?run=&kind=&level=&q=&failures=&since=&limit=` | query; `q` is full text over the kind, label, source file and every distinct key, string and number in the payload (the first 256 KB of that text); `failures=true`: program failures only (§7.1). With `project`, the names that project includes count too |
 | `GET /v1/events/<id>` | one envelope |
 | `GET /v1/stream?filter=` (WebSocket) | live envelopes |
 | `GET /v1/agents/stats?days=7&project=&within_min=10` | what coding agents did with Glint (`glint-core/src/agents.rs`): `{since, within_min, totals, groups: [{day, project, agents: {name: {sessions, calls, hooks}}, tools: {tool: n}, calls, call_errors, calls_with_failures, result_bytes, hook_context, hook_failures, stop_guard, stop_fixed, stop_explained, failures, read, read_in_time, told, median_read_s?, failed?: [{id, run, ts, read_by?, read_s?, told}]}]}` (`failed` lists the newest 20 failures behind `failures`, so a view can link the count to them) |
 | `GET /v1/agents/reads?run=` | which events of a run agents saw: `{reads: [{event, agent, ts, via}]}`, `via` is `mcp` (asked) or `hook` (told) |
+| `GET /v1/agents/sessions?days=7&project=&limit=100` | coding-agent sessions, newest first: the run fields of `/v1/runs` plus `read_count` (distinct events the session was shown) and `read: [{id, run, project, kind, title, failure}]` (the newest three) |
 | `POST /v1/agents/activity` | `glint hook` reports what it told the agent: `{agent, session?, project?, action: hook.context \| hook.stop_guard \| hook.stop_outcome, events?: [ids], detail?}` |
+
+### 7.1 Failures and problems
+
+A **failure** is an event of level error or worse that is not bookkeeping (`core.update`,
+`ctl.resume`) and did not come from a coding agent (`origin.lang = "agent"`): an agent's failed
+tool call is the agent's business and never counts as a program failure. Failures with the same
+**signature** are one **problem**: for `core.exception`, the class and where it was thrown
+(`origin.file` and `origin.fn`, else the line); for anything else, the kind, the message (or
+`error`, `reason`, `title`, `name`) with numbers, long hex ids and quoted values blanked, the URL
+without its query, and where it was reported. A problem is open while it was seen in the last 7
+days. Rules: `crates/glint-core/src/grouping.rs`.
 
 Agent activity is stored next to the events, pruned with them (none outlives the oldest event),
 and never sent anywhere.

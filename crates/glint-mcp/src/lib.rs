@@ -26,7 +26,7 @@ pub const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05
 
 const INSTRUCTIONS: &str = "Glint records what programs on this machine actually did: dumped values, logs, \
 SQL queries, exceptions, timings, LLM calls. Use it instead of guessing or adding print statements:\n\
-- glint_last_error first when something failed; glint_events / glint_runs to look around. Tools \
+- glint_last_error first when something failed; glint_problems for what keeps failing (identical failures grouped); glint_events / glint_runs to look around. Tools \
 read the project this agent works in (every reply names it); pass project=<name> for another one, \
 or project=\"*\" for all.\n\
 - To inspect a value, add glint(value) to the code instead of print/var_dump/console.log: after \

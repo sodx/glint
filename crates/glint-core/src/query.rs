@@ -17,6 +17,29 @@ pub struct Query {
     /// Only events stored before the event with this id.
     pub before: Option<String>,
     pub limit: Option<usize>,
+    /// Only program failures ([`crate::grouping::is_failure`]): not agents' tool errors, not
+    /// bookkeeping.
+    #[serde(default, deserialize_with = "flag")]
+    pub failures: bool,
+    /// More project names that count as `project` (folded into it, see
+    /// [`crate::grouping::Catalog`]). Filled in by the hub, never by clients.
+    #[serde(skip)]
+    pub also: Vec<String>,
+}
+
+/// `true`, `1`, `yes` or an empty value (`?failures`) turn a flag on.
+fn flag<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum F {
+        B(bool),
+        S(String),
+    }
+    Ok(match Option::<F>::deserialize(d)? {
+        None => false,
+        Some(F::B(b)) => b,
+        Some(F::S(s)) => matches!(s.as_str(), "" | "1" | "true" | "yes"),
+    })
 }
 
 impl Query {
@@ -30,7 +53,10 @@ impl Query {
     /// In-memory version of the filter, used by the live stream. `after`/`before` are ignored, and
     /// `q` is a case-insensitive substring match rather than full-text search.
     pub fn matches(&self, e: &Envelope) -> bool {
-        if self.project.as_ref().is_some_and(|p| *p != e.project) {
+        if self.project.as_ref().is_some_and(|p| *p != e.project && !self.also.contains(&e.project)) {
+            return false;
+        }
+        if self.failures && !crate::grouping::is_failure(e) {
             return false;
         }
         if self.run.as_ref().is_some_and(|r| *r != e.run) {

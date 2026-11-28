@@ -61,6 +61,15 @@ fetch, pg, mysql2 and node:sqlite (`sdks/js/src/frameworks.js`), plus a Vite plu
 
 `glint expect` / MCP `glint_expect` / `POST /v1/expect` share `glint-core::expect` (term syntax, evaluator, async runner).
 
+Grouping model (`glint-core::grouping`): a project is a git repository; `GET /v1/projects` is a
+catalog derived on read from every run (kind repo, named, elsewhere, system or agent; a web
+server's subfolder project such as `wp-admin` folds into its site when one process served both),
+with pin and hide in `project_prefs`. A failure is error level, not bookkeeping and not from an
+agent (`origin.lang = "agent"`); failures group by signature (`events.sig`, filled by the schema v1
+migration for old rows) into problems (`/v1/problems`, MCP `glint_problems`, the Problems view).
+Runs carry a kind (request, job, script, browser, agent); agent sessions are listed only in Agents
+(`/v1/agents/sessions`). System tools' own crashes are dropped unless `system_crashes` is on.
+
 M3 in progress: OTLP receiver on `:4318` mapping GenAI spans to `llm.call`
 (`docs/mappings/otlp.md`), LLM card in the UI, MCP `glint_llm_calls`.
 

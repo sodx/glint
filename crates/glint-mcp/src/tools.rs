@@ -74,7 +74,7 @@ async fn scope(hub: &Hub, arg: Option<String>, ctx: &Ctx) -> Result<Scope, Strin
             let mut t = String::from(
                 "Glint does not know which project this agent works in (the connection did not say), and it has events \
                  from several. Call again with project=<name> (the session's Glint note names it), or project=\"*\" \
-                 for all of them.\nRecent projects (last activity · runs · errors):\n",
+                 for all of them.\nRecent projects (last activity · runs · open problems):\n",
             );
             for p in many {
                 t.push_str(&format!("- {} · {} · {} · {}\n", p.name, p.last.get(..19).unwrap_or(&p.last), p.runs, p.errors));
@@ -91,22 +91,15 @@ struct ProjectSeen {
     errors: u64,
 }
 
-/// Projects of the most recent runs, newest first, at most ten.
+/// Projects with program runs, newest first, at most ten (not agent-only or system ones).
 async fn recent_projects(hub: &Hub) -> Result<Vec<ProjectSeen>, String> {
-    let runs = hub.runs(None, 200).await.map_err(store_err)?;
-    let mut out: Vec<ProjectSeen> = Vec::new();
-    for r in runs {
-        if r.run == "mcp" {
-            continue; // what agents showed, not a program
-        }
-        if let Some(p) = out.iter_mut().find(|p| p.name == r.project) {
-            p.runs += 1;
-            p.errors += r.errors;
-        } else if out.len() < 10 {
-            out.push(ProjectSeen { name: r.project, last: r.last, runs: 1, errors: r.errors });
-        }
-    }
-    Ok(out)
+    let c = hub.catalog().await.map_err(store_err)?;
+    Ok(c.projects
+        .iter()
+        .filter(|p| !matches!(p.kind, "agent" | "system") && !p.hidden)
+        .take(10)
+        .map(|p| ProjectSeen { name: p.project.clone(), last: p.last.clone(), runs: p.runs as usize, errors: p.problems })
+        .collect())
 }
 
 pub fn definitions() -> Value {
@@ -130,7 +123,7 @@ pub fn definitions() -> Value {
         {
             "name": "glint_runs",
             "title": "Recent runs",
-            "description": "List recently active runs (processes, requests, tests, agent sessions), newest first, with event and error counts.",
+            "description": "List recently active program runs (requests, jobs and workers, scripts and tests, browser pages; not coding-agent sessions), newest first, with their kind, event count and failure count.",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 15 }
@@ -161,10 +154,21 @@ pub fn definitions() -> Value {
         {
             "name": "glint_last_error",
             "title": "Last error",
-            "description": "The most recent error-level event (exception, error log, failed job…) with its stack and the events that led up to it in the same run.",
+            "description": "The most recent program failure (exception, error log, failed query or job; never a coding agent's own failed tool call) with its stack, how often that problem happened, and the events that led up to it in the same run.",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
                 "context": { "type": "integer", "minimum": 0, "maximum": 100, "default": 20, "description": "How many earlier events of the same run to include." }
+            }},
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "glint_problems",
+            "title": "Problems",
+            "description": "Failures grouped by signature (exception class and the app frame it came from, else the message with numbers and quoted values blanked, and where it was reported), most recently seen first: one line per problem with how many times, in how many runs, first and last seen, and the newest occurrence's id (pass it to glint_event). Not coding agents' own tool errors.",
+            "inputSchema": { "type": "object", "properties": {
+                "project": { "type": "string", "description": PROJECT_HELP },
+                "days": { "type": "integer", "minimum": 0, "default": 7, "description": "Only problems seen in the last days days; 0 for everything kept." },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
             }},
             "annotations": { "readOnlyHint": true }
         },
@@ -281,6 +285,7 @@ impl Filter {
             after: self.after.filter(|s| !s.is_empty()),
             before: self.before.filter(|s| !s.is_empty()),
             limit: Some(self.limit.unwrap_or(default_limit).clamp(1, max)),
+            ..Query::default()
         }
     }
 }
@@ -296,6 +301,7 @@ pub async fn call(hub: &Hub, name: &str, a: Value, ctx: &Ctx) -> Result<String, 
         "glint_events" => events(hub, args(a)?, ctx).await,
         "glint_event" => event(hub, args(a)?).await,
         "glint_last_error" => last_error(hub, args(a)?, ctx).await,
+        "glint_problems" => problems(hub, args(a)?, ctx).await,
         "glint_wait_for" => wait_for(hub, a, ctx).await,
         "glint_expect" => expect(hub, args(a)?, ctx).await,
         "glint_pauses" => Ok(pauses(hub)),
@@ -324,15 +330,16 @@ async fn runs(hub: &Hub, a: RunsArgs, ctx: &Ctx) -> Result<String, String> {
         Scope::Unknown(_) => (None, "Project: all (this agent's project is unknown; pass project=<name> to narrow)\n".to_owned()),
         s => (s.project(), s.head()),
     };
-    let runs = hub.runs(project, a.limit.unwrap_or(15).clamp(1, 100)).await.map_err(store_err)?;
+    let runs = hub.runs_of(project, Some(false), a.limit.unwrap_or(15).clamp(1, 100)).await.map_err(store_err)?;
     if runs.is_empty() {
         return Ok(format!("{head}No runs recorded yet."));
     }
-    let mut out = format!("{head}run · project · last activity · events · errors · last event id\n");
+    let mut out = format!("{head}run · kind · project · last activity · events · failures · last event id\n");
     for r in runs {
         out.push_str(&format!(
-            "{} · {} · {} · {} · {} · {}\n",
+            "{} · {} · {} · {} · {} · {} · {}\n",
             r.run,
+            r.kind,
             r.project,
             r.last.get(..19).unwrap_or(&r.last),
             r.events,
@@ -401,9 +408,9 @@ async fn last_error(hub: &Hub, a: LastErrorArgs, ctx: &Ctx) -> Result<String, St
     if let Scope::Unknown(t) = s {
         return Ok(t);
     }
-    let q = Query { project: s.project(), level: Some(Level::Error), limit: Some(1), ..Query::default() };
+    let q = Query { project: s.project(), failures: true, limit: Some(1), ..Query::default() };
     let Some(e) = hub.query(q).await.map_err(store_err)?.pop() else {
-        return Ok(format!("{}No errors recorded.", s.head()));
+        return Ok(format!("{}No program failures recorded (coding agents' own tool errors are not counted).", s.head()));
     };
     let mut out = s.head();
     out.push_str(&format!(
@@ -415,6 +422,16 @@ async fn last_error(hub: &Hub, a: LastErrorArgs, ctx: &Ctx) -> Result<String, St
     ));
     if let Some(f) = &e.origin.file {
         out.push_str(&format!("reported at {f}{}\n", e.origin.line.map(|l| format!(":{l}")).unwrap_or_default()));
+    }
+    let sig = glint_core::grouping::signature(&e);
+    let same = glint_core::ProblemFilter { signature: Some(sig), limit: 1, ..Default::default() };
+    if let Some(p) = hub.problems(Some(e.project.clone()), same).await.map_err(store_err)?.first().filter(|p| p.count > 1) {
+        out.push_str(&format!(
+            "the same problem happened {} times in {} runs since {} (glint_problems lists the others)\n",
+            p.count,
+            p.runs,
+            p.first.get(..19).unwrap_or(&p.first)
+        ));
     }
     let p = &e.payload;
     if e.kind == "core.exception" {
@@ -456,6 +473,49 @@ async fn last_error(hub: &Hub, a: LastErrorArgs, ctx: &Ctx) -> Result<String, St
         }
     }
     out.push_str(&format!("\nFull payload: glint_event id={}\n", e.id));
+    Ok(out)
+}
+
+#[derive(Deserialize)]
+struct ProblemsArgs {
+    project: Option<String>,
+    days: Option<i64>,
+    limit: Option<usize>,
+}
+
+async fn problems(hub: &Hub, a: ProblemsArgs, ctx: &Ctx) -> Result<String, String> {
+    let s = scope(hub, a.project, ctx).await?;
+    if let Scope::Unknown(t) = s {
+        return Ok(t);
+    }
+    let days = a.days.unwrap_or(glint_core::grouping::OPEN_DAYS).max(0);
+    let f = glint_core::ProblemFilter {
+        since: (days > 0).then(|| chrono::Utc::now() - chrono::Duration::days(days)),
+        limit: a.limit.unwrap_or(20).clamp(1, 100),
+        ..Default::default()
+    };
+    let list = hub.problems(s.project(), f).await.map_err(store_err)?;
+    let mut out = s.head();
+    let window = if days > 0 { format!("in the last {days} days") } else { "kept".to_owned() };
+    if list.is_empty() {
+        out.push_str(&format!("No problems {window}."));
+        return Ok(out);
+    }
+    out.push_str(&format!("Problems {window}, newest first (title · times · runs · first seen · last seen · where · newest id):\n"));
+    for p in &list {
+        let at = p.file.as_deref().map(|f| format!("{f}{}", p.line.map(|l| format!(":{l}")).unwrap_or_default())).unwrap_or_else(|| "-".into());
+        let project = if s.project().is_none() { format!(" [{}]", p.project) } else { String::new() };
+        out.push_str(&format!(
+            "- {}{project} · {}× · {} run{} · {} · {} · {at} · {}\n",
+            clip(&p.title, 200),
+            p.count,
+            p.runs,
+            if p.runs == 1 { "" } else { "s" },
+            p.first.get(..19).unwrap_or(&p.first),
+            p.last.get(..19).unwrap_or(&p.last),
+            p.last_id
+        ));
+    }
     Ok(out)
 }
 

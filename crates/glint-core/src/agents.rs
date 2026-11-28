@@ -535,3 +535,25 @@ mod tests {
         assert!(render(&stats(&[], &[], None, 10, None)).starts_with("No agent"));
     }
 }
+
+/// One coding-agent session for the Agents area: the run and what it was shown.
+#[derive(Debug, Clone, Serialize)]
+pub struct SessionSummary {
+    #[serde(flatten)]
+    pub run: crate::RunSummary,
+    /// Distinct events the session was shown (MCP replies and hook context).
+    pub read_count: u64,
+    /// The newest of them.
+    pub read: Vec<ReadEvent>,
+}
+
+/// An event a session was shown.
+#[derive(Debug, Clone, Serialize)]
+pub struct ReadEvent {
+    pub id: String,
+    pub run: String,
+    pub project: String,
+    pub kind: String,
+    pub title: String,
+    pub failure: bool,
+}

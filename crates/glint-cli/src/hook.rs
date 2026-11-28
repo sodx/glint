@@ -114,8 +114,21 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
         prune_state(dir);
     }
 
-    let listed: Vec<(&Envelope, Option<String>)> = fails.iter().map(|e| (*e, None)).collect();
-    let more = more_line(fails.len(), capped, &project, if event == "UserPromptSubmit" { last_seen.as_deref() } else { None });
+    // One line per problem (failures with one signature), at its newest occurrence: twelve
+    // identical errors are one line that says so.
+    let mut groups: Vec<(String, &Envelope, usize)> = Vec::new();
+    for e in &fails {
+        let sig = glint_core::grouping::signature(e);
+        match groups.iter().position(|(s, ..)| *s == sig) {
+            Some(i) => {
+                let (s, _, n) = groups.remove(i);
+                groups.push((s, *e, n + 1));
+            }
+            None => groups.push((sig, *e, 1)),
+        }
+    }
+    let listed: Vec<(&Envelope, Option<String>)> = groups.iter().map(|(_, e, n)| (*e, (*n > 1).then(|| format!("{n} times")))).collect();
+    let more = more_line(listed.len(), capped, &project, if event == "UserPromptSubmit" { last_seen.as_deref() } else { None });
     let text = if event == "SessionStart" {
         let mut t = intro(base, &project, true);
         if !fails.is_empty() {
@@ -164,7 +177,7 @@ fn more_line(total: usize, capped: bool, project: &str, after: Option<&str>) -> 
     let n = total - SHOWN;
     let after = after.map(|a| format!(" after={a}")).unwrap_or_default();
     format!(
-        "\n({}{n} more not shown; glint_events project={project} level=error{after} lists them)",
+        "\n({}{n} more not shown; glint_problems project={project} groups them, glint_events project={project} level=error{after} lists each)",
         if capped { "at least " } else { "" }
     )
 }

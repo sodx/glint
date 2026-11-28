@@ -24,6 +24,9 @@ pub struct Settings {
     pub agent_context: bool,
     /// A coding agent that wants to stop while programs failed is sent back once.
     pub stop_guard: bool,
+    /// Record crashes of system tools (Homebrew, `/usr`, interpreter installations) too.
+    #[serde(default)]
+    pub system_crashes: bool,
     /// Secrets are replaced before events are stored (see `redact.rs`).
     pub redact: bool,
     /// Extra key names whose values are secret.
@@ -49,6 +52,7 @@ impl Default for Settings {
             editor: String::new(),
             agent_context: true,
             stop_guard: true,
+            system_crashes: false,
             redact: true,
             redact_keys: Vec::new(),
             redact_patterns: Vec::new(),
@@ -69,6 +73,7 @@ pub const KEYS: &[(&str, &str, bool)] = &[
     ("editor", "GLINT_EDITOR", false),
     ("agent_context", "GLINT_AGENT_CONTEXT", false),
     ("stop_guard", "GLINT_STOP_GUARD", false),
+    ("system_crashes", "GLINT_SYSTEM_CRASHES", false),
     ("redact", "GLINT_REDACT", false),
     ("redact_keys", "GLINT_REDACT_KEYS", false),
     ("redact_patterns", "GLINT_REDACT_PATTERNS", false),
@@ -250,6 +255,7 @@ impl Settings {
             "editor" => self.editor = v.trim().to_owned(),
             "agent_context" => self.agent_context = truthy(v).unwrap_or(self.agent_context),
             "stop_guard" => self.stop_guard = truthy(v).unwrap_or(self.stop_guard),
+            "system_crashes" => self.system_crashes = truthy(v).unwrap_or(self.system_crashes),
             "redact" => self.redact = truthy(v).unwrap_or(self.redact),
             "redact_keys" => self.redact_keys = parse_list(v, ','),
             "redact_patterns" => self.redact_patterns = parse_list(v, '\n'),
@@ -306,6 +312,8 @@ impl Settings {
              agent_context = {}\n\
              # An agent that wants to finish while programs failed is sent back once.      GLINT_STOP_GUARD\n\
              stop_guard = {}\n\
+             # Also record crashes of system tools (Homebrew, /usr, interpreter installs). GLINT_SYSTEM_CRASHES\n\
+             system_crashes = {}\n\
              \n\
              # Secrets (passwords, tokens, keys) are replaced before events are stored.    GLINT_REDACT\n\
              redact = {}\n\
@@ -323,7 +331,7 @@ impl Settings {
              # bridge address (172.17.0.1:23600) rather than 0.0.0.0.             GLINT_REMOTE_ADDR\n\
              remote_addr = \"{}\"\n\
              db = \"{}\"         # GLINT_DB\n",
-            self.keep_days, self.max_events, self.max_db_bytes, self.editor, self.agent_context, self.stop_guard, self.redact,
+            self.keep_days, self.max_events, self.max_db_bytes, self.editor, self.agent_context, self.stop_guard, self.system_crashes, self.redact,
             toml_list(&self.redact_keys), toml_list(&self.redact_patterns), toml_list(&self.redact_allow), self.addr, self.otlp_addr, self.remote_addr, self.db
         )
     }

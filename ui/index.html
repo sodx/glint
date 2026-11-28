@@ -444,6 +444,49 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 .dot { width: 7px; height: 7px; border-radius: var(--r-full); background: var(--line-strong); justify-self: center; }
 .lv-warn .dot { background: var(--amber); } .lv-error .dot { background: var(--red); } .lv-ok .dot { background: var(--green); }
 .lv-pause .dot { background: var(--amber); box-shadow: var(--halo-pause); }
+/* Project menu: pinned, this week, older; then Elsewhere (folders outside any repository) and
+   Hidden, folded away. A row is the project (name, open problems, last activity) and its actions:
+   pin, hide, clear. Run menu: runs grouped by kind under the same small heads. */
+#projMenu { width: min(360px, calc(100vw - var(--sp-8))); }
+.pm-group + .pm-group { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--line); }
+.pm-head { display: flex; justify-content: space-between; padding: var(--sp-2) var(--sp-3) var(--sp-1); color: var(--muted); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); text-transform: uppercase; }
+.pm-row { display: flex; align-items: center; gap: var(--sp-0); }
+.menu .pm-main { flex: 1; min-width: 0; grid-template-columns: 10px minmax(0, 1fr) auto; }
+.pm-main .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-main .state { display: block; overflow: hidden; text-overflow: ellipsis; }
+.menu .pm-act { display: inline-flex; flex: none; width: var(--ctl-sm); min-height: var(--ctl-sm); height: var(--ctl-sm); padding: 0; justify-content: center; color: var(--faint); }
+.menu .pm-act:hover { color: var(--text); }
+.menu .pm-act[aria-checked="true"] { color: var(--accent); }
+.menu .pm-act.danger:hover { color: var(--red); }
+.menu .pm-fold { grid-template-columns: 15px minmax(0, 1fr) auto; color: var(--muted); }
+.pm-fold svg { transition: transform var(--d-base) var(--ease-out); }
+.pm-fold[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* Problems and Runs: two views of the open project. */
+.views { display: flex; gap: var(--sp-1); padding: var(--sp-3) 0 var(--sp-1); border-top: 1px solid var(--line); }
+.views[hidden] { display: none; }
+.views:not([hidden]) + .run-head { border-top: 0; padding-top: var(--sp-2); }
+.vbtn { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--ctl-sm); padding: 0 var(--sp-3); border-radius: var(--r-full); color: var(--muted); font-size: var(--fs-4); font-weight: var(--fw-medium);
+  transition: background-color var(--d-fast) var(--ease-std), color var(--d-fast) var(--ease-std); }
+.vbtn:hover { color: var(--text); background: var(--hover); }
+.vbtn[aria-pressed="true"] { color: var(--text); background: var(--hover); box-shadow: var(--hairline); }
+.vbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.vbtn .n { font-variant-numeric: tabular-nums; color: var(--red); }
+body.view-problems #runHead, body.view-problems #cap, body.view-problems #entries { display: none !important; }
+.problems { padding: var(--sp-1) 0 var(--sp-8); }
+.problems[hidden] { display: none; }
+.problems ol { list-style: none; margin: 0; padding: 0; }
+.prob { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: start; padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); }
+.prob .glyph { color: var(--red); margin-top: var(--sp-0); }
+.prob.old .glyph { color: var(--faint); }
+.prob .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-5); font-weight: var(--fw-medium); line-height: var(--lh-snug); }
+.prob .m { display: block; margin-top: var(--sp-1); color: var(--muted); font-size: var(--fs-3); line-height: var(--lh-ui); }
+.prob .m .mono { font-family: var(--mono); font-size: var(--fs-2); color: var(--text); }
+.prob .cnt { color: var(--text); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
+.prob .btn { height: var(--ctl-sm); font-size: var(--fs-3); }
+.problems .none, .problems .foot { color: var(--muted); font-size: var(--fs-4); line-height: var(--lh-ui); padding: var(--sp-4) 0 0; margin: 0; }
+.problems .foot { color: var(--faint); font-size: var(--fs-3); }
+.ag-ses + .ag-ses { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
+.ag-ses .faint { color: var(--muted); font-size: var(--fs-3); }
 @keyframes pop { from { transform: translateY(-4px) scale(.985); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .menu.open { animation: none; } }
 
@@ -888,6 +931,9 @@ ol.gal-list { margin: 0; }
   <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5zM12 14v6"/></symbol>
+  <symbol id="i-hide" viewBox="0 0 24 24"><path d="M4 12s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6z"/><path d="M5 5l14 14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M10 7l-5 5 5 5M5 12h10a4 4 0 0 1 4 4v1"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
@@ -933,6 +979,7 @@ ol.gal-list { margin: 0; }
   <h1 class="vh">Glint</h1>
   <section class="status" id="status" aria-label="Status"></section>
   <div class="vh" id="announce" aria-live="polite" aria-atomic="true"></div>
+  <div class="views" id="views" role="group" aria-label="Show in this project" hidden><button class="vbtn" data-view="problems" aria-pressed="false">Problems<span class="n" id="probN"></span></button><button class="vbtn" data-view="runs" aria-pressed="true">Runs</button></div>
 
   <div class="run-head" id="runHead">
     <button class="run-switch" id="runSwitch" aria-haspopup="menu" aria-expanded="false" aria-controls="runMenu"></button>
@@ -944,6 +991,7 @@ ol.gal-list { margin: 0; }
   </div>
   <p class="cap" id="cap" role="status" hidden></p>
   <ol class="entries" id="entries" aria-label="Events in this run"></ol>
+  <section class="problems" id="problemsView" aria-label="Problems in this project" hidden></section>
   </main>
 </div>
 
@@ -969,6 +1017,7 @@ ol.gal-list { margin: 0; }
       <div class="set-row"><label for="s-keep_days">Keep events for</label><div class="set-ctl"><input type="number" id="s-keep_days" data-key="keep_days" min="0" max="3650" step="1"><span>days</span></div><p class="set-help">Older ones are deleted every 10 minutes. 0 keeps everything.</p></div>
       <div class="set-row"><label for="s-max_events">Keep at most</label><div class="set-ctl"><input type="number" id="s-max_events" data-key="max_events" min="0" step="1000"><span>events</span></div><p class="set-help">The oldest go first. 0 means no limit. 100,000 events take a few hundred MB at most.</p></div>
       <div class="set-row"><label for="s-max_db_bytes">Database size at most</label><div class="set-ctl"><input type="number" id="s-max_db_bytes" data-key="max_db_bytes" data-scale="1048576" min="0" step="50"><span>MB</span></div><p class="set-help">Checked every 10 seconds; the oldest events go first. 0 means no limit.</p></div>
+      <div class="set-row toggle"><label for="s-system_crashes"><b>Record crashes of system tools</b><span class="set-help">Homebrew, the system's own scripts and interpreter installations crash now and then on their own. Glint leaves those out; turn this on to record them too. A script of yours that fails inside the standard library is always recorded.</span></label><input type="checkbox" role="switch" id="s-system_crashes" data-key="system_crashes"></div>
       <div class="set-actions"><button class="btn" data-act="data-prune">Clean up now</button><span class="set-help">Applies the limits above right away.</span></div>
       <div class="set-danger"><div><b>Delete all events</b><p class="set-help">Every event of every project. This cannot be undone.</p></div><button class="btn danger" data-act="data-clear">Delete all events…</button></div>
     </section>
@@ -1260,14 +1309,15 @@ export default { plugins: [glint()] };</code></pre>
 <p><code>glint install</code> registers Glint's MCP server with the agents it finds. Claude Code also gets hooks, so its session shows up here next to your program and Glint can tell it things:</p>
 <ul>
 <li>At session start it learns that Glint records this project, that <code>glint()</code> needs no import, and which failures happened in the last day. When glintd is not running it still learns all that, plus that Glint is off and how to start it.</li>
-<li>With each of your prompts it gets the failures that are new since the previous one. When you write "it's broken", it already has <code>TypeError … cart.js:11</code>.</li>
+<li>With each of your prompts it gets the failures that are new since the previous one, identical ones as one line that says how many times. When you write "it's broken", it already has <code>TypeError … cart.js:11</code>.</li>
 <li>When it wants to finish a turn during which your programs failed, it is sent back once to fix them or explain why they are expected. A failure in a file it edited afterwards is left out once a later run of the same program passed; until then it is listed as possibly fixed.</li>
 </ul>
-<p>Both can be turned off in Settings.</p>
+<p>Both can be turned off in Settings. Its session is not a program run: it is listed in the Agents view, under its project, with what Glint showed it. A tool call of the agent's that failed (a <code>Bash</code> command that exited 1) is its own business: it never counts as a failure of your program.</p>
 <p>The tools read the project the agent works in, and every answer starts with the project it covers. <code>glint mcp</code> (Codex) sends its folder's project; Claude Code, VS Code and Cursor report their workspace folder when Glint asks. For another client, add <code>?project=shop</code> to the server's URL or pass <code>project</code> to a tool. When Glint cannot tell and several projects have events, the answer lists them instead of mixing them; <code>project="*"</code> reads all.</p>
 <table class="ref">
-<tr><td><code>glint_last_error</code></td><td>the newest failure with its stack and values</td></tr>
-<tr><td><code>glint_events</code>, <code>glint_event</code>, <code>glint_runs</code></td><td>filter events, read one in full, list recent runs</td></tr>
+<tr><td><code>glint_last_error</code></td><td>the newest failure of a program with its stack and values, and how often that problem happened</td></tr>
+<tr><td><code>glint_problems</code></td><td>failures grouped by signature: what keeps failing, how often, in how many runs</td></tr>
+<tr><td><code>glint_events</code>, <code>glint_event</code>, <code>glint_runs</code></td><td>filter events, read one in full, list recent program runs with their kind</td></tr>
 <tr><td><code>glint_wait_for</code></td><td>the matching event of the last 10 seconds, or the next one to arrive after an edit</td></tr>
 <tr><td><code>glint_expect</code></td><td>check that markers arrived with the right values and nothing failed</td></tr>
 <tr><td><code>glint_pauses</code>, <code>glint_resume</code></td><td>answer a program stopped at <code>pause()</code></td></tr>
@@ -1275,7 +1325,7 @@ export default { plugins: [glint()] };</code></pre>
 <tr><td><code>glint_llm_calls</code>, <code>glint_clear</code></td><td>LLM calls with tokens and cost; start a clean view</td></tr>
 </table>
 <h3>Does the agent use it?</h3>
-<p>Glint keeps a log of what agents do with it: each MCP tool call (which agent, which tool, how long, how big the answer, whether it showed a failure) and each hook action (context given, stop guard fired, then fixed or explained). The log stays in Glint's database on this machine and is deleted with the events. Press <kbd>G</kbd> for the Agents view: per day and project, which agents connected, their calls by tool, how many failures an agent read and how soon. In a run, a failure an agent read says <code>read by Claude Code 14:02</code>; other rows say it when you open them.</p>
+<p>Glint keeps a log of what agents do with it: each MCP tool call (which agent, which tool, how long, how big the answer, whether it showed a failure) and each hook action (context given, stop guard fired, then fixed or explained). The log stays in Glint's database on this machine and is deleted with the events. Press <kbd>G</kbd> for the Agents view: per day and project, which agents connected, their calls by tool, how many failures an agent read and how soon; then the sessions by project, each with the events it was shown and a way to open it. In a run, a failure an agent read says <code>read by Claude Code 14:02</code>; other rows say it when you open them.</p>
 <pre class="code cmd"><code data-lang="bash">glint stats --days 7</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <p>prints the same numbers. <code>examples/agent-eval</code> has a small experiment that has Claude Code fix seeded bugs with and without Glint and compares turns, time and success.</p>
 <p>To set it up by hand:</p>
@@ -1296,7 +1346,8 @@ export default { plugins: [glint()] };</code></pre>
 </table>
 </section><section id="d-app">
 <h2>Using this window</h2>
-<p>The top line covers every project: it says what failed and where, which program waits for you, or that all is quiet everywhere. When more than one thing needs you, it says how many and lists the rest under it; the open run's own failure always comes first. Show opens a failure in its run, Dismiss marks it seen without opening it, and a failure in another project opens there with a way back. A paused program waits until you answer: Answer shows what it asks and what it sent, then Continue, or Stop, which asks first. Below the top line is one run at a time, the newest by when its last event happened, named by what it did (<code>POST /checkout</code>). Switch runs and projects with the menus at the top or with <kbd>⌘K</kbd>; next to the run's name, Previous opens the run before it of the same request or script, to compare a failing run with one that passed.</p>
+<p>The top line covers every project: it says what failed and where, which program waits for you, or that all is quiet everywhere. When more than one thing needs you, it says how many and lists the rest under it; the open run's own failure always comes first. Show opens a failure in its run, Dismiss marks it seen without opening it, and a failure in another project opens there with a way back. A paused program waits until you answer: Answer shows what it asks and what it sent, then Continue, or Stop, which asks first. Twelve identical failures are one line that says "12 times"; a coding agent's own failed tool calls never show up there. Below it, a project has two views. <b>Problems</b> groups its failures by signature (an exception's class and the line of your code it came from, else the message with its numbers left out), each with how often, in how many runs, when first and last seen, and Open latest. <b>Runs</b> shows one run at a time, the newest by when its last event happened, named by what it did (<code>POST /checkout</code>); the run menu groups them into requests, jobs and workers, scripts and tests, and browser pages.</p>
+<p>A project is a git repository, with all its worktrees. The project menu lists projects active this week, then older ones, each with its open problems and last activity; pin one to keep it on top, hide it, or clear it to delete its events. Folders outside any repository are under Elsewhere at the bottom, folded; a web server that served a site and its subfolder (WordPress and its <code>wp-admin</code>) is one project. Projects with only agent sessions are in the Agents view.</p><p> Switch runs and projects with the menus at the top or with <kbd>⌘K</kbd>; next to the run's name, Previous opens the run before it of the same request or script, to compare a failing run with one that passed.</p>
 <table class="ref">
 <tr><td><kbd>⌘K</kbd></td><td>jump to a run, project or action; it also finds what events say, in every project, and opens a match in its run</td></tr>
 <tr><td><kbd>E</kbd>, <kbd>C</kbd></td><td>show the failure on top; answer the paused program on top</td></tr>
@@ -1307,11 +1358,12 @@ export default { plugins: [glint()] };</code></pre>
 <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>fold or unfold what happened inside the focused event</td></tr>
 <tr><td><kbd>?</kbd>, <kbd>,</kbd></td><td>these docs, Settings</td></tr>
 </table>
-<p>Click an event to open it: values as foldable JSON, the code around a failing line, the stack. Click a <code>file:line</code> to open it in your editor. In the desktop app, <kbd>⌥⌘G</kbd> shows and hides the window from anywhere, and the menu-bar spark turns red on a failure (its menu names the run and counts today's failures), amber when a program waits, and is struck through when glintd is not running. If glintd stops, this window says so, marks what it shows as out of date, and picks up again when glintd is back.</p>
+<p>Click an event to open it: values as foldable JSON, the code around a failing line, the stack. Click a <code>file:line</code> to open it in your editor. In the desktop app, <kbd>⌥⌘G</kbd> shows and hides the window from anywhere, and the menu-bar spark turns red on a failure of a program, never on an agent's own tool error (its menu names the run and counts today's failures), amber when a program waits, and is struck through when glintd is not running. If glintd stops, this window says so, marks what it shows as out of date, and picks up again when glintd is back.</p>
 </section><section id="d-config">
 <h2>Settings and data</h2>
 <p>Open Settings with <kbd>,</kbd> or the gear at the top. There you choose how long events are kept and how many, which editor files open in, and whether coding agents hear about failures. Changes apply right away and are saved to <code>~/.glint/config.toml</code>, which you can also edit by hand. An environment variable with the same name (<code>GLINT_KEEP_DAYS</code>, <code>GLINT_EDITOR</code>, …) wins over both, and Settings shows which ones are set that way.</p>
 <p>By default Glint keeps 7 days and at most 100,000 events. Every 10 minutes it deletes older ones and the database file shrinks with them. The database also stays under 500 MB: glintd checks every 10 seconds and deletes the oldest events when it is crossed. <span id="docsData"></span></p>
+<p>Crashes of system tools are left out: an exception whose every frame is system code (Homebrew, <code>/usr</code>, <code>/System</code>, <code>/Library</code>, interpreter installations) is a tool crashing on its own. Turn on <b>Record crashes of system tools</b> to keep them (<code>system_crashes</code>, <code>GLINT_SYSTEM_CRASHES</code>). A script of yours that fails inside the standard library is always recorded, in your project.</p>
 <p>Everything lives in <code>~/.glint</code>: the database, the settings, the SDK copies and <code>glintd.log</code>.</p>
 </section><section id="d-secrets">
 <h2>Secrets</h2>
@@ -1394,6 +1446,7 @@ const S = {
   editor: null, editors: [],
   offline: false, offlineSince: null, offlineWhy: "", loaded: false,
   gen: 0, switching: null, switchSlow: false, scope: "run", hits: null,
+  view: store.get("view", "runs"), problems: null, pmOpen: {}, extraRun: null,
 };
 /* A newer navigation (project, run, search result) makes the answers to older requests stale: they
    are dropped instead of drawing a project the user already left. */
@@ -1409,6 +1462,12 @@ const compact = v => v === undefined ? "" : typeof v === "string" ? v : JSON.str
 const clip = (s, n) => { s = String(s ?? ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 const levelOf = e => e.meta?.level ? LEVELS.indexOf(e.meta.level) : e.kind === "core.exception" ? 4 : 1;
 const lvName = e => { const l = levelOf(e); return l >= 4 ? "error" : l === 3 ? "warn" : "info"; };
+/* A program failure: not bookkeeping and not a coding agent's own failed tool call (those belong to
+   the agent, in the Agents area). The same rule as glintd's (glint_core::grouping::is_failure). */
+const isFail = e => levelOf(e) >= 4 && e.kind !== "core.update" && e.kind !== "ctl.resume" && e.origin?.lang !== "agent";
+/* The project a name is shown in: glintd folds a web server's subfolder runs (wp-admin) into the
+   site's project (`includes`). */
+const canon = p => S.projectInfo.find(x => x.includes?.includes(p))?.project || p;
 const loc = e => e.origin?.file ? base(e.origin.file) + (e.origin.line ? ":" + e.origin.line : "") : "";
 /* Files open through glintd (POST /v1/open), which runs the editor's URL handler itself: that
    works the same in a browser and in the desktop app, whose web view ignores vscode:// links. */
@@ -1980,21 +2039,27 @@ function downStatus() {
 /* What needs you, in every project: failures not seen yet (one line per failed run) and waiting
    pauses. One line each with its actions; the top one may say more, the rest wait behind
    "N more need you". "All quiet" only when nothing needs you anywhere. */
-const inProj = p => p && p !== S.project ? ` <span class="in-proj">in <b>${esc(p)}</b></span>` : "";
+const inProj = p => p && canon(p) !== S.project ? ` <span class="in-proj">in <b>${esc(p)}</b></span>` : "";
 /* "Seen" after Show or Dismiss: a way back for a few minutes, not a line for the day. */
 const SEEN_MS = 3 * 60 * 1000, ANSWERED_MS = 60 * 1000;
 const seenLine = () => S.seen && !S.ack.has(S.seen.id) ? null : S.seen && Date.now() - S.seenAt < SEEN_MS && (S.seenHow === "dismissed" || S.run !== S.seen.run) ? S.seen : null;
-/* Failures not seen yet, one per run (its newest). The open run's own comes first, so the status
-   never talks about another run while this one failed; then this project's; then the newest. */
+/* What makes two failures one problem, as glintd's signature does (glint_core::grouping): an
+   exception's class and where it came from, else the message with numbers and quoted values blanked
+   and where it was reported. */
+const tmpl = s => (String(s ?? "").split("\n").find(l => l.trim()) || "").trim().replace(/'[^']*'|"[^"]*"|`[^`]*`/g, "?").replace(/\b(?:0x)?[0-9a-f]{8,}(?:-[0-9a-f]{4,})*\b/gi, "#").replace(/\d+/g, "#");
+const failSig = e => [canon(e.project), e.kind, e.kind === "core.exception" ? e.payload?.class : tmpl(e.payload?.message ?? e.payload?.error ?? e.payload?.name), e.origin?.file, e.kind === "core.exception" ? e.origin?.fn || e.origin?.line : e.origin?.line].join("\u001f");
+/* Failures not seen yet, one per problem (its newest) and per run. The open run's own comes first,
+   so the status never talks about another run while this one failed; then this project's; then the
+   newest. Twelve identical failures are one line that says "12 times". */
 function failItems() {
-  const runs = new Set(), out = [];
-  for (let i = S.fails.length - 1; i >= 0; i--) { const f = S.fails[i]; if (S.ack.has(f.id) || runs.has(f.run)) continue; runs.add(f.run); out.push(f); }
-  const rank = f => f.run === S.run ? 0 : f.project === S.project ? 1 : 2;
+  const runs = new Set(), sigs = new Set(), out = [];
+  for (let i = S.fails.length - 1; i >= 0; i--) { const f = S.fails[i], k = failSig(f); if (S.ack.has(f.id) || runs.has(f.run) || sigs.has(k)) continue; runs.add(f.run); sigs.add(k); out.push(f); }
+  const rank = f => f.run === S.run ? 0 : canon(f.project) === S.project ? 1 : 2;
   return out.sort((a, b) => rank(a) - rank(b) || (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
 }
 const unseenFail = () => failItems()[0] || null;
 /* Seeing one failure of a run sees all of it: older failures of that run do not queue up next. */
-function ackFail(f) { S.fails.forEach(x => { if (x.run === f.run) S.ack.add(x.id); }); S.ack.add(f.id); store.set("ack", [...S.ack].slice(-200)); }
+function ackFail(f) { const k = failSig(f); S.fails.forEach(x => { if (x.run === f.run || failSig(x) === k) S.ack.add(x.id); }); S.ack.add(f.id); store.set("ack", [...S.ack].slice(-200)); }
 /* Everything that needs you, most urgent first: what happened in the open run, then programs
    waiting for an answer (they hold a process), then failures. */
 function needs() {
@@ -2005,9 +2070,10 @@ function needs() {
 const atFile = (file, line) => file ? `<span class="mono">${esc(base(file))}${line ? ":" + line : ""}</span>` : "";
 const agoSpan = t => `<span class="ago" data-t="${esc(t)}">${rel(t)}</span>`;
 function failLine(f, top) {
-  const l = loc(f), away = f.project !== S.project, name = runTitle(f.run);
+  const l = loc(f), away = canon(f.project) !== S.project, name = runTitle(f.run);
   const here = f.run === S.run ? ` <span class="here">this run</span>` : "";
-  const detail = `${esc(clip(failText(f), 200))}${l ? ` · <span class="mono">${esc(l)}</span>` : ""}`;
+  const times = S.fails.filter(x => !S.ack.has(x.id) && failSig(x) === failSig(f)).length;
+  const detail = `${times > 1 ? `${times} times · ` : ""}${esc(clip(failText(f), 200))}${l ? ` · <span class="mono">${esc(l)}</span>` : ""}`;
   return `<div class="say fail${top ? " top" : ""}">${icon("x")}<div class="text"><span class="line"><b>${esc(name)}</b> <b class="verb">failed</b>${here}${inProj(f.project)} ${agoSpan(f.ts)}</span>`
     + `<span class="sub">${detail}</span></div>`
     + `<div class="actions"><button class="btn${top ? " primary" : ""}" data-act="show" data-id="${esc(f.id)}" title="${away ? `Open ${esc(f.project)} and show the failure` : "Show the failure"}${top ? " (E)" : ""}">Show${top ? "<kbd>E</kbd>" : ""}</button>`
@@ -2035,12 +2101,12 @@ function answerPanel(pz) {
     + `<label class="ans-val"><span>Value to hand back, optional</span><input data-pval="${id}" placeholder='e.g. {"discount": 0.1}' autocomplete="off" spellcheck="false"></label>`
     + `<div class="ans-btns"><button class="btn primary" data-act="continue" data-id="${id}">Continue</button><button class="link" data-act="answer" data-id="${id}">Not now</button>${pz.run !== S.run ? `<button class="link" data-act="goto-pause" data-id="${id}">Open its run</button>` : ""}<span class="spacer"></span><button class="btn danger" data-act="stop" data-id="${id}">Stop the program…</button></div></div>`;
 }
-// "7 more failures" when the rest is one kind; "3 more need you · 2 failures, 1 waiting program" when mixed.
+// "7 more problems" when the rest is one kind; "3 more need you · 2 problems, 1 waiting program" when mixed.
 const moreLabel = rest => {
   const f = rest.filter(x => x.t === "fail").length, p = rest.length - f;
-  if (!p) return `${f} more failure${f === 1 ? "" : "s"}`;
+  if (!p) return `${f} more problem${f === 1 ? "" : "s"}`;
   if (!f) return `${p} more waiting program${p === 1 ? "" : "s"}`;
-  return `${rest.length} more need you<span class="kinds"> · ${plural(f, "failure")}, ${plural(p, "waiting program")}</span>`;
+  return `${rest.length} more need you<span class="kinds"> · ${plural(f, "problem")}, ${plural(p, "waiting program")}</span>`;
 };
 let statusKey = "";
 function status() {
@@ -2055,7 +2121,7 @@ function status() {
     const rest = all.slice(1);
     if (rest.length) {
       out.push(`<button class="more-need" data-act="more-need" aria-expanded="${!!S.moreOpen}" aria-controls="moreNeed"><svg class="i"><use href="#i-down"/></svg>${moreLabel(rest)}</button>`);
-      if (S.moreOpen) out.push(`<div class="more-list" id="moreNeed">${rest.map(x => line(x, false)).join("")}${nFails > 1 ? `<button class="link" data-act="dismiss-all">Dismiss all ${nFails} failures</button>` : ""}</div>`);
+      if (S.moreOpen) out.push(`<div class="more-list" id="moreNeed">${rest.map(x => line(x, false)).join("")}${nFails > 1 ? `<button class="link" data-act="dismiss-all">Dismiss all ${nFails} problems</button>` : ""}</div>`);
     }
   } else {
     const last = S.runs[0];
@@ -2099,12 +2165,18 @@ function runHead() {
   if (!rm.classList.contains("open") || !rm.children.length) {
     const total = runTotal();
     // Outcome and time lead, so a failing and a passing run of the same request tell apart at a glance.
-    rm.innerHTML = S.runs.map(x => {
+    const item = x => {
       const [lv, glyph, said] = runOutcome(x);
-      return `<button role="menuitem" tabindex="-1" data-run="${esc(x.run)}" aria-current="${x.run === S.run}" class="lv-${lv}" title="${esc(clock(x.last))}, ${rel(x.last)}">${icon(glyph)}<span class="t">${esc(shortWhen(x.last))}</span><span class="name"><b class="w-medium">${esc(runTitle(x.run))}</b></span><span class="state">${said}</span></button>`;
-    }).join("") + (total > S.runs.length ? `<div class="more" role="none"><span>Showing the newest ${S.runs.length.toLocaleString()} of ${total.toLocaleString()} runs</span><button role="menuitem" tabindex="-1" data-act="more-runs">Load ${Math.min(RUNS_PAGE * 2, total - S.runs.length).toLocaleString()} more</button></div>` : "");
+      return `<button role="menuitem" tabindex="${x.run === S.run ? 0 : -1}" data-run="${esc(x.run)}" aria-current="${x.run === S.run}" class="lv-${lv}" title="${esc(clock(x.last))}, ${rel(x.last)}">${icon(glyph)}<span class="t">${esc(shortWhen(x.last))}</span><span class="name"><b class="w-medium">${esc(runTitle(x.run))}</b></span><span class="state">${said}</span></button>`;
+    };
+    // Grouped by what each run is (glintd says, from its events); an older glintd says nothing.
+    rm.innerHTML = (S.runs.some(x => x.kind) ? RUN_KINDS.map(([k, label]) => {
+      const list = S.runs.filter(x => (RUN_KINDS.some(([kk]) => kk === x.kind) ? x.kind : "script") === k);
+      return list.length ? `<div class="pm-group" role="group" aria-label="${label}"><div class="pm-head" aria-hidden="true"><span>${label}</span><span>${list.length.toLocaleString()}</span></div>${list.map(item).join("")}</div>` : "";
+    }).join("") : S.runs.map(item).join("")) + (total > S.runs.length ? `<div class="more" role="none"><span>Showing the newest ${S.runs.length.toLocaleString()} of ${total.toLocaleString()} runs</span><button role="menuitem" tabindex="-1" data-act="more-runs">Load ${Math.min(RUNS_PAGE * 2, total - S.runs.length).toLocaleString()} more</button></div>` : "");
   }
 }
+const RUN_KINDS = [["request", "Requests"], ["job", "Jobs and workers"], ["script", "Scripts and tests"], ["browser", "Browser"], ["agent", "Agent sessions"]];
 /* failed, waiting or fine: [level, glyph, words] */
 function runOutcome(x) {
   if (S.pauses.some(p => p.run === x.run)) return ["pause", "pause", "waiting"];
@@ -2114,7 +2186,7 @@ function runOutcome(x) {
 /* 14:12 today, else Nov 27: the time a run ended, short enough to lead a menu line. */
 function shortWhen(t) {
   const d = new Date(t), now = new Date();
-  return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : d.toLocaleDateString([], { month: "short", day: "numeric" });
+  return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 /* The run before (and after) this one of the same thing, one step away: compare a failing
    POST /checkout with the last one that passed. */
@@ -2128,13 +2200,99 @@ function runSibs(r) {
 }
 /* How many runs the project has in all (the server counts them; the list holds the newest). */
 function runTotal() { return Math.max(S.runs.length, S.projectInfo.find(p => p.project === S.project)?.runs || 0); }
+/* The project menu: projects (git repositories, and projects a page or a client named) active this
+   week, then older ones, pinned ones first; folders outside any repository under Elsewhere and
+   hidden projects under Hidden, both folded. Projects with only agent sessions live in Agents. */
+const WEEK_MS = 7 * 864e5;
+function projRow(p) {
+  const name = esc(p.project), probs = p.problems ?? p.failing ?? 0, sys = p.kind === "system";
+  const state = sys ? "failures in system code" : probs ? plural(probs, "open problem") : "no open problems";
+  const also = p.includes?.length ? ` title="Also ${esc(p.includes.join(", "))}"` : "";
+  return `<div class="pm-row" role="none"><button role="menuitem" tabindex="${p.project === S.project ? 0 : -1}" class="pm-main${probs && !sys ? " lv-error" : ""}" data-proj="${name}" aria-current="${p.project === S.project}"${also}><span class="dot"></span><span class="nm"><b class="w-medium">${name}</b><span class="state">${state}</span></span><span class="when">${p.last ? rel(p.last) : ""}</span></button>`
+    + `<button role="menuitemcheckbox" tabindex="-1" class="pm-act" data-pact="pin" data-p="${name}" aria-checked="${!!p.pinned}" aria-label="Pin ${name}" title="${p.pinned ? "Unpin" : "Pin to the top"}"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg></button>`
+    + `<button role="menuitemcheckbox" tabindex="-1" class="pm-act" data-pact="hide" data-p="${name}" aria-checked="${!!p.hidden}" aria-label="Hide ${name}" title="${p.hidden ? "Show it again" : "Hide from this list"}"><svg class="i" aria-hidden="true"><use href="#i-hide"/></svg></button>`
+    + `<button role="menuitem" tabindex="-1" class="pm-act danger" data-pact="clear" data-p="${name}" aria-label="Clear ${name}…" title="Delete its events"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg></button></div>`;
+}
+function projGroups(info, cur) {
+  const all = info.filter(p => p.kind !== "agent" || p.project === cur), shown = all.filter(p => !p.hidden);
+  const main = shown.filter(p => !["elsewhere", "system"].includes(p.kind)), now = Date.now();
+  const recent = p => now - Date.parse(p.last) < WEEK_MS;
+  const elsewhere = shown.filter(p => ["elsewhere", "system"].includes(p.kind)), hidden = all.filter(p => p.hidden);
+  const group = (label, list) => list.length ? `<div class="pm-group" role="group" aria-label="${label}"><div class="pm-head" aria-hidden="true">${label}</div>${list.map(projRow).join("")}</div>` : "";
+  const fold = (key, label, list, note) => {
+    if (!list.length) return "";
+    const open = S.pmOpen[key] ?? list.some(p => p.project === cur), newest = list.reduce((a, p) => p.last > a ? p.last : a, "");
+    return `<div class="pm-group" role="group" aria-label="${label}"><button role="menuitem" tabindex="-1" class="pm-fold" data-pfold="${key}" aria-expanded="${open}"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg><span class="nm"><b class="w-medium">${label}</b> <span class="state">· ${note}</span></span><span class="when">${newest ? rel(newest) : ""}</span></button>${open ? list.map(projRow).join("") : ""}</div>`;
+  };
+  return group("Pinned", main.filter(p => p.pinned)) + group("This week", main.filter(p => !p.pinned && recent(p))) + group("Older", main.filter(p => !p.pinned && !recent(p)))
+    + fold("elsewhere", "Elsewhere", elsewhere, `${plural(elsewhere.length, "folder")}, no repository`)
+    + fold("hidden", "Hidden", hidden, plural(hidden.length, "project"));
+}
 function projMenu() {
   $("projName").textContent = S.project || "no project"; $("projBtn").title = S.project || "";
   const pm = $("projMenu"); // an open menu keeps its order under the pointer
   if (pm.classList.contains("open") && pm.children.length) return;
-  $("projMenu").innerHTML = S.projectInfo.map(({ project: p, runs, failing, last }) =>
-    `<button role="menuitem" tabindex="-1" data-proj="${esc(p)}" class="${failing ? "lv-error" : ""}" aria-current="${p === S.project}"><span class="dot"></span><span><b class="w-medium">${esc(p)}</b> <span class="state">· ${runs.toLocaleString()} run${runs === 1 ? "" : "s"}${failing ? " · " + failing.toLocaleString() + " failing" : ""}</span></span><span class="when">${last ? rel(last) : ""}</span></button>`
-  ).join("") || `<div class="none" role="none">No projects yet</div>`;
+  pm.innerHTML = projGroups(S.projectInfo, S.project) || `<div class="none" role="none">No projects yet</div>`;
+}
+async function projAction(b) {
+  const p = S.projectInfo.find(x => x.project === b.dataset.p); if (!p) return;
+  const act = b.dataset.pact, m = $("projMenu");
+  if (act === "clear") {
+    closeMenu(m, true);
+    const also = p.includes?.length ? ` (with ${p.includes.join(", ")})` : "";
+    const ok = await ask(`Clear ${p.project}?`, `Deletes every event of ${p.project}${also}: ${plural(p.runs, "run")}${p.sessions ? ` and ${plural(p.sessions, "agent session")}` : ""}. This cannot be undone.`, "Delete its events");
+    if (!ok) return;
+    try { const r = await api(`/v1/projects/${encodeURIComponent(p.project)}/clear`, { method: "POST" }); toast(`Deleted ${r.removed.toLocaleString()} events of ${p.project}`); }
+    catch (err) { return toast(`Could not clear: ${err.message}`); }
+    if (p.project === S.project) { S.run = null; S.runs = []; S.project = null; }
+    return loadAll();
+  }
+  const body = act === "pin" ? { pinned: !p.pinned } : { hidden: !p.hidden };
+  try { await api(`/v1/projects/${encodeURIComponent(p.project)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); }
+  catch (err) { return toast(`Could not change it: ${err.message}`); }
+  toast(act === "pin" ? (body.pinned ? `Pinned ${p.project}` : `Unpinned ${p.project}`) : (body.hidden ? `Hid ${p.project}` : `${p.project} is listed again`));
+  await loadProjects(); m.innerHTML = ""; projMenu();
+  (m.querySelector(`[data-pact="${act}"][data-p="${CSS.escape(p.project)}"]`) || m.querySelector('[role^="menuitem"]'))?.focus();
+}
+
+/* ---------------- problems ----------------
+   Failures grouped by signature (GET /v1/problems): one line per problem with how often, in how
+   many runs, first and last seen, and the way to its newest occurrence. */
+async function loadProblems() {
+  const p = S.project;
+  if (!p) { S.problems = []; return; }
+  try { const r = await api(`/v1/problems?project=${encodeURIComponent(p)}&limit=100`); if (p === S.project) S.problems = r.problems; }
+  catch (err) { if (/not found/i.test(err.message)) S.problems = null; else throw err; } // an older glintd
+}
+function setView(v) { S.view = v === "problems" ? "problems" : "runs"; store.set("view", S.view); render(); }
+function views() {
+  const ok = S.problems !== null && S.loaded && !!S.project && !S.offline;
+  $("views").hidden = !ok;
+  const v = ok ? S.view : "runs";
+  document.body.classList.toggle("view-problems", v === "problems");
+  $("problemsView").hidden = v !== "problems";
+  $("views").querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+  const n = S.problems?.length || 0;
+  $("probN").textContent = n ? n.toLocaleString() : "";
+  $("views").querySelector('[data-view="problems"]').setAttribute("aria-label", n ? `Problems, ${n}` : "Problems");
+  if (v === "problems") drawProblems();
+}
+function probRow(p) {
+  const at = p.file ? `<span class="mono">${esc(base(p.file))}${p.line ? ":" + p.line : ""}</span> · ` : "";
+  const times = `<span class="cnt">${p.count === 1 ? "once" : p.count.toLocaleString() + " times"}</span>${p.runs > 1 ? ` in ${p.runs.toLocaleString()} runs` : ""}`;
+  const old = Date.now() - Date.parse(p.last) > 864e5;
+  return `<li class="prob${old ? " old" : ""}">${icon("x")}<div><span class="t">${esc(p.title)}</span><span class="m">${at}${times} · seen ${agoSpan(p.last)}${p.count > 1 ? ` · first ${agoSpan(p.first)}` : ""}${p.system ? " · a system tool" : ""}</span></div>`
+    + `<button class="btn" data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}">Open latest</button></li>`;
+}
+let probKey = "";
+function drawProblems() {
+  const list = S.problems || [], el = $("problemsView");
+  const key = JSON.stringify([S.project, list.map(p => [p.signature, p.count, p.last])]);
+  if (key === probKey && el.children.length) return;
+  probKey = key;
+  el.innerHTML = list.length
+    ? `<ol>${list.map(probRow).join("")}</ol><p class="foot">Failures with the same signature are one problem: an exception's class and the line of your code it came from, or a message with its numbers left out, and where it was reported. Last 7 days; agents' own tool errors are not counted.</p>`
+    : `<p class="none">No problems in ${esc(S.project)} in the last 7 days. Failures of its runs are grouped here by what failed and where.</p>`;
 }
 
 /* ---------------- the list ---------------- */
@@ -2532,8 +2690,9 @@ let raf = 0;
 function render() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); }); }
 function draw() {
   projMenu();
-  if (S.loaded && !S.runs.length && !S.offline && !S.switching) { $("runHead").hidden = true; onboarding(); chrome(); return; }
+  if (S.loaded && !S.runs.length && !S.offline && !S.switching && !S.problems?.length) { $("runHead").hidden = true; $("views").hidden = true; $("problemsView").hidden = true; document.body.classList.remove("view-problems"); onboarding(); chrome(); return; }
   status(); runHead(); if (S.switchSlow) $("runHead").hidden = true;
+  views();
   // The list is the costly part (a few hundred rows): draw it only when something it shows changed,
   // not for every event of another run.
   const key = JSON.stringify([S.run, S.ver, S.entries.length, S.q, S.rowCap, [...S.open], [...S.collapsed], S.full.size, [...S.tableRows], S.loadingEarlier, S.moreEvents, S.pauses.map(p => p.id), S.editor, S.loaded, S.switchSlow, S.scope, S.hits && [S.hits.key, S.hits.loading, S.hits.events.length], S.reads.size, S.runInfo.size]);
@@ -2567,8 +2726,13 @@ async function loadProjects() {
     runs.forEach(r => { const p = by.get(r.project) || by.set(r.project, { project: r.project, runs: 0, failing: 0, last: r.last }).get(r.project); p.runs++; if (r.errors) p.failing++; });
     list = [...by.values()];
   }
-  S.projectInfo = list; S.projects = list.map(p => p.project);
-  if (!S.projects.includes(S.project)) S.project = S.projects[0] || null;
+  S.projectInfo = list;
+  // Projects with program runs; agent-only ones live in Agents (an older glintd sends no kind).
+  S.projects = list.filter(p => p.kind !== "agent").map(p => p.project);
+  if (!list.some(p => p.project === S.project)) {
+    const c = canon(S.project), first = list.find(p => !p.hidden && (!p.kind || p.kind === "repo" || p.kind === "named")) || list.find(p => p.kind !== "agent");
+    S.project = S.projects.includes(c) ? c : first?.project || null;
+  }
 }
 const remember = runs => runs.forEach(r => S.runInfo.set(r.run, r));
 async function loadRuns() {
@@ -2578,7 +2742,9 @@ async function loadRuns() {
   remember(runs);
   // The open run stays open when newer runs push it out of the list (or it was opened from search).
   const keep = S.run && !runs.some(r => r.run === S.run) ? S.runs.find(r => r.run === S.run) : null;
-  S.runs = keep && keep.project === p ? [...runs, keep] : runs;
+  S.runs = keep && canon(keep.project) === p ? [...runs, keep] : runs;
+  // An agent session opened from Agents is not a program run: it is listed while it is open.
+  if (S.extraRun && S.extraRun.run === S.run && !S.runs.some(r => r.run === S.run)) S.runs = [...S.runs, S.extraRun];
   if (!S.runs.some(r => r.run === S.run) && S.run !== S.wantRun) S.run = S.runs[0]?.run || null;
 }
 /* Names for runs of other projects (the status line and search results talk about them). */
@@ -2633,8 +2799,8 @@ function trimBuffer() {
 }
 /* Failures and pauses of every project: the status line is about all of them. */
 async function loadStatus() {
-  const [{ events }, { pauses }] = await Promise.all([api(`/v1/events?level=error&limit=50`), api("/v1/ctl")]);
-  S.fails = events.filter(e => e.kind !== "core.update" && e.kind !== "ctl.resume");
+  const [{ events }, { pauses }] = await Promise.all([api(`/v1/events?level=error&failures=true&limit=50`), api("/v1/ctl")]);
+  S.fails = events.filter(isFail);
   pickFail();
   S.pauses = pauses;
   knowRuns([S.fail?.project, S.pauses[0]?.project]).then(n => n && render());
@@ -2649,10 +2815,10 @@ function pickFail() {
 /* The run to open in a project: the one the status line is about there, else the newest. */
 function attentionRun(p) {
   const f = unseenFail();
-  return (f?.project === p ? f.run : null) || S.pauses.find(x => x.project === p)?.run || null;
+  return (f && canon(f.project) === p ? f.run : null) || S.pauses.find(x => canon(x.project) === p)?.run || null;
 }
 async function loadAll() {
-  try { await loadProjects(); await loadRuns(); await Promise.all([loadRun(), loadStatus()]); S.loaded = true; setOnline(); }
+  try { await loadProjects(); await loadRuns(); await Promise.all([loadRun(), loadStatus(), loadProblems()]); S.loaded = true; setOnline(); }
   catch (err) { if (err instanceof Stale) return; goneOffline(err instanceof TypeError ? "" : err.message); console.warn("glint: load failed", err); }
   render();
 }
@@ -2677,17 +2843,17 @@ function connect() {
   ws.onclose = () => { goneOffline(); render(); setTimeout(connect, retry); retry = Math.min(retry * 2, 3000); };
 }
 function onEvent(e) {
-  const inProject = e.project === S.project || !S.project;
+  const inProject = canon(e.project) === S.project || !S.project;
   if (!S.project) { loadAll(); return; }
   if (inProject && e.run === S.run && !S.switching) { S.raw.push(e); fold(e, true); trimBuffer(); S.liveExtra = (S.liveExtra || 0) >= LIVE_SLACK ? 0 : (S.liveExtra || 0) + 1; }
   // A project not in the menu yet: list projects again (at most every few seconds).
-  if (e.project && !S.projects.includes(e.project) && !projTimer) projTimer = setTimeout(() => { projTimer = null; loadProjects().then(render).catch(() => {}); }, 2000);
+  if (e.project && !S.projectInfo.some(p => p.project === e.project || p.includes?.includes(e.project)) && !projTimer) projTimer = setTimeout(() => { projTimer = null; loadProjects().then(render).catch(() => {}); }, 2000);
   if (e.kind === "ctl.pause" || e.kind === "ctl.resume") api("/v1/ctl").then(r => { S.pauses = r.pauses; knowRuns([S.pauses[0]?.project]).then(n => n && render()); render(); }).catch(() => {});
   // Failures of every project reach the status line.
-  if (levelOf(e) >= 4 && !["core.update", "ctl.resume"].includes(e.kind)) { S.fails.push(e); pickFail(); announceFailure(e); if (!inProject) knowRuns([e.project]).then(n => n && render()); }
+  if (isFail(e)) { S.fails.push(e); pickFail(); announceFailure(e); if (!inProject) knowRuns([e.project]).then(n => n && render()); }
   // The run list is refreshed at most once a second, however busy the stream (an agent's hooks
   // alone send several events a second).
-  if (inProject && !runsTimer) runsTimer = setTimeout(() => { runsTimer = null; const prev = S.run; loadRuns().then(() => prev !== S.run ? loadRun() : null).then(render).catch(() => {}); }, 1000);
+  if (inProject && !runsTimer && (e.origin?.lang !== "agent" || e.run === S.run)) runsTimer = setTimeout(() => { runsTimer = null; const prev = S.run; Promise.all([loadRuns().then(() => prev !== S.run ? loadRun() : null), loadProblems()]).then(render).catch(() => {}); }, 1000);
   if (inProject && e.kind !== "core.update") glint();
   render();
 }
@@ -2737,7 +2903,7 @@ function openAnswer(id, focus) {
 async function openEvent(e, q) {
   if (!e) return;
   closeSearch(true);
-  if (e.project && e.project !== S.project) await goProject(e.project, e.run, true);
+  if (e.project && canon(e.project) !== S.project) await goProject(canon(e.project), e.run, true);
   else if (S.run !== e.run) await goRun(e.run);
   if (S.run !== e.run) return; // the user went elsewhere meanwhile
   // A tool result is shown on its call's row; an event older than the page loaded is fetched.
@@ -2891,6 +3057,10 @@ document.addEventListener("click", ev => {
     S.open.has(id) ? S.open.delete(id) : S.open.add(id); draw();
     document.querySelector(`[data-id="${CSS.escape(id)}"] .row`)?.focus(); return;
   }
+  if (b.dataset.view) return setView(b.dataset.view);
+  if (act === "prob-open") { setView("runs"); return api(`/v1/events/${encodeURIComponent(b.dataset.id)}`).then(e => openEvent(e)).catch(err => toast(`Could not open it: ${err.message}`)); }
+  if (b.dataset.pact) return projAction(b);
+  if (b.dataset.pfold) { const m = $("projMenu"), k = b.dataset.pfold; S.pmOpen[k] = b.getAttribute("aria-expanded") !== "true"; m.innerHTML = ""; projMenu(); return m.querySelector(`[data-pfold="${k}"]`)?.focus(); }
   if (b.id === "runSwitch") return toggleMenu(b, $("runMenu"));
   if (b.dataset.run) { closeMenu($("runMenu"), true); return goRun(b.dataset.run); }
   if (b.id === "projBtn") { toggleMenu(b, $("projMenu")); return loadProjects().then(() => { if (!$("projMenu").contains(document.activeElement)) return; $("projMenu").innerHTML = ""; projMenu(); focusItem($("projMenu")); }).catch(() => {}); }
@@ -2906,7 +3076,7 @@ document.addEventListener("click", ev => {
    The project and run menus follow the WAI menu button pattern: opening focuses the current item,
    arrows move (wrapping), Home and End jump, Escape closes and returns to the button, Tab closes. */
 const menuButton = m => $(m.id === "runMenu" ? "runSwitch" : "projBtn");
-const menuItems = m => [...m.querySelectorAll('[role="menuitem"]')];
+const menuItems = m => [...m.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"]')];
 function focusItem(m, i) {
   const items = menuItems(m); if (!items.length) return;
   const cur = items.findIndex(x => x.getAttribute("aria-current") === "true");
@@ -3017,7 +3187,7 @@ function readBy(e) {
 async function openAgents() {
   rememberOpener("agents"); $("agents").hidden = false;
   const sel = $("agProj"), cur = sel.value;
-  sel.innerHTML = `<option value="">every project</option>` + S.projects.map(p => `<option${p === cur ? " selected" : ""}>${esc(p)}</option>`).join("");
+  sel.innerHTML = `<option value="">every project</option>` + S.projectInfo.map(p => p.project).map(p => `<option${p === cur ? " selected" : ""}>${esc(p)}</option>`).join("");
   await drawAgents();
   $("agDays").focus();
 }
@@ -3048,10 +3218,11 @@ function agGroup(g, within) {
 }
 async function drawAgents() {
   const days = $("agDays").value, proj = $("agProj").value, within = +$("agWithin").value;
-  let st;
+  let st, ses = [];
   try { st = await api(`/v1/agents/stats?days=${days}&within_min=${within}${proj ? "&project=" + encodeURIComponent(proj) : ""}`); }
   catch (err) { $("agBody").innerHTML = `<p class="set-help">Could not load: ${esc(err.message)}</p>`; return; }
-  if (!st.groups.length) {
+  try { ses = (await api(`/v1/agents/sessions?days=${days}${proj ? "&project=" + encodeURIComponent(proj) : ""}`)).sessions; } catch {} // an older glintd
+  if (!st.groups.length && !ses.length) {
     const when = $("agDays").selectedOptions[0].textContent.toLowerCase();
     $("agBody").innerHTML = `<section class="set-group ag-empty"><p>No coding agent used Glint ${proj ? `in ${esc(proj)} ` : ""}in the ${esc(when)}.</p>${proj
       ? `<button class="btn" data-act="ag-all">Show every project</button>`
@@ -3067,6 +3238,8 @@ async function drawAgents() {
     [t.failures ? `${t.read_in_time} of ${t.failures}` : "0", t.failures ? `${t.failures === 1 ? "failure" : "failures"} read within ${within} min` : "failures while agents worked"],
     [timeVal, timeLbl],
   ];
+  const sessions = agSessions(ses);
+  if (!st.groups.length) { $("agBody").innerHTML = sessions; return; }
   let html = `<section class="set-group"><div class="ag-nums">${nums.map(([v, l]) => `<div class="ag-num"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("")}</div>${agGroup(t, within)}</section>`;
   let day = "";
   st.groups.forEach(g => {
@@ -3074,7 +3247,26 @@ async function drawAgents() {
     if (g.day !== day) { day = g.day; html += `<h2 class="ag-day">${esc(new Date(day + "T12:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }))}</h2>`; }
     html += `<section class="set-group"><h3>${esc(g.project || "no project")}</h3>${agGroup(g, within)}</section>`;
   });
-  $("agBody").innerHTML = html;
+  $("agBody").innerHTML = html + sessions;
+}
+/* Agent sessions by project: they are not program runs, so they are listed here and not in a
+   project's runs, with what each was shown. Their failed tool calls are not program failures. */
+function agSessions(ses) {
+  if (!ses.length) return "";
+  const by = new Map();
+  ses.forEach(s => { remember([s]); (by.get(s.project) || by.set(s.project, []).get(s.project)).push(s); });
+  return `<h2 class="ag-day">Sessions</h2>` + [...by].map(([p, list]) => `<section class="set-group"><h3>${esc(p)}</h3>${list.slice(0, 12).map(s => {
+    const shown = s.read.map(r => `<button class="ag-fail" data-act="ag-open" data-id="${esc(r.id)}" data-run="${esc(r.run)}">${r.failure ? "<b>failure</b> " : ""}${esc(clip(r.title, 60))}</button>`).join("");
+    return `<div class="ag-ses"><p class="ag-line first"><b>${esc(runTitle(s.run))}</b> <span class="faint">${esc(shortWhen(s.last))} · ${plural(s.events, "event")}</span> <button class="link" data-act="ag-session" data-run="${esc(s.run)}" data-project="${esc(s.project)}">Open</button></p>`
+      + `<p class="ag-line">${s.read_count ? `Was shown ${plural(s.read_count, "event")} from Glint${shown ? `<span class="ag-fails">${shown}</span>` : ""}` : "Read nothing from Glint."}</p></div>`;
+  }).join("")}${list.length > 12 ? `<p class="ag-line">${plural(list.length - 12, "more session")}</p>` : ""}</section>`).join("");
+}
+async function openSession(run, project) {
+  closeAgents();
+  try { S.extraRun = (await api(`/v1/runs?project=${encodeURIComponent(project)}&agents=only&limit=200`)).runs.find(r => r.run === run) || null; } catch { S.extraRun = null; }
+  if (S.extraRun) remember([S.extraRun]);
+  setView("runs");
+  return goProject(project, run);
 }
 /* A count opens the failure in its run; with the rows' "read by" view (openReadBy), the run opens
    showing what that agent read. */
@@ -3089,6 +3281,7 @@ $("agBody").addEventListener("click", ev => {
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.act === "ag-open") { ev.stopPropagation(); agOpen(b); }
   if (b.dataset.act === "ag-all") { ev.stopPropagation(); $("agProj").value = ""; drawAgents(); }
+  if (b.dataset.act === "ag-session") { ev.stopPropagation(); openSession(b.dataset.run, b.dataset.project); }
 });
 ["agDays", "agProj", "agWithin"].forEach(id => $(id).addEventListener("change", drawAgents));
 
@@ -3351,6 +3544,19 @@ function gallery() {
   const T = "2026-11-28T14:12:07.412Z", ago = new Date(Date.now() - 120000).toISOString();
   let n = 0;
   const ev = (kind, payload, x = {}) => { const e = { id: "g" + ++n, run: "req-8f21c", project: "shop-api", kind, payload, ts: T, origin: { lang: "python", file: "/srv/shop/app/services/pricing.py", line: 42, fn: "Pricing.apply", cwd: "/srv/shop" }, ...x }; S.byId.set(e.id, e); return e; };
+  const iso = ms => new Date(Date.now() - ms).toISOString();
+  const galProjects = [
+    { project: "shop-api", kind: "repo", problems: 2, runs: 41, last: iso(120000), pinned: true },
+    { project: "billing", kind: "repo", problems: 0, runs: 12, last: iso(3 * 3600e3) },
+    { project: "docs-site", kind: "named", problems: 1, runs: 3, last: iso(10 * 864e5) },
+    { project: "scratch", kind: "elsewhere", problems: 1, runs: 2, last: iso(5 * 3600e3) },
+    { project: "homebrew", kind: "system", problems: 0, runs: 4, last: iso(2 * 864e5) },
+  ];
+  S.pmOpen = { elsewhere: true };
+  const galProblems = [
+    { signature: "a", title: "KeyError: 'sku'", file: "/srv/shop/app/cart.py", line: 42, count: 12, runs: 12, first: iso(30 * 3600e3), last: iso(120000), last_id: "g1" },
+    { signature: "b", title: "Cart 771 not found for user 120", file: "/srv/shop/src/Cart.php", line: 88, count: 1, runs: 1, first: iso(2 * 864e5), last: iso(2 * 864e5), last_id: "g2" },
+  ];
   const cell = (label, html, cls = "") => `<div class="gal-cell ${cls}">${html}<small>${label}</small></div>`;
   const sec = (id, title, lead, body) => `<section class="gal-sec" id="g-${id}" aria-labelledby="gh-${id}"><h2 id="gh-${id}">${title}</h2><p>${lead}</p>${body}</section>`;
   const grid = cells => `<div class="gal-grid">${cells.join("")}</div>`;
@@ -3455,6 +3661,8 @@ function gallery() {
         <button role="menuitem" class="lv-ok is-hover" aria-current="false">${icon("check")}<span class="t">14:07</span><span class="name"><b class="w-medium">GET /orders</b></span><span class="state">3 events</span></button>
         <button role="menuitem" class="lv-pause is-focus" aria-current="false">${icon("pause")}<span class="t">14:02</span><span class="name"><b class="w-medium">POST /checkout</b></span><span class="state">waiting</span></button>
         <div class="more" role="none"><span>Showing the newest 100 of 412 runs</span><button role="menuitem">Load 200 more</button></div></div>`)}
+      ${cell("project menu · pinned, this week, Elsewhere unfolded", `<div class="menu" role="menu" aria-label="Projects" style="width:100%">${projGroups(galProjects, "shop-api")}</div>`)}
+      ${cell("project views · problems", `<div class="views" role="group" aria-label="Show in this project, sample"><button class="vbtn" aria-pressed="true">Problems<span class="n">2</span></button><button class="vbtn" aria-pressed="false">Runs</button></div><section class="problems" aria-label="Problems, sample"><ol>${galProblems.map(probRow).join("")}</ol></section>`)}
       ${cell("palette", `<div class="palette" style="width:100%"><div class="box"><input role="combobox" aria-expanded="true" aria-controls="galPl" aria-label="Jump to a run, or type an action" placeholder="Jump to a run, or type an action…"><ul id="galPl" role="listbox" aria-label="Runs and actions">
         <li class="grp" role="presentation">Runs</li><li role="option" aria-selected="true">${icon("x")}POST /checkout<span class="hint">failed · 2 min</span></li><li role="option" aria-selected="false" class="is-hover">${icon("check")}GET /orders<span class="hint">14:07</span></li>
         <li class="grp" role="presentation">Actions</li><li role="option" aria-selected="false">${ico("i-gear")}Settings<span class="hint"><kbd>,</kbd></span></li></ul></div></div>`)}

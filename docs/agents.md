@@ -35,7 +35,8 @@ The hooks also let Glint talk to Claude Code. At the start of a session it learn
 records the project, how `glint()` works and which tools to use. When glintd is not running it
 learns the same, plus that Glint is off and how to start it. With each of your prompts it gets the
 failures that happened since the previous one, so when you write "it's broken" it already has the
-error and the line. A list shows the newest five failures and says how many more there are.
+error and the line. A list shows the newest five problems, identical failures as one line that
+says how many times, and says how many more there are (`glint_problems` groups them all).
 
 When it wants to finish a turn during which your programs failed, the Stop guard sends it back once
 to fix them or say why they are expected. A failure in a file it edited afterwards is left out only
@@ -49,7 +50,10 @@ its path, so a home folder with spaces works.
 <img alt="The Agents view: tool calls by Claude Code and Cursor, which tools they used, and how soon a failure reached them" src="assets/agents.png">
 
 The Agents view (`g`) shows what agents did with Glint: which ones connected, which tools they
-called, how many failures they read and how soon after the failure happened. Inside a run, events
+called, how many failures they read and how soon after the failure happened. Agent sessions are
+listed there too, grouped by project, each with the events it was shown and a way to open it. They
+are not program runs: they are not in a project's runs, and their failed tool calls are never
+counted as failures (no red status line or tray, no problem). Inside a run, events
 an agent read carry a "read by" mark. `glint stats` prints the same numbers. All of it is recorded
 on this machine and kept as long as events. `examples/agent-eval/` is an opt-in experiment that
 runs seeded bugs with and without Glint, to measure whether it helps; it costs model usage, so it

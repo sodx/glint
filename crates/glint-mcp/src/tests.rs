@@ -43,7 +43,8 @@ async fn handshake_and_listing() {
     assert!(s.handle(json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).await.is_none());
     let tools = s.handle(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).await.unwrap();
     let names: Vec<_> = tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names.len(), 12);
+    assert_eq!(names.len(), 13);
+    assert!(names.contains(&"glint_problems"));
     assert!(names.contains(&"glint_last_error") && names.contains(&"glint_resume"));
     for t in tools["result"]["tools"].as_array().unwrap() {
         assert_eq!(t["inputSchema"]["type"], "object", "{}", t["name"]);
@@ -81,8 +82,8 @@ async fn events_runs_and_last_error() {
     let (text, _) = call(&s, "glint_runs", json!({})).await;
     assert!(text.starts_with("Project: all (this agent's project is unknown"), "{text}");
     let rows: Vec<_> = text.lines().skip(2).collect();
-    assert!(rows[0].starts_with("req-2 · blog"));
-    assert!(rows[1].starts_with("req-1 · shop") && rows[1].contains(" · 3 · 1 · "));
+    assert!(rows[0].starts_with("req-2 · script · blog"), "{text}");
+    assert!(rows[1].starts_with("req-1 · request · shop") && rows[1].contains(" · 3 · 1 · "), "{text}");
 
     let (text, _) = call(&s, "glint_last_error", json!({"project": "shop"})).await;
     assert!(text.starts_with("Project: shop (as asked)\n"), "{text}");
@@ -98,6 +99,27 @@ async fn events_runs_and_last_error() {
     assert!(full.contains("truncated at 200 chars"));
     let (_, err) = call(&s, "glint_event", json!({"id": "missing"})).await;
     assert!(err);
+}
+
+#[tokio::test]
+async fn problems_group_failures_and_agent_tool_errors_are_not_failures() {
+    let (s, hub) = server().await;
+    for i in 0..4 {
+        put(&hub, &format!(r#"{{"kind":"core.exception","payload":{{"class":"KeyError","message":"'sku{i}'"}},"run":"r{i}","project":"shop","origin":{{"file":"/srv/shop/app.py","line":42,"fn":"total"}}}}"#)).await;
+    }
+    put(&hub, r#"{"kind":"agent.tool_result","payload":{"tool":"Bash","error":"exit 1"},"meta":{"level":"error"},"origin":{"lang":"agent"},"run":"sess","project":"shop"}"#).await;
+
+    let (text, _) = call(&s, "glint_last_error", json!({"project": "shop"})).await;
+    assert!(text.contains("KeyError: 'sku3'"), "the agent's failed Bash call is newer but not a failure: {text}");
+    assert!(text.contains("the same problem happened 4 times in 4 runs"), "{text}");
+
+    let (text, _) = call(&s, "glint_problems", json!({"project": "shop"})).await;
+    let rows: Vec<_> = text.lines().filter(|l| l.starts_with("- ")).collect();
+    assert_eq!(rows.len(), 1, "{text}");
+    assert!(rows[0].contains("KeyError: 'sku3' · 4× · 4 runs") && rows[0].contains("/srv/shop/app.py:42"), "{text}");
+
+    let (text, _) = call(&s, "glint_runs", json!({"project": "shop"})).await;
+    assert!(!text.contains("sess"), "agent sessions are not program runs: {text}");
 }
 
 #[tokio::test]

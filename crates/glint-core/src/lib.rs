@@ -8,6 +8,7 @@ mod hub;
 mod normalise;
 pub mod config;
 pub mod expect;
+pub mod grouping;
 pub mod project;
 mod query;
 pub mod redact;
@@ -16,6 +17,7 @@ pub use control::{PauseInfo, PauseState, Resolution};
 pub use hub::{Hub, HubConfig, ResumeError, SubmitError};
 pub use normalise::Normaliser;
 pub use query::Query;
+pub use grouping::{Catalog, ProjectInfo, ProjectPrefs};
 pub use redact::{RedactConfig, Redactor};
 
 use glint_protocol::Envelope;
@@ -30,13 +32,26 @@ pub trait Store: Send + Sync + 'static {
     /// One event by id.
     fn get(&self, id: &str) -> Result<Option<Envelope>, StoreError>;
     /// The most recently active runs, newest first.
-    fn runs(&self, project: Option<&str>, limit: usize) -> Result<Vec<RunSummary>, StoreError>;
-    /// Every project with stored events, most recently active first. Stores that can't list them
-    /// cheaply return none, and callers fall back to the projects of recent runs.
-    fn projects(&self) -> Result<Vec<ProjectSummary>, StoreError> {
+    fn runs(&self, f: &RunFilter) -> Result<Vec<RunSummary>, StoreError>;
+    /// Failures grouped by signature ([`grouping::signature`]), most recently seen first.
+    fn problems(&self, _f: &ProblemFilter) -> Result<Vec<Problem>, StoreError> {
         Ok(Vec::new())
     }
-
+    /// `(project, signature)` of every problem seen since `since`.
+    fn problem_keys(&self, _since: chrono::DateTime<chrono::Utc>) -> Result<Vec<(String, String)>, StoreError> {
+        Ok(Vec::new())
+    }
+    /// What the project menu remembers per project (pinned, hidden).
+    fn project_prefs(&self) -> Result<std::collections::HashMap<String, grouping::ProjectPrefs>, StoreError> {
+        Ok(Default::default())
+    }
+    fn set_project_prefs(&self, _project: &str, _prefs: &grouping::ProjectPrefs) -> Result<(), StoreError> {
+        Ok(())
+    }
+    /// Deletes every event of these projects; returns how many.
+    fn clear_projects(&self, _projects: &[String]) -> Result<u64, StoreError> {
+        Ok(0)
+    }
     /// Records what agents did with Glint (see [`agents`]). Stores that don't keep it ignore it.
     fn record_activity(&self, _activity: &[agents::Activity]) -> Result<(), StoreError> {
         Ok(())
@@ -50,21 +65,96 @@ pub trait Store: Send + Sync + 'static {
     fn failures_since(&self, _since: chrono::DateTime<chrono::Utc>) -> Result<Vec<agents::Failure>, StoreError> {
         Ok(Vec::new())
     }
+    /// `(agent, session, event id)` for every event an agent's session saw since `since`, oldest
+    /// first.
+    fn session_reads(&self, _since: chrono::DateTime<chrono::Utc>) -> Result<Vec<(String, String, String)>, StoreError> {
+        Ok(Vec::new())
+    }
     /// Which events of `run` agents saw, first time per event, agent and way.
     fn reads_in_run(&self, _run: &str) -> Result<Vec<agents::EventRead>, StoreError> {
         Ok(Vec::new())
     }
 }
 
-/// One run (a process, request, test or agent session) at a glance.
+/// Which runs [`Store::runs`] lists.
+#[derive(Debug, Clone, Default)]
+pub struct RunFilter {
+    /// Runs of these projects; all when empty.
+    pub projects: Vec<String>,
+    /// `Some(false)`: program runs only; `Some(true)`: agent sessions only; `None`: both.
+    pub agents: Option<bool>,
+    pub limit: usize,
+}
+
+impl RunFilter {
+    pub fn project(project: Option<&str>, limit: usize) -> Self {
+        Self { projects: project.map(|p| vec![p.to_owned()]).unwrap_or_default(), agents: None, limit }
+    }
+}
+
+/// Which problems [`Store::problems`] lists.
+#[derive(Debug, Clone, Default)]
+pub struct ProblemFilter {
+    /// Problems of these projects; all when empty.
+    pub projects: Vec<String>,
+    /// Only problems seen since then.
+    pub since: Option<chrono::DateTime<chrono::Utc>>,
+    /// Only this signature.
+    pub signature: Option<String>,
+    pub limit: usize,
+}
+
+/// Failures with one signature: one problem, however often it happened.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Problem {
+    pub signature: String,
+    pub project: String,
+    /// `KeyError: 'sku'`: the newest occurrence's class and message, else its message.
+    pub title: String,
+    /// The kind of event that failed (`core.exception`, `core.log`, `sql.query`, …).
+    pub kind: String,
+    pub count: u64,
+    /// Runs it happened in.
+    pub runs: u64,
+    pub first: String,
+    pub last: String,
+    /// The newest occurrence and its run.
+    pub last_id: String,
+    pub last_run: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<u32>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub system: bool,
+}
+
+/// One run (a process, request, test or agent session) at a glance.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct RunSummary {
     pub run: String,
     pub project: String,
     pub first: String,
     pub last: String,
     pub events: u64,
+    /// Program failures in it (not an agent's failed tool calls).
     pub errors: u64,
+    /// `request`, `job`, `script`, `browser` or `agent` ([`grouping::run_kind`]).
+    pub kind: String,
+    /// Every event in it came from a coding agent: an agent session.
+    #[serde(skip)]
+    pub agent: bool,
+    /// Where its first event came from: what tells projects apart ([`grouping::catalog`]).
+    #[serde(skip)]
+    pub cwd: Option<String>,
+    #[serde(skip)]
+    pub host: Option<String>,
+    #[serde(skip)]
+    pub pid: Option<u32>,
+    #[serde(skip)]
+    pub runtime: Option<String>,
+    #[serde(skip)]
+    pub worktree: Option<String>,
     /// Id of the newest event in the run, a cursor for queries.
     pub last_id: String,
     /// The calling file of the run's first event: what tells runs of one language apart.
@@ -77,16 +167,6 @@ pub struct RunSummary {
     /// with one, e.g. `POST /checkout`), else the label of its first event.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-}
-
-/// One project at a glance: how many runs it has, how many of them failed, when it was last active.
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
-pub struct ProjectSummary {
-    pub project: String,
-    pub runs: u64,
-    /// Runs with at least one error.
-    pub failing: u64,
-    pub last: String,
 }
 
 #[derive(Debug, thiserror::Error)]

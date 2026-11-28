@@ -5,6 +5,7 @@ use glint_protocol::{Envelope, IncomingEnvelope, PROTOCOL_VERSION};
 use serde_json::Value;
 use ulid::Generator;
 
+use crate::grouping::{is_glint_path, is_runtime_internal, is_system_crash, is_system_path};
 use crate::project::{ProjectResolver, folder_name};
 use crate::redact::Redactor;
 
@@ -51,10 +52,15 @@ impl Normaliser {
         });
         // An exception reported by Glint's own global handlers (`glint install`) or with no call
         // site is located where it was thrown: its first app frame.
-        let from_glint = |f: &str| f.contains("/.glint/sdk/") || f.contains("\\.glint\\sdk\\");
-        if e.kind == "core.exception" && e.origin.file.as_deref().is_none_or(from_glint) {
+        // System code (the standard library in Homebrew's Python, `node:internal`) is not where
+        // the user's code failed either: the first frame that is neither is.
+        let not_app = |f: &str| is_glint_path(f) || is_system_path(f) || is_runtime_internal(f);
+        if e.kind == "core.exception" && e.origin.file.as_deref().is_none_or(not_app) {
+            // With no app frame at all (a system tool crashed on its own), its first frame.
             let frame = e.payload.get("frames").and_then(Value::as_array).and_then(|fs| {
-                fs.iter().find(|f| f.get("vendor") != Some(&Value::Bool(true)) && f.get("file").and_then(Value::as_str).is_some_and(|x| !from_glint(x)))
+                fs.iter()
+                    .find(|f| f.get("vendor") != Some(&Value::Bool(true)) && f.get("file").and_then(Value::as_str).is_some_and(|x| !not_app(x)))
+                    .or_else(|| fs.iter().find(|f| f.get("file").and_then(Value::as_str).is_some_and(is_system_path)))
             });
             if let Some(f) = frame {
                 e.origin.file = f.get("file").and_then(Value::as_str).map(str::to_owned);
@@ -62,9 +68,13 @@ impl Normaliser {
                 e.origin.function = f.get("fn").and_then(Value::as_str).map(str::to_owned);
             }
         }
+        // A system tool crashing on its own: marked, so the hub can leave it out.
+        if is_system_crash(&e.kind, &e.payload, e.origin.file.as_deref()) {
+            e.origin.extra.insert("system".to_owned(), Value::Bool(true));
+        }
         // The project is the git repository, so all worktrees of one repository share it (see
         // project.rs): looked up from the calling file's folder, then the cwd, else the cwd's name.
-        let file_dir = e.origin.file.as_deref().filter(|f| f.starts_with('/') || f.contains(":\\")).and_then(parent);
+        let file_dir = e.origin.file.as_deref().filter(|f| (f.starts_with('/') || f.contains(":\\")) && !is_system_path(f) && !is_glint_path(f)).and_then(parent);
         let resolved = file_dir
             .and_then(|d| self.projects.resolve(d))
             .or_else(|| e.origin.cwd.as_deref().and_then(|d| self.projects.resolve(d)));
@@ -247,5 +257,32 @@ mod tests {
             Utc::now(),
         );
         assert_eq!((e.origin.file.as_deref(), e.origin.line, e.origin.function.as_deref()), (Some("/srv/shop/pay.php"), Some(7), Some("pay")));
+    }
+
+    #[test]
+    fn a_script_failing_inside_the_standard_library_is_located_in_the_script() {
+        let lib = "/opt/homebrew/Cellar/python@3.14/3.14.6/Frameworks/Python.framework/Versions/3.14/lib/python3.14/urllib/request.py";
+        let e = Normaliser::new().normalise(
+            incoming(&format!(r#"{{"kind":"core.exception","payload":{{"class":"HTTPError","message":"403","frames":[
+                {{"file":"{lib}","line":611}},{{"file":"/tmp/scratch/<string>","line":1,"fn":"<module>"}}]}},
+              "origin":{{"file":"/home/u/.glint/sdk/python/glint/_global.py","line":3,"cwd":"/tmp/scratch"}}}}"#)),
+            Utc::now(),
+        );
+        assert_eq!(e.origin.file.as_deref(), Some("/tmp/scratch/<string>"));
+        assert_eq!(e.project, "scratch");
+        assert!(!e.origin.extra.contains_key("system"));
+    }
+
+    #[test]
+    fn a_system_tool_crashing_on_its_own_is_marked_and_named_after_the_cwd() {
+        let lib = "/opt/homebrew/Library/Homebrew/brew.py";
+        let e = Normaliser::new().normalise(
+            incoming(&format!(r#"{{"kind":"core.exception","payload":{{"class":"E","message":"m","frames":[{{"file":"{lib}","line":3}}]}},
+              "origin":{{"file":"/home/u/.glint/sdk/python/glint/_global.py","cwd":"/no/such/shop"}}}}"#)),
+            Utc::now(),
+        );
+        assert_eq!(e.origin.extra.get("system"), Some(&Value::Bool(true)));
+        assert_eq!(e.origin.file.as_deref(), Some(lib));
+        assert_eq!(e.project, "shop");
     }
 }

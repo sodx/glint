@@ -39,10 +39,14 @@ pub fn set(key: &str, value: Value) {
 /// The project of the sample run "Show me an example" sends from the window.
 pub const EXAMPLE_PROJECT: &str = "example";
 
-/// A failure worth the red spark: not an update or a resume (which carry level error for other
-/// reasons) and not the sample run.
+/// A failure worth the red spark: a program's (not an update or a resume, which carry level error
+/// for other reasons, and not a coding agent's own failed tool call) and not the sample run.
+/// glintd already sends program failures only (`failures=true`); an older one does not.
 pub fn counts(e: &Value) -> bool {
-    !matches!(e["kind"].as_str(), Some("core.update" | "ctl.resume")) && e["project"].as_str() != Some(EXAMPLE_PROJECT) && !e["run"].as_str().is_some_and(|r| r.starts_with("example-"))
+    !matches!(e["kind"].as_str(), Some("core.update" | "ctl.resume"))
+        && e["origin"]["lang"].as_str() != Some("agent")
+        && e["project"].as_str() != Some(EXAMPLE_PROJECT)
+        && !e["run"].as_str().is_some_and(|r| r.starts_with("example-"))
 }
 
 /// The newest failure that counts, of a list sorted oldest first.
@@ -68,6 +72,7 @@ mod tests {
             json!({ "id": "01B", "kind": "core.exception", "project": "example", "run": "example-x1" }),
             json!({ "id": "01C", "kind": "core.update", "project": "shop" }),
         ];
+        assert!(!counts(&json!({ "id": "01D", "kind": "agent.tool_result", "project": "shop", "origin": { "lang": "agent" } })));
         assert_eq!(newest_failure(&list).unwrap()["id"], "01A");
         assert!(newest_failure(&list[1..]).is_none());
         assert!(!counts(&json!({ "kind": "core.exception", "run": "example-x2" })), "named by its run alone");

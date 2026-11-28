@@ -69,6 +69,9 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/events", post(ingest).get(list))
         .route("/v1/runs", get(runs))
         .route("/v1/projects", get(projects))
+        .route("/v1/projects/{name}", post(project_prefs))
+        .route("/v1/projects/{name}/clear", post(project_clear))
+        .route("/v1/problems", get(problems))
         .route("/v1/events/{id}", get(one))
         .route("/v1/stream", get(stream))
         .route("/v1/hooks/{agent}", post(hook))
@@ -84,6 +87,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/editors", get(crate::source::editors))
         .route("/v1/agents/stats", get(agent_stats))
         .route("/v1/agents/reads", get(agent_reads))
+        .route("/v1/agents/sessions", get(agent_sessions))
         .route("/v1/agents/activity", post(agent_activity))
         .route("/v1/ctl", get(pauses))
         .route("/v1/ctl/{id}", get(wait_pause))
@@ -207,21 +211,82 @@ async fn ingest(State(hub): State<Hub>, headers: HeaderMap, body: Bytes) -> Resp
 struct RunsParams {
     project: Option<String>,
     limit: Option<usize>,
+    /// `only`: agent sessions; `all`: program runs and agent sessions; else program runs.
+    agents: Option<String>,
 }
 
-/// Most recently active runs, newest first (`docs/PROTOCOL.md` §7).
+/// Most recently active runs, newest first (`docs/PROTOCOL.md` §7). Program runs only, unless
+/// `agents` asks for agent sessions.
 async fn runs(State(hub): State<Hub>, QueryParams(p): QueryParams<RunsParams>) -> Response {
-    match hub.runs(p.project.filter(|s| !s.is_empty()), p.limit.unwrap_or(50).clamp(1, 5000)).await {
+    let agents = match p.agents.as_deref() {
+        Some("only") => Some(true),
+        Some("all") => None,
+        _ => Some(false),
+    };
+    match hub.runs_of(p.project.filter(|s| !s.is_empty()), agents, p.limit.unwrap_or(50).clamp(1, 5000)).await {
         Ok(runs) => Json(json!({ "runs": runs })).into_response(),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
 }
 
-/// Every project, most recently active first, with its run counts: what the project menu lists,
-/// however many runs there are.
+/// Every project, most recently active first, with its kind, run counts and open problems: what
+/// the project menu lists (`glint_core::grouping::catalog`).
 async fn projects(State(hub): State<Hub>) -> Response {
-    match hub.projects().await {
-        Ok(projects) => Json(json!({ "projects": projects })).into_response(),
+    match hub.catalog().await {
+        Ok(c) => Json(json!({ "projects": c.projects })).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct PrefsBody {
+    pinned: Option<bool>,
+    hidden: Option<bool>,
+}
+
+/// Pins or hides a project in the menu: `{"pinned": true}`, `{"hidden": false}`.
+async fn project_prefs(State(hub): State<Hub>, Path(name): Path<String>, Json(b): Json<PrefsBody>) -> Response {
+    let c = match hub.catalog().await {
+        Ok(c) => c,
+        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    let Some(p) = c.get(&name) else { return error(StatusCode::NOT_FOUND, format!("no project {name}")) };
+    let prefs = glint_core::ProjectPrefs { pinned: b.pinned.unwrap_or(p.pinned), hidden: b.hidden.unwrap_or(p.hidden) };
+    let project = p.project.clone();
+    match hub.set_project_prefs(project.clone(), prefs.clone()).await {
+        Ok(()) => Json(json!({ "project": project, "pinned": prefs.pinned, "hidden": prefs.hidden })).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+/// Deletes every event of a project (and of the names folded into it).
+async fn project_clear(State(hub): State<Hub>, Path(name): Path<String>) -> Response {
+    match hub.clear_project(&name).await {
+        Ok(n) => Json(json!({ "removed": n })).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct ProblemsParams {
+    project: Option<String>,
+    /// Only problems seen in the last `days` days (default 7; 0: all kept).
+    days: Option<i64>,
+    signature: Option<String>,
+    limit: Option<usize>,
+}
+
+/// Failures grouped by signature, most recently seen first (`docs/PROTOCOL.md` §7).
+async fn problems(State(hub): State<Hub>, QueryParams(p): QueryParams<ProblemsParams>) -> Response {
+    let days = p.days.unwrap_or(glint_core::grouping::OPEN_DAYS);
+    let f = glint_core::ProblemFilter {
+        projects: Vec::new(),
+        since: (days > 0).then(|| chrono::Utc::now() - chrono::Duration::days(days)),
+        signature: p.signature.filter(|s| !s.is_empty()),
+        limit: p.limit.unwrap_or(100).clamp(1, 1000),
+    };
+    match hub.problems(p.project.filter(|s| !s.is_empty()), f).await {
+        Ok(list) => Json(json!({ "problems": list })).into_response(),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
 }
@@ -420,6 +485,21 @@ struct ReadsParams {
 }
 
 /// `GET /v1/agents/reads?run=R`: which events of a run agents saw, and when.
+#[derive(serde::Deserialize)]
+struct SessionsParams {
+    days: Option<u32>,
+    project: Option<String>,
+    limit: Option<usize>,
+}
+
+/// Coding-agent sessions, newest first, with what each was shown (the Agents area).
+async fn agent_sessions(State(hub): State<Hub>, QueryParams(p): QueryParams<SessionsParams>) -> Response {
+    match hub.agent_sessions(p.days.unwrap_or(7).clamp(1, 365), p.project.filter(|s| !s.is_empty()), p.limit.unwrap_or(100).clamp(1, 500), 3).await {
+        Ok(sessions) => Json(json!({ "sessions": sessions })).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
 async fn agent_reads(State(hub): State<Hub>, QueryParams(p): QueryParams<ReadsParams>) -> Response {
     match hub.reads_in_run(p.run).await {
         Ok(reads) => Json(json!({ "reads": reads })).into_response(),

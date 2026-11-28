@@ -9,7 +9,8 @@ use std::sync::Mutex;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use glint_core::agents::{Activity, EventRead, Failure};
-use glint_core::{ProjectSummary, Query, RunSummary, Store, StoreError};
+use glint_core::grouping::{self, ProjectPrefs};
+use glint_core::{Problem, ProblemFilter, Query, RunFilter, RunSummary, Store, StoreError};
 use glint_protocol::Envelope;
 use rusqlite::{Connection, OpenFlags, params_from_iter, types::Value as Sql};
 use serde_json::Value;
@@ -57,9 +58,60 @@ CREATE INDEX IF NOT EXISTS agent_reads_event    ON agent_reads (event_id);
 CREATE INDEX IF NOT EXISTS agent_reads_activity ON agent_reads (activity);
 "#;
 
-/// A program failure: error level or worse, not bookkeeping, not an agent's own tool failure.
-const FAILURE: &str = "e.level >= 4 AND e.kind NOT IN ('core.update', 'ctl.resume')
-    AND COALESCE(json_extract(e.body, '$.origin.lang'), '') <> 'agent'";
+/// A program failure ([`glint_core::grouping::is_failure`]): it has a problem signature.
+const FAILURE: &str = "e.sig IS NOT NULL";
+
+/// Schema version 1: `events.agent` (the event came from a coding agent), `events.sig` (a
+/// program failure's problem signature, `glint_core::grouping::signature`) and the project
+/// menu's choices. Existing rows are filled in from their stored bodies; nothing is removed.
+fn migrate(c: &Connection) -> rusqlite::Result<()> {
+    let version: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if version >= 1 {
+        return Ok(());
+    }
+    let tx = c.unchecked_transaction()?;
+    let cols: Vec<String> = tx.prepare("PRAGMA table_info(events)")?.query_map([], |r| r.get(1))?.collect::<Result<_, _>>()?;
+    if !cols.iter().any(|c| c == "agent") {
+        tx.execute_batch("ALTER TABLE events ADD COLUMN agent INTEGER NOT NULL DEFAULT 0")?;
+    }
+    if !cols.iter().any(|c| c == "sig") {
+        tx.execute_batch("ALTER TABLE events ADD COLUMN sig TEXT")?;
+    }
+    tx.execute_batch("UPDATE events SET agent = 1 WHERE json_extract(body, '$.origin.lang') = 'agent'")?;
+    let failed: Vec<(i64, String)> = tx
+        .prepare("SELECT seq, body FROM events WHERE level >= 4 AND agent = 0 AND sig IS NULL")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    {
+        let mut set = tx.prepare("UPDATE events SET sig = ?1 WHERE seq = ?2")?;
+        for (seq, body) in failed {
+            if let Ok(e) = serde_json::from_str::<Envelope>(&body)
+                && grouping::is_failure(&e)
+            {
+                set.execute(rusqlite::params![grouping::signature(&e), seq])?;
+            }
+        }
+    }
+    tx.execute_batch(
+        "CREATE INDEX IF NOT EXISTS events_sig ON events (project, sig) WHERE sig IS NOT NULL;
+         CREATE TABLE IF NOT EXISTS project_prefs (
+             project TEXT PRIMARY KEY,
+             pinned  INTEGER NOT NULL DEFAULT 0,
+             hidden  INTEGER NOT NULL DEFAULT 0
+         );
+         PRAGMA user_version = 1;",
+    )?;
+    tx.commit()
+}
+
+/// ` AND project IN (?, ?)` for a non-empty list.
+fn in_projects(col: &str, projects: &[String], args: &mut Vec<Sql>) -> String {
+    if projects.is_empty() {
+        return String::new();
+    }
+    args.extend(projects.iter().map(|p| Sql::Text(p.clone())));
+    format!(" AND {col} IN ({})", vec!["?"; projects.len()].join(", "))
+}
 
 /// Most text indexed per event. Each distinct key and string is indexed once, so a big value of
 /// repeated records (a 1 MB export of 2,000 orders) fits with every distinct value in it.
@@ -120,6 +172,7 @@ impl SqliteStore {
         }
         writer.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;")?;
         writer.execute_batch(SCHEMA)?;
+        migrate(&writer)?;
         let reader = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
         reader.execute_batch("PRAGMA busy_timeout = 5000;")?;
         Ok(Self {
@@ -131,6 +184,7 @@ impl SqliteStore {
     pub fn open_in_memory() -> Result<Self, StoreError> {
         let conn = Connection::open_in_memory().map_err(backend)?;
         conn.execute_batch(SCHEMA).map_err(backend)?;
+        migrate(&conn).map_err(backend)?;
         Ok(Self {
             writer: Mutex::new(conn),
             reader: None,
@@ -212,13 +266,19 @@ impl SqliteStore {
     }
 
     fn delete_upto(&self, boundary: i64) -> Result<u64, StoreError> {
+        self.delete_where("seq <= ?", &[Sql::Integer(boundary)])
+    }
+
+    /// Deletes the events matching `cond` with their search-index rows, 2,000 per transaction.
+    fn delete_where(&self, cond: &str, args: &[Sql]) -> Result<u64, StoreError> {
+        let select = format!("SELECT seq FROM events WHERE {cond} ORDER BY seq LIMIT 2000");
         let mut removed = 0u64;
         loop {
             let conn = self.writer.lock().unwrap_or_else(|p| p.into_inner());
             let tx = conn.unchecked_transaction().map_err(backend)?;
             let ids: Vec<i64> = {
-                let mut st = tx.prepare_cached("SELECT seq FROM events WHERE seq <= ?1 ORDER BY seq LIMIT 2000").map_err(backend)?;
-                st.query_map([boundary], |r| r.get(0)).map_err(backend)?.collect::<Result<_, _>>().map_err(backend)?
+                let mut st = tx.prepare_cached(&select).map_err(backend)?;
+                st.query_map(params_from_iter(args.iter().cloned()), |r| r.get(0)).map_err(backend)?.collect::<Result<_, _>>().map_err(backend)?
             };
             if ids.is_empty() {
                 break;
@@ -281,8 +341,8 @@ impl Store for SqliteStore {
             // A repeated id is a client retry: the first copy wins.
             let mut ins = tx
                 .prepare_cached(
-                    "INSERT OR IGNORE INTO events (id, ts, run, project, kind, level, parent, body)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    "INSERT OR IGNORE INTO events (id, ts, run, project, kind, level, parent, body, agent, sig)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 )
                 .map_err(backend)?;
             let mut fts = tx
@@ -300,6 +360,8 @@ impl Store for SqliteStore {
                         e.level().rank(),
                         e.parent,
                         body,
+                        grouping::is_agent(e),
+                        grouping::is_failure(e).then(|| grouping::signature(e)),
                     ])
                     .map_err(backend)?;
                 if inserted == 1 {
@@ -315,8 +377,12 @@ impl Store for SqliteStore {
         let mut sql = String::from("SELECT body FROM events WHERE 1 = 1");
         let mut args: Vec<Sql> = Vec::new();
         if let Some(p) = &q.project {
-            sql.push_str(" AND project = ?");
-            args.push(Sql::Text(p.clone()));
+            let mut all = vec![p.clone()];
+            all.extend(q.also.iter().cloned());
+            sql.push_str(&in_projects("project", &all, &mut args));
+        }
+        if q.failures {
+            sql.push_str(" AND sig IS NOT NULL");
         }
         if let Some(r) = &q.run {
             sql.push_str(" AND run = ?");
@@ -367,32 +433,47 @@ impl Store for SqliteStore {
         })
     }
 
-    fn runs(&self, project: Option<&str>, limit: usize) -> Result<Vec<RunSummary>, StoreError> {
+    fn runs(&self, f: &RunFilter) -> Result<Vec<RunSummary>, StoreError> {
         // Bookkeeping events (updates, resumes) don't make a run "active". Newest first by the
         // time of the run's last event (ts is fixed-width RFC 3339, so text order is time order),
         // not by when glintd received it: a late batch of an old run stays where it happened.
-        // Runs that end at the same instant keep ingest order.
-        let sql = "SELECT g.run, g.project, g.first, g.last, g.n, g.errors, e.id,
-                          json_extract(f.body, '$.origin.file'),
-                          CASE WHEN f.kind = 'core.log' THEN json_extract(f.body, '$.payload.message') END,
-                          COALESCE(CASE WHEN e.kind = 'core.measure' AND e.parent IS NULL THEN json_extract(e.body, '$.payload.name') END,
-                                   json_extract(f.body, '$.meta.label'))
-                   FROM (SELECT run, MAX(project) AS project, MIN(ts) AS first, MAX(ts) AS last,
-                                COUNT(*) AS n, SUM(level >= 4) AS errors, MAX(seq) AS last_seq,
-                                MIN(seq) AS first_seq
-                         FROM events
-                         WHERE kind NOT IN ('core.update', 'ctl.resume') AND (?1 IS NULL OR project = ?1)
-                         GROUP BY run
-                         ORDER BY last DESC, last_seq DESC
-                         LIMIT ?2) g
-                   JOIN events e ON e.seq = g.last_seq
-                   JOIN events f ON f.seq = g.first_seq
-                   ORDER BY g.last DESC, g.last_seq DESC";
+        // Runs that end at the same instant keep ingest order. A run is an agent session when
+        // every event in it came from a coding agent; its errors are program failures only.
+        let mut args: Vec<Sql> = Vec::new();
+        let filter = in_projects("project", &f.projects, &mut args);
+        let having = match f.agents {
+            Some(true) => " HAVING MIN(agent) = 1",
+            Some(false) => " HAVING MIN(agent) = 0",
+            None => "",
+        };
+        args.push(Sql::Integer(i64::try_from(f.limit).unwrap_or(i64::MAX)));
+        let sql = format!(
+            "SELECT g.run, g.project, g.first, g.last, g.n, g.errors, e.id,
+                    json_extract(f.body, '$.origin.file'),
+                    CASE WHEN f.kind = 'core.log' THEN json_extract(f.body, '$.payload.message') END,
+                    COALESCE(CASE WHEN e.kind = 'core.measure' AND e.parent IS NULL THEN json_extract(e.body, '$.payload.name') END,
+                             json_extract(f.body, '$.meta.label')),
+                    g.agent, json_extract(f.body, '$.origin.cwd'), json_extract(f.body, '$.origin.host'),
+                    json_extract(f.body, '$.origin.pid'), json_extract(f.body, '$.origin.runtime'),
+                    json_extract(f.body, '$.origin.worktree')
+             FROM (SELECT run, MAX(project) AS project, MIN(ts) AS first, MAX(ts) AS last,
+                          COUNT(*) AS n, SUM(sig IS NOT NULL) AS errors, MAX(seq) AS last_seq,
+                          MIN(seq) AS first_seq, MIN(agent) AS agent
+                   FROM events
+                   WHERE kind NOT IN ('core.update', 'ctl.resume'){filter}
+                   GROUP BY run{having}
+                   ORDER BY last DESC, last_seq DESC
+                   LIMIT ?) g
+             JOIN events e ON e.seq = g.last_seq
+             JOIN events f ON f.seq = g.first_seq
+             ORDER BY g.last DESC, g.last_seq DESC"
+        );
+        let clip = |h: Option<String>| h.map(|h| h.chars().take(120).collect::<String>());
         self.read(|conn| {
-            let mut stmt = conn.prepare_cached(sql).map_err(backend)?;
+            let mut stmt = conn.prepare_cached(&sql).map_err(backend)?;
             let rows = stmt
-                .query_map(rusqlite::params![project, i64::try_from(limit).unwrap_or(i64::MAX)], |r| {
-                    Ok(RunSummary {
+                .query_map(params_from_iter(args), |r| {
+                    let mut s = RunSummary {
                         run: r.get(0)?,
                         project: r.get(1)?,
                         first: r.get(2)?,
@@ -401,39 +482,125 @@ impl Store for SqliteStore {
                         errors: r.get::<_, Option<i64>>(5)?.unwrap_or(0).try_into().unwrap_or(0),
                         last_id: r.get(6)?,
                         file: r.get(7)?,
-                        head: r.get::<_, Option<String>>(8)?.map(|h| h.chars().take(120).collect()),
-                        name: r.get::<_, Option<String>>(9)?.map(|h| h.chars().take(120).collect()),
-                    })
+                        head: clip(r.get(8)?),
+                        name: clip(r.get(9)?),
+                        agent: r.get::<_, i64>(10)? == 1,
+                        cwd: r.get(11)?,
+                        host: r.get(12)?,
+                        pid: r.get::<_, Option<i64>>(13)?.and_then(|p| u32::try_from(p).ok()),
+                        runtime: r.get(14)?,
+                        worktree: r.get(15)?,
+                        kind: String::new(),
+                    };
+                    s.kind = grouping::run_kind(&s).to_owned();
+                    Ok(s)
                 })
                 .map_err(backend)?;
             rows.collect::<Result<Vec<_>, _>>().map_err(backend)
         })
     }
 
-    fn projects(&self) -> Result<Vec<ProjectSummary>, StoreError> {
-        // A run belongs to one project, as in `runs`. Grouping by run walks the run index; grouping by
-        // (project, run) sorted every row and took ten times as long on 100,000 events.
-        let sql = "SELECT project, COUNT(*), SUM(errors), MAX(last)
-                   FROM (SELECT MAX(project) AS project, MAX(ts) AS last, MAX(level >= 4) AS errors
-                         FROM events
-                         WHERE kind NOT IN ('core.update', 'ctl.resume')
-                         GROUP BY run)
-                   GROUP BY project
-                   ORDER BY MAX(last) DESC";
+    fn problems(&self, f: &ProblemFilter) -> Result<Vec<Problem>, StoreError> {
+        // One project (with the names folded into it): one row per signature; all projects: one
+        // per project and signature.
+        let mut args: Vec<Sql> = Vec::new();
+        let mut filter = in_projects("project", &f.projects, &mut args);
+        if let Some(since) = f.since {
+            filter.push_str(" AND ts >= ?");
+            args.push(Sql::Text(since.to_rfc3339_opts(SecondsFormat::Micros, true)));
+        }
+        if let Some(sig) = &f.signature {
+            filter.push_str(" AND sig = ?");
+            args.push(Sql::Text(sig.clone()));
+        }
+        let group = if f.projects.is_empty() { "project, sig" } else { "sig" };
+        args.push(Sql::Integer(i64::try_from(f.limit.max(1)).unwrap_or(i64::MAX)));
+        let sql = format!(
+            "SELECT g.sig, g.n, g.runs, g.first, g.last, e.body
+             FROM (SELECT sig, COUNT(*) AS n, COUNT(DISTINCT run) AS runs, MIN(ts) AS first, MAX(ts) AS last, MAX(seq) AS last_seq
+                   FROM events WHERE sig IS NOT NULL{filter}
+                   GROUP BY {group} ORDER BY last DESC, last_seq DESC LIMIT ?) g
+             JOIN events e ON e.seq = g.last_seq
+             ORDER BY g.last DESC, g.last_seq DESC"
+        );
         self.read(|conn| {
-            let mut stmt = conn.prepare_cached(sql).map_err(backend)?;
+            let mut stmt = conn.prepare_cached(&sql).map_err(backend)?;
             let rows = stmt
-                .query_map([], |r| {
-                    Ok(ProjectSummary {
-                        project: r.get(0)?,
-                        runs: r.get::<_, i64>(1)?.try_into().unwrap_or(0),
-                        failing: r.get::<_, Option<i64>>(2)?.unwrap_or(0).try_into().unwrap_or(0),
-                        last: r.get(3)?,
-                    })
+                .query_map(params_from_iter(args), |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?, r.get::<_, String>(5)?))
                 })
                 .map_err(backend)?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(backend)
+            let mut out = Vec::new();
+            for row in rows {
+                let (signature, n, runs, first, last, body) = row.map_err(backend)?;
+                let e = decode(&body)?;
+                out.push(Problem {
+                    signature,
+                    title: grouping::title(&e),
+                    kind: e.kind.clone(),
+                    count: n.try_into().unwrap_or(0),
+                    runs: runs.try_into().unwrap_or(0),
+                    first,
+                    last,
+                    last_id: e.id.clone(),
+                    last_run: e.run.clone(),
+                    file: e.origin.file.clone(),
+                    line: e.origin.line,
+                    system: e.origin.extra.get("system") == Some(&Value::Bool(true)),
+                    project: e.project,
+                });
+            }
+            Ok(out)
         })
+    }
+
+    fn problem_keys(&self, since: DateTime<Utc>) -> Result<Vec<(String, String)>, StoreError> {
+        let since = since.to_rfc3339_opts(SecondsFormat::Micros, true);
+        self.read(|conn| {
+            let mut st = conn.prepare_cached("SELECT DISTINCT project, sig FROM events WHERE sig IS NOT NULL AND ts >= ?1").map_err(backend)?;
+            let rows = st.query_map([&since], |r| Ok((r.get(0)?, r.get(1)?))).map_err(backend)?;
+            rows.collect::<Result<_, _>>().map_err(backend)
+        })
+    }
+
+    fn project_prefs(&self) -> Result<std::collections::HashMap<String, ProjectPrefs>, StoreError> {
+        self.read(|conn| {
+            let mut st = conn.prepare_cached("SELECT project, pinned, hidden FROM project_prefs").map_err(backend)?;
+            let rows = st
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, ProjectPrefs { pinned: r.get(1)?, hidden: r.get(2)? })))
+                .map_err(backend)?;
+            rows.collect::<Result<_, _>>().map_err(backend)
+        })
+    }
+
+    fn set_project_prefs(&self, project: &str, p: &ProjectPrefs) -> Result<(), StoreError> {
+        let conn = self.writer.lock().unwrap_or_else(|p| p.into_inner());
+        if *p == ProjectPrefs::default() {
+            conn.execute("DELETE FROM project_prefs WHERE project = ?1", [project]).map_err(backend)?;
+        } else {
+            conn.execute(
+                "INSERT INTO project_prefs (project, pinned, hidden) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (project) DO UPDATE SET pinned = excluded.pinned, hidden = excluded.hidden",
+                rusqlite::params![project, p.pinned, p.hidden],
+            )
+            .map_err(backend)?;
+        }
+        Ok(())
+    }
+
+    fn clear_projects(&self, projects: &[String]) -> Result<u64, StoreError> {
+        if projects.is_empty() {
+            return Ok(0);
+        }
+        let mut args = Vec::new();
+        let cond = in_projects("project", projects, &mut args);
+        let n = self.delete_where(&format!("1 = 1{cond}"), &args)?;
+        let conn = self.writer.lock().unwrap_or_else(|p| p.into_inner());
+        let mut del = conn.prepare_cached("DELETE FROM project_prefs WHERE project = ?1").map_err(backend)?;
+        for p in projects {
+            del.execute([p]).map_err(backend)?;
+        }
+        Ok(n)
     }
 
     fn record_activity(&self, activity: &[Activity]) -> Result<(), StoreError> {
@@ -548,6 +715,20 @@ impl Store for SqliteStore {
                     })
                 })
                 .map_err(backend)?;
+            rows.collect::<Result<_, _>>().map_err(backend)
+        })
+    }
+
+    fn session_reads(&self, since: DateTime<Utc>) -> Result<Vec<(String, String, String)>, StoreError> {
+        let since = since.to_rfc3339_opts(SecondsFormat::Micros, true);
+        self.read(|conn| {
+            let mut st = conn
+                .prepare_cached(
+                    "SELECT a.agent, a.session, r.event_id FROM agent_activity a JOIN agent_reads r ON r.activity = a.seq
+                     WHERE a.ts >= ?1 AND a.session IS NOT NULL ORDER BY a.seq, r.rowid",
+                )
+                .map_err(backend)?;
+            let rows = st.query_map([&since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(backend)?;
             rows.collect::<Result<_, _>>().map_err(backend)
         })
     }
@@ -768,11 +949,11 @@ mod tests {
     #[test]
     fn runs_summarise_newest_first() {
         let s = sample();
-        let runs = s.runs(None, 10).unwrap();
+        let runs = s.runs(&RunFilter::project(None, 10)).unwrap();
         assert_eq!(runs.iter().map(|r| r.run.as_str()).collect::<Vec<_>>(), ["r2", "r1"]);
         assert_eq!((runs[0].events, runs[0].errors), (1, 1));
         assert_eq!((runs[1].events, runs[1].errors, runs[1].project.as_str()), (2, 0, "shop"));
-        assert_eq!(s.runs(Some("shop"), 10).unwrap().len(), 1);
+        assert_eq!(s.runs(&RunFilter::project(Some("shop"), 10)).unwrap().len(), 1);
         let all = s.query(&Query::default()).unwrap();
         assert_eq!(runs[0].last_id, all[2].id);
     }
@@ -790,7 +971,7 @@ mod tests {
             ]"#,
         ))
         .unwrap();
-        let order = |n| s.runs(None, n).unwrap().into_iter().map(|r| r.run).collect::<Vec<_>>();
+        let order = |n| s.runs(&RunFilter::project(None, n)).unwrap().into_iter().map(|r| r.run).collect::<Vec<_>>();
         assert_eq!(order(10), ["new", "b", "a", "late"]);
         // The limit keeps the newest by time, not the last to arrive.
         assert_eq!(order(1), ["new"]);
@@ -809,7 +990,7 @@ mod tests {
             ]"#,
         ))
         .unwrap();
-        let names = s.runs(None, 10).unwrap().into_iter().map(|r| (r.run, r.name)).collect::<Vec<_>>();
+        let names = s.runs(&RunFilter::project(None, 10)).unwrap().into_iter().map(|r| (r.run, r.name)).collect::<Vec<_>>();
         assert_eq!(
             names,
             [("req".into(), Some("POST /checkout".into())), ("labelled".into(), Some("cart".into())), ("plain".into(), None)]
@@ -817,10 +998,73 @@ mod tests {
     }
 
     #[test]
-    fn projects_list_every_project_newest_first() {
+    fn failures_group_into_problems_and_agent_sessions_are_not_program_runs() {
+        let s = SqliteStore::open_in_memory().unwrap();
+        let mut list = String::from("[");
+        for i in 0..5 {
+            list.push_str(&format!(
+                r#"{{"kind":"core.exception","payload":{{"class":"KeyError","message":"'sku{i}'"}},"run":"r{i}","project":"shop","origin":{{"file":"/s/app.py","line":42,"fn":"total"}},"ts":"2026-01-02T10:00:0{i}Z"}},"#
+            ));
+        }
+        list.push_str(r#"{"kind":"core.log","payload":{"message":"Cart 7 gone"},"meta":{"level":"error"},"run":"r9","project":"shop","ts":"2026-01-02T11:00:00Z"},
+            {"kind":"agent.tool_result","payload":{"tool":"Bash","error":"exit 1"},"meta":{"level":"error"},"origin":{"lang":"agent"},"run":"sess","project":"shop","ts":"2026-01-02T12:00:00Z"},
+            {"kind":"core.update","payload":{"target":"x"},"meta":{"level":"error"},"run":"r1","project":"shop","ts":"2026-01-02T12:00:00Z"}]"#);
+        s.insert(&events(&list)).unwrap();
+        let p = s.problems(&ProblemFilter { projects: vec!["shop".into()], limit: 10, ..Default::default() }).unwrap();
+        assert_eq!(p.iter().map(|x| (x.title.as_str(), x.count, x.runs)).collect::<Vec<_>>(), [("Cart 7 gone", 1, 1), ("KeyError: 'sku4'", 5, 5)]);
+        assert_eq!((p[1].last_run.as_str(), p[1].file.as_deref(), p[1].first.as_str()), ("r4", Some("/s/app.py"), "2026-01-02T10:00:00.000000Z"));
+        let programs = s.runs(&RunFilter { agents: Some(false), limit: 50, ..Default::default() }).unwrap();
+        assert!(programs.iter().all(|r| r.run != "sess" && r.kind == "script"));
+        let sessions = s.runs(&RunFilter { agents: Some(true), limit: 50, ..Default::default() }).unwrap();
+        assert_eq!(sessions.iter().map(|r| (r.run.as_str(), r.errors, r.kind.as_str())).collect::<Vec<_>>(), [("sess", 0, "agent")]);
+        let failures = s.query(&q(r#"{"failures":true}"#)).unwrap();
+        assert_eq!(failures.len(), 6, "not the agent's tool error, not the update");
+        let keys = s.problem_keys(chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z").unwrap().into()).unwrap();
+        assert_eq!(keys.len(), 2);
+    }
+
+    #[test]
+    fn project_prefs_and_clearing_a_project() {
         let s = sample();
-        let p = s.projects().unwrap();
-        assert_eq!(p.iter().map(|x| (x.project.as_str(), x.runs, x.failing)).collect::<Vec<_>>(), [("blog", 1, 1), ("shop", 1, 0)]);
+        s.set_project_prefs("shop", &ProjectPrefs { pinned: true, hidden: false }).unwrap();
+        assert!(s.project_prefs().unwrap()["shop"].pinned);
+        assert_eq!(s.clear_projects(&["shop".into()]).unwrap(), 2);
+        assert!(s.project_prefs().unwrap().is_empty());
+        let left = s.query(&Query::default()).unwrap();
+        assert!(left.iter().all(|e| e.project == "blog") && !left.is_empty());
+        let also = Query { project: Some("blog".into()), also: vec!["shop".into()], ..Default::default() };
+        assert_eq!(s.query(&also).unwrap().len(), left.len());
+    }
+
+    #[test]
+    fn an_older_database_is_migrated_without_losing_events() {
+        let dir = std::env::temp_dir().join(format!("glint-migrate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("old.db");
+        {
+            // The schema before version 1, with a program failure and an agent's tool error.
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(SCHEMA).unwrap();
+            for e in events(
+                r#"[{"kind":"core.exception","payload":{"class":"E","message":"m"},"run":"r1","project":"shop","origin":{"file":"/s/a.py","fn":"f"}},
+                    {"kind":"agent.tool_result","payload":{"error":"exit 1"},"meta":{"level":"error"},"origin":{"lang":"agent"},"run":"sess","project":"shop"}]"#,
+            ) {
+                c.execute(
+                    "INSERT INTO events (id, ts, run, project, kind, level, parent, body) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7)",
+                    rusqlite::params![e.id, e.ts.to_rfc3339_opts(SecondsFormat::Micros, true), e.run, e.project, e.kind, e.level().rank(), serde_json::to_string(&e).unwrap()],
+                )
+                .unwrap();
+            }
+        }
+        let s = SqliteStore::open(&path).unwrap();
+        assert_eq!(s.query(&Query::default()).unwrap().len(), 2);
+        let p = s.problems(&ProblemFilter { limit: 10, ..Default::default() }).unwrap();
+        assert_eq!(p.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(), ["E: m"]);
+        let runs = s.runs(&RunFilter { limit: 10, ..Default::default() }).unwrap();
+        assert_eq!(runs.iter().map(|r| (r.run.as_str(), r.errors, r.agent)).collect::<Vec<_>>(), [("sess", 0, true), ("r1", 1, false)]);
+        drop(s);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

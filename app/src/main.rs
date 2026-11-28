@@ -523,7 +523,7 @@ fn watch(app: AppHandle, status: MenuItem<Wry>, seen_by_user: Arc<AtomicBool>) {
             app.exit(0);
             return;
         }
-        let errors = get("/v1/events?level=error&limit=500");
+        let errors = get("/v1/events?level=error&failures=true&limit=500");
         let pauses = get("/v1/ctl");
         let state;
         let line;
