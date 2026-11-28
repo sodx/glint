@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/sodx/glint-releases/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/sodx/glint-releases?label=release&color=a8d62a&labelColor=181a21"></a>
   <img alt="macOS app, Linux CLI" src="https://img.shields.io/badge/macOS%20app-Linux%20CLI-181a21?labelColor=181a21">
-  <img alt="PHP, Python, Node, browser" src="https://img.shields.io/badge/PHP%20%C2%B7%20Python%20%C2%B7%20Node%20%C2%B7%20browser-181a21?labelColor=181a21">
+  <img alt="PHP, Python, Node, browser, Electron, React Native" src="https://img.shields.io/badge/PHP%20%C2%B7%20Python%20%C2%B7%20Node%20%C2%B7%20browser%20%C2%B7%20Electron%20%C2%B7%20React%20Native-181a21?labelColor=181a21">
   <img alt="MCP" src="https://img.shields.io/badge/MCP-Claude%20Code%20%C2%B7%20Cursor%20%C2%B7%20Codex-181a21?labelColor=181a21">
   <a href="#license"><img alt="License: MIT or Apache-2.0" src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-181a21?labelColor=181a21"></a>
 </p>
@@ -20,9 +20,10 @@
   <a href="docs/agents.md">Coding agents</a>
 </p>
 
-Glint shows what your programs did: values, logs, SQL, exceptions, timings and LLM calls from PHP,
-Python, Node and the browser, live in one window. Your coding agent reads the same events over MCP,
-so it sees the error and the line instead of guessing. Everything stays on your machine.
+Glint shows what your programs did: values, logs, SQL, exceptions with the values they held,
+failing tests, timings and LLM calls from PHP, Python, Node, Electron, React Native and the browser,
+live in one window. Your coding agent reads the same events over MCP, so it sees the error, the line
+and the values instead of guessing. Everything stays on your machine.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/run-dark.png">
@@ -41,6 +42,13 @@ python3 -c 'glint({"hello": "from Python"})'
 node -e 'glint({ hello: "from Node" })'
 ```
 
+To try it on one project without changing your shell or your agents' settings, run a single
+command through Glint instead:
+
+```bash
+glint run -- npm test
+```
+
 The [install guide](docs/INSTALL.md) covers the one macOS
 prompt you see the first time. On Linux, or to build it yourself, see
 [Building from source](docs/from-source.md).
@@ -55,8 +63,11 @@ Glint\Glint::measure('checkout', fn () => $cart->checkout());     // a call tree
 answer = glint.pause("check the discount before charging")         # waits until you press Continue
 ```
 
-- `glint()` in every PHP, Python and Node program without an import, and uncaught errors with no
-  code at all. [More](docs/capture.md)
+- `glint()` in every PHP, Python and Node program without an import, and uncaught errors with the
+  failing frame's values, with no code at all. [More](docs/capture.md)
+- Failing tests from pytest, unittest, jest, vitest, mocha, `node --test` and PHPUnit, with the
+  line, expected and actual. Errors your app catches and logs show up marked handled, and
+  `glint tail` follows an app's own log file. [More](docs/capture.md)
 - Laravel, Django, Flask, FastAPI, Express, Next.js and WordPress report each request with its SQL
   and exceptions, with no package or middleware. [More](docs/capture.md#frameworks)
 - Electron apps in development report from the main process, renderers and utility processes, and
@@ -68,7 +79,8 @@ answer = glint.pause("check the discount before charging")         # waits until
 - Code in Docker, dev containers or on a server over SSH reports to the same window.
   [More](docs/docker.md)
 - React Native and Expo apps in development report errors, failed requests and markers from the
-  simulator, the emulator or a phone, with one line in `metro.config.js`.
+  simulator or the emulator with one line in `metro.config.js`, and from a phone once you turn on
+  the phones listener.
   [More](docs/capture.md#react-native-and-expo)
 - Passwords, tokens and keys are replaced before anything is stored. [More](docs/secrets.md)
 
@@ -76,10 +88,12 @@ answer = glint.pause("check the discount before charging")         # waits until
 
 <img alt="The Agents view: tool calls by Claude Code and Cursor, which tools they used, and how soon a failure reached them" src="docs/assets/agents.png">
 
-Setup registers Glint with the agents it finds. When something fails, ask yours to
-`look in Glint for what failed and fix it`, or just say it's broken: Claude Code already has the
-error with your prompt. The Agents view shows which agents used Glint and how fast a failure
-reached them. [How it works](docs/agents.md)
+Setup registers Glint with the agents it finds. When a command fails, Claude Code gets the error,
+the line and the values with its next step, and when tests pass with new failures inside, it hears
+about those too. Agents are told plainly what Glint sees and what it doesn't, and Glint stays quiet
+when nothing failed. In our benchmarks agents with Glint finished runtime-only bugs faster (186 s against
+226 s over 8 pairs; [details](docs/benchmarks/mcp.md)). The Agents view shows which agents used
+Glint and how fast a failure reached them. [How it works](docs/agents.md)
 
 ## Documentation
 
