@@ -357,6 +357,6 @@ async fn a_failure_names_its_callers_and_what_they_pass() {
     assert!(got.lines.iter().map(String::len).sum::<usize>() < 300);
     // a line outside any function, or a file the index does not know: nothing
     let ix = Index::build(&dir, name.into());
-    assert!(at::describe(&ix, &dir.join("app/pricing.py").to_string_lossy(), 1, &[]).is_empty());
-    assert!(at::describe(&ix, "/elsewhere/x.py", 3, &[]).is_empty());
+    assert!(at::describe(&ix, &dir.join("app/pricing.py").to_string_lossy(), 1, &[], "").is_empty());
+    assert!(at::describe(&ix, "/elsewhere/x.py", 3, &[], "").is_empty());
 }

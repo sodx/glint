@@ -66,7 +66,8 @@ pub async fn at_failure(e: &Envelope, root: Option<&str>, wait: Duration) -> Fai
             Cached::Building => return FailureCode { lines: Vec::new(), pending: true },
         }
     };
-    FailureCode { lines: describe(&ix, &file, line, &stack(e)), pending: false }
+    let message = e.payload.get("message").and_then(Value::as_str).unwrap_or("");
+    FailureCode { lines: describe(&ix, &file, line, &stack(e), message), pending: false }
 }
 
 /// Keeps the index of each checkout that programs fail in fresh, so the failure report finds it
@@ -89,8 +90,8 @@ pub async fn warm(mut events: tokio::sync::broadcast::Receiver<std::sync::Arc<En
     }
 }
 
-/// The lines for a failure at `file:line` with `stack` (all frames). Pure, for tests.
-pub fn describe(ix: &Index, file: &str, line: u32, stack: &[(String, u32)]) -> Vec<String> {
+/// The lines for a failure at `file:line` with `stack` (all frames) and the error's `message`.
+pub fn describe(ix: &Index, file: &str, line: u32, stack: &[(String, u32)], message: &str) -> Vec<String> {
     let Some(fi) = ix.lookup(file) else { return Vec::new() };
     let rec = &ix.records[fi];
     // The innermost function whose body holds the line.
@@ -156,9 +157,15 @@ pub fn describe(ix: &Index, file: &str, line: u32, stack: &[(String, u32)]) -> V
     let src = read_lines(&ix.root.join(&rec.path));
     let failing = src.get((line as usize).saturating_sub(1)).map(String::as_str).unwrap_or("");
     let params = params_of(&src, def.line);
-    // The parameter the failing line dereferences or uses as a key is the likelier culprit
-    // (`RATES[currency]`, `u.region`, `$customer['tier']`) than one it only passes along.
-    let best = params.iter().enumerate().filter_map(|(i, p)| use_of(failing, p).map(|w| (w, i, p))).max_by_key(|(w, i, _)| (*w, std::cmp::Reverse(*i)));
+    // The parameter the error message names ("month must be in 1..12") is the likeliest culprit;
+    // then one the failing line dereferences or uses as a key (`RATES[currency]`, `u.region`,
+    // `$customer['tier']`) rather than one it only passes along.
+    let named = |p: &str| u8::from(use_of(message, p.trim_start_matches('$')).is_some());
+    let best = params
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| use_of(failing, p).map(|w| ((named(p), w), i, p)))
+        .max_by_key(|(w, i, _)| (*w, std::cmp::Reverse(*i)));
     if let Some((_, pos, name)) = best.map(|(w, i, p)| (w, i, p.clone())) {
         let mut origins = Vec::new();
         for (p, l, ..) in sites.iter().filter(|s| !s.4).take(ORIGINS) {
@@ -208,11 +215,11 @@ fn use_of(line: &str, name: &str) -> Option<u8> {
         let e = s + name.len();
         from = e;
         let before = line[..s].chars().next_back();
-        let after = line[e..].trim_start();
         // `.name` is a property, not the variable
-        if before.is_some_and(|c| is_ident(c) || c == '.') || after.chars().next().is_some_and(is_ident) {
+        if before.is_some_and(|c| is_ident(c) || c == '.') || line[e..].chars().next().is_some_and(is_ident) {
             continue;
         }
+        let after = line[e..].trim_start();
         let keyed = before == Some('[') && after.starts_with(']');
         let deref = after.starts_with('.') || after.starts_with('[') || after.starts_with("->") || after.starts_with("?.");
         best = best.max(Some(if keyed || deref { 2 } else { 1 }));
@@ -346,6 +353,7 @@ mod tests {
 
     #[test]
     fn whole_words_only_and_keys_first() {
+        assert_eq!(use_of("month must be in 1..12, not 0", "month"), Some(1));
         assert_eq!(use_of("return RATES[currency]", "currency"), Some(2));
         assert_eq!(use_of("return RATES[currency_code]", "currency"), None);
         assert_eq!(use_of("return order.currency", "currency"), None);
