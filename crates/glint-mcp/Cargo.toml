@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 glint-protocol.workspace = true
 glint-core.workspace = true
+glint-index.workspace = true
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true

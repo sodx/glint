@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 glint-protocol.workspace = true
 glint-core.workspace = true
+glint-index.workspace = true
 glint-ingest.workspace = true
 glint-mcp.workspace = true
 axum.workspace = true

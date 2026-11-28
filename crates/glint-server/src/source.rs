@@ -1,6 +1,8 @@
 //! Source code next to events: `GET /v1/source` returns the lines around a call site or stack
 //! frame, and `POST /v1/open` opens it in the editor. Both take an event id (and a frame index),
-//! never a path: glintd only reads or opens files that an event on this machine named.
+//! or a project and a path relative to its checkout that the fragile map indexed (ADR 0006); never
+//! an arbitrary path: glintd only reads or opens files that an event on this machine named or that
+//! lie in a checkout such an event pointed into.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -29,7 +31,11 @@ const MAX_FILE: u64 = 2 * 1024 * 1024;
 
 #[derive(serde::Deserialize)]
 pub struct Where {
-    event: String,
+    event: Option<String>,
+    /// With `file` instead of `event`: a file of the project's indexed checkout.
+    project: Option<String>,
+    file: Option<String>,
+    line: Option<u32>,
     /// Index into `payload.frames` (exceptions, traces); the event's own call site when absent.
     frame: Option<usize>,
     /// For `/v1/open`: vscode, cursor, windsurf, zed, phpstorm, idea, webstorm, pycharm, sublime.
@@ -42,7 +48,12 @@ fn err(code: StatusCode, msg: &str) -> Response {
 
 async fn locate(hub: &Hub, w: &Where) -> Result<(PathBuf, u32), (StatusCode, String)> {
     let nf = |m: &str| (StatusCode::NOT_FOUND, m.to_owned());
-    let e: Envelope = match hub.get(w.event.clone()).await {
+    let Some(event) = w.event.clone() else {
+        let (Some(project), Some(file)) = (&w.project, &w.file) else { return Err((StatusCode::BAD_REQUEST, "give event, or project and file".into())) };
+        let Some(path) = glint_index::resolve_file(project, file).filter(|p| p.is_file()) else { return Err(nf("not a file of the project's indexed checkout")) };
+        return Ok((path, w.line.unwrap_or(1).max(1)));
+    };
+    let e: Envelope = match hub.get(event).await {
         Ok(Some(e)) => e,
         Ok(None) => return Err(nf("no such event")),
         Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),

@@ -1,0 +1,23 @@
+[package]
+name = "glint-index"
+description = "Fragile code map: a light index of a project's git checkout, ranked by runtime failures"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+glint-protocol.workspace = true
+glint-core.workspace = true
+chrono.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[dev-dependencies]
+glint-store-sqlite.workspace = true
+
+[lints]
+workspace = true

@@ -20,6 +20,8 @@ pub fn run(base: &str) -> Result<(), String> {
         glint_core::project::resolve(&cwd).map(|r| r.project).or_else(|| glint_core::project::folder_name(&cwd))
     })
     .filter(|p| p.is_ascii() && !p.chars().any(char::is_control));
+    // Its folder, for the fragile map (glint_fragile indexes that checkout).
+    let root = std::env::current_dir().ok().map(|d| d.display().to_string()).filter(|p| p.is_ascii() && !p.chars().any(char::is_control));
     let mut session: Option<String> = None;
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
@@ -31,6 +33,9 @@ pub fn run(base: &str) -> Result<(), String> {
         let mut req = agent.post(&url).set("Content-Type", "application/json");
         if let Some(p) = &project {
             req = req.set("X-Glint-Project", p);
+        }
+        if let Some(r) = &root {
+            req = req.set("X-Glint-Root", r);
         }
         if let Some(s) = &session {
             req = req.set("Mcp-Session-Id", s);

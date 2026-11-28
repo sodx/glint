@@ -483,6 +483,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "glint-index"
+version = "0.1.8"
+dependencies = [
+ "chrono",
+ "glint-core",
+ "glint-protocol",
+ "glint-store-sqlite",
+ "regex",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "glint-ingest"
 version = "0.1.8"
 dependencies = [
@@ -502,6 +517,7 @@ version = "0.1.8"
 dependencies = [
  "chrono",
  "glint-core",
+ "glint-index",
  "glint-protocol",
  "glint-store-sqlite",
  "serde",
@@ -527,6 +543,7 @@ dependencies = [
  "chrono",
  "futures-util",
  "glint-core",
+ "glint-index",
  "glint-ingest",
  "glint-mcp",
  "glint-protocol",
