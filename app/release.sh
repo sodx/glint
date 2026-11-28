@@ -91,6 +91,13 @@ tauri="${TAURI:-npx --yes @tauri-apps/cli@2}"
 sed -i '' -E "/^\[workspace\.package\]/,/^\[/ s/^version = \".*\"/version = \"$version\"/" Cargo.toml
 sed -i '' -E "1,/^version = / s/^version = \".*\"/version = \"$version\"/" app/Cargo.toml
 sed -i '' -E "1,/\"version\":/ s/\"version\": \"[^\"]*\"/\"version\": \"$version\"/" app/tauri.conf.json
+# The SDKs name their version in every event (`origin.sdk`), so support can tell what a Mac runs.
+v='[0-9]+\.[0-9]+\.[0-9]+'
+sed -i '' -E "s#(glint-(browser|metro|react-native|php|python)/)$v#\1$version#" sdks/browser/glint.js sdks/js/src/metro.cjs sdks/js/src/react-native-core.js sdks/php/src/Transport.php sdks/python/glint/_origin.py
+sed -i '' -E "s#^export const VERSION = \"$v\"#export const VERSION = \"$version\"#" sdks/js/src/index.js
+sed -i '' -E "s#^__version__ = \"$v\"#__version__ = \"$version\"#" sdks/python/glint/__init__.py
+sed -i '' -E "1,5 s#\"version\": \"$v\"#\"version\": \"$version\"#" sdks/js/package.json
+sed -i '' -E "s#^version = \"$v\"#version = \"$version\"#" sdks/python/pyproject.toml
 grep -q "^version = \"$version\"" Cargo.toml && grep -q "^version = \"$version\"" app/Cargo.toml \
   && grep -q "\"version\": \"$version\"" app/tauri.conf.json || { echo "could not set the version" >&2; exit 1; }
 echo "version $version"

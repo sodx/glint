@@ -66,6 +66,13 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
             _ => after_command(http, base, hook),
         };
     }
+    if event == "SessionStart" {
+        // A Mac that got a new CLI without the app (built from source, Linux) still loads the old
+        // SDK copies: bring them up to this version. Reading the stamp is all it costs after that.
+        if let Some(home) = std::env::var_os("HOME") {
+            let _ = crate::install::refresh_sdk(std::path::Path::new(&home));
+        }
+    }
     if event != "SessionStart" && event != "UserPromptSubmit" {
         return None;
     }

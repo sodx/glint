@@ -13,7 +13,7 @@ use Throwable;
  */
 final class Transport
 {
-    public const SDK = 'glint-php/0.1.0';
+    public const SDK = 'glint-php/0.2.2';
 
     private const DEFAULT_URL = 'http://127.0.0.1:23600';
     private const CONTAINER_URL = 'http://host.docker.internal:23600';

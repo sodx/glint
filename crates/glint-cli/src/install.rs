@@ -287,12 +287,14 @@ pub(crate) fn write(a: &Args, path: &Path, contents: &str) -> Result<(), String>
 /// version's files, so the shims PHP, Python and Node already load stay in step with glintd.
 /// Without it a Mac that updated the app kept the SDK of the day it was set up. Only folders that
 /// exist are touched; shell profiles, ini files and agent hooks are left alone. A `VERSION` stamp
-/// makes a second call free. Returns the languages it rewrote.
+/// makes a second call free, and a copy newer than this CLI is never downgraded. Returns what it
+/// rewrote.
 pub fn refresh_sdk(home: &Path) -> Result<Vec<&'static str>, String> {
     let sdk = home.join(".glint/sdk");
     let stamp = sdk.join("VERSION");
     let version = env!("CARGO_PKG_VERSION");
-    if fs::read_to_string(&stamp).ok().as_deref().map(str::trim) == Some(version) {
+    let parse = |s: &str| s.trim().split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    if fs::read_to_string(&stamp).is_ok_and(|have| parse(&have) >= parse(version)) {
         return Ok(vec![]);
     }
     let put = |path: &Path, body: &str| -> Result<(), String> {
@@ -315,10 +317,25 @@ pub fn refresh_sdk(home: &Path) -> Result<Vec<&'static str>, String> {
         for (rel, body) in files {
             put(&dest.join(rel.strip_prefix(strip).unwrap_or(rel)), body)?;
         }
-        if name == "js" {
-            put(&dest.join("global.mjs"), include_str!("../../../sdks/global/global.mjs"))?;
+        match name {
+            "js" => put(&dest.join("global.mjs"), include_str!("../../../sdks/global/global.mjs"))?,
+            "php" => put(&dest.join("autoload.php"), include_str!("../../../sdks/global/autoload.php"))?,
+            _ => {}
         }
         done.push(name);
+    }
+    // The shim on Python's path imports the SDK from ~/.glint/sdk/python by its full path.
+    let shim = sdk.join("python-shim/glint_builtin.py");
+    if shim.is_file() {
+        let py = sdk.join("python").display().to_string().replace('\\', "\\\\");
+        put(&shim, &include_str!("../../../sdks/global/glint_builtin.py").replace("__GLINT_SDK__", &py))?;
+        done.push("python-shim");
+    }
+    // The copy `glint docker` mounts into containers.
+    let container = sdk.join("container");
+    if container.is_dir() {
+        crate::docker::write_kit(&container, crate::docker::MOUNT)?;
+        done.push("container");
     }
     if !done.is_empty() {
         put(&stamp, &format!("{version}\n"))?;
@@ -1220,6 +1237,17 @@ pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
         }
         Err(e) => fail("daemon", format!("not reachable at {base_url} ({e}); run `glint install` or start glintd")),
     });
+    // Which SDK the programs load: support needs it, and an old copy silently lacks features.
+    let sdk = a.glint_dir().join("sdk");
+    if sdk.is_dir() {
+        let cli = env!("CARGO_PKG_VERSION");
+        let have = fs::read_to_string(sdk.join("VERSION")).ok().map(|s| s.trim().to_owned());
+        steps.push(match have {
+            Some(v) if v == cli => done("sdk", format!("SDK {v} in {}", sdk.display())),
+            Some(v) => fail("sdk", format!("SDK {v} in {}, this glint is {cli}: run `glint sync-sdk`", sdk.display())),
+            None => fail("sdk", format!("SDK in {} is older than 0.2.3: run `glint sync-sdk`", sdk.display())),
+        });
+    }
     let check = |cmd: &Path, args: &[&str], stdin: &str| -> Option<bool> {
         use std::io::Write as _;
         use std::process::Stdio;
@@ -1365,6 +1393,25 @@ fn doctor_service(a: &Args, answering_pid: Option<u64>) -> Step {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every SDK names this release in its events (`origin.sdk`), so support can tell what runs.
+    /// app/release.sh sets them; this catches one it missed.
+    #[test]
+    fn sdk_versions_match_the_release() {
+        let v = env!("CARGO_PKG_VERSION");
+        for (file, body) in [
+            ("js/src/index.js", include_str!("../../../sdks/js/src/index.js")),
+            ("js/package.json", include_str!("../../../sdks/js/package.json")),
+            ("browser/glint.js", include_str!("../../../sdks/browser/glint.js")),
+            ("js/src/metro.cjs", include_str!("../../../sdks/js/src/metro.cjs")),
+            ("js/src/react-native-core.js", include_str!("../../../sdks/js/src/react-native-core.js")),
+            ("php/src/Transport.php", include_str!("../../../sdks/php/src/Transport.php")),
+            ("python/glint/_origin.py", include_str!("../../../sdks/python/glint/_origin.py")),
+            ("python/glint/__init__.py", include_str!("../../../sdks/python/glint/__init__.py")),
+        ] {
+            assert!(body.contains(&format!("{v}\"")) || body.contains(&format!("{v}'")), "sdks/{file} does not name version {v}");
+        }
+    }
 
     /// An app update rewrites an old SDK copy (0.1.0 had no tests.js or locals.js), leaves a
     /// language that was never installed alone, and does nothing the second time.

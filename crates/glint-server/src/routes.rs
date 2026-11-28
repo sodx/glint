@@ -296,6 +296,7 @@ async fn ingest(State(hub): State<Hub>, headers: HeaderMap, body: Bytes) -> Resp
         Err(e) => return error(StatusCode::BAD_REQUEST, e.to_string()),
     };
     let events = hub.normalise(decoded.envelopes);
+    warn_eval_leak(&events);
     let ids: Vec<String> = events.iter().map(|e| e.id.clone()).collect();
     match hub.submit(events).await {
         Ok(()) => {}
@@ -306,6 +307,23 @@ async fn ingest(State(hub): State<Hub>, headers: HeaderMap, body: Bytes) -> Resp
         Json(json!({ "accepted": ids.len(), "ids": ids, "rejected": decoded.rejected })),
     )
         .into_response()
+}
+
+/// Benchmark runs (examples/agent-eval) name their projects `glint-eval-…` and belong in a sandbox
+/// glintd with its own GLINT_DB. One arriving at the glintd that keeps the default database is a
+/// leak into someone's real Glint: say so in the log, once per project, so it gets cleaned up.
+fn warn_eval_leak(events: &[glint_protocol::Envelope]) {
+    static SEEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    if std::env::var_os("GLINT_DB").is_some() {
+        return;
+    }
+    for e in events.iter().filter(|e| e.project.starts_with("glint-eval-")) {
+        let mut seen = SEEN.lock().unwrap_or_else(|p| p.into_inner());
+        if !seen.contains(&e.project) {
+            seen.push(e.project.clone());
+            tracing::warn!(project = %e.project, "benchmark events reached the default glintd; point the run at a sandbox glintd and clear this project");
+        }
+    }
 }
 
 #[derive(serde::Deserialize)]
