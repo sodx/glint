@@ -105,6 +105,7 @@ and does not store it unless the `system_crashes` setting is on (the request sti
 | `tags` | string[] | free-form |
 | `size` | `sm\|md\|lg` | display hint |
 | `hidden` | bool | stored, collapsed by default |
+| `handled` | bool | the program caught this error and logged it (not a crash); still a failure |
 | `redacted` | int | set by the server: how many secret values it replaced in this event before storing it. Clients do not send it. |
 
 Unknown `meta` keys MUST be preserved and ignored.
@@ -121,7 +122,7 @@ Unknown kinds MUST be accepted and stored. Each kind's payload schema lives in
 | `core.log` | `{ "message": string, "fields"?: object, "logger"?: string }` |
 | `core.text` / `core.html` / `core.json` | `{ "content": string \| any }` |
 | `core.table` | `{ "columns"?: string[], "rows": any[][] \| object[] }` |
-| `core.exception` | `{ "class": string, "message": string, "frames": Frame[], "cause"?: <exception> }` |
+| `core.exception` | `{ "class": string, "message": string, "frames": Frame[], "cause"?: <exception>, "test"?: { "name": string, "runner"?: string, "file"?: string, "line"?: int, "expected"?: any, "actual"?: any, "phase"?: string } }` (`test`: a failing test, labelled `test failed`) |
 | `core.trace` | `{ "frames": Frame[] }` |
 | `core.measure` | `{ "name": string, "duration_ms": number, "memory_bytes"?: int }` |
 | `core.markdown` / `core.mermaid` | `{ "content": string }` |
@@ -212,7 +213,7 @@ Each of these needs `X-Glint: 1` (§1).
 | Endpoint | Purpose |
 |----------|---------|
 | `GET /v1/info` | server version, process id (`pid`), supported `v`, known kinds, enabled adapters |
-| `GET /v1/runs?project=&limit=&agents=` | recent program runs, newest first by the time of their last event (`limit` up to 5000): `{run, project, kind, first, last, events, errors, last_id, file?, head?, name?}` (`kind`: `request`, `job`, `script`, `browser` or `agent`; `errors`: program failures; `file`: the first event's calling file; `head`: its first log line; `name`: the name of the root `core.measure` it ended with, else its first event's label). A run every event of which came from a coding agent (`origin.lang = "agent"`) is an agent session: left out unless `agents=only` (sessions only) or `agents=all` |
+| `GET /v1/runs?project=&limit=&agents=` | recent program runs, newest first by the time of their last event (`limit` up to 5000): `{run, project, kind, first, last, events, errors, last_id, file?, head?, name?}` (`kind`: `request`, `job`, `test` (named by a test summary such as `pytest: 2 failed, 41 passed in 3.2 s`), `script`, `browser` or `agent`; `errors`: program failures; `file`: the first event's calling file; `head`: its first log line; `name`: the name of the root `core.measure` it ended with, else its first event's label). A run every event of which came from a coding agent (`origin.lang = "agent"`) is an agent session: left out unless `agents=only` (sessions only) or `agents=all` |
 | `GET /v1/projects` | every project with stored events, most recently active first: `{project, kind, runs, failing, problems, sessions, last, includes?, pinned, hidden}`. `kind`: `repo` (a git repository), `named` (named by the client, no folder known), `elsewhere` (a folder outside any repository), `system` (every run's code is system code: events stored before system code stopped naming projects, or system tools' crashes recorded with `system_crashes` on) or `agent` (agent sessions only). `runs` and `failing` count program runs; `problems` is the open problems (§7.1); `includes` lists names shown as part of this project (a web server process that served both a folder and a subfolder of it, such as a WordPress site and its `wp-admin`) |
 | `POST /v1/projects/<name>` | `{pinned?, hidden?}`: pin or hide a project in the project menu; returns `{project, pinned, hidden}` |
 | `POST /v1/projects/<name>/clear` | deletes every event of the project and of the names it includes: `{removed}` |

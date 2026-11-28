@@ -103,7 +103,8 @@ function ulid() {
   return time + r;
 }
 
-const RUN = `js-${ulid()}`;
+// One run per process; a test runner shares its run with the processes it starts (src/tests.js).
+const RUN = (typeof process !== "undefined" && process.env && String(process.env.GLINT_RUN || "").trim().slice(0, 100)) || `js-${ulid()}`;
 
 // ---------------------------------------------------------------- call site
 
@@ -523,6 +524,7 @@ glint.configure = (opts = {}) => {
 
 /** For framework integrations (src/frameworks.js); not a public API. */
 export const internal = {
+  RUN,
   config,
   ulid,
   emit,

@@ -9,6 +9,20 @@
     "class": { "type": "string" },
     "message": { "type": "string" },
     "frames": { "type": "array", "items": { "$ref": "urn:glint:spec:v1:envelope#/$defs/frame" }, "description": "Innermost frame first." },
-    "cause": { "$ref": "#" }
+    "cause": { "$ref": "#" },
+    "test": {
+      "type": "object",
+      "description": "A failing test (meta.label \"test failed\"): its name, the file and line of the failing assertion, expected and actual of a failed comparison, and the runner.",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string" },
+        "runner": { "type": "string" },
+        "file": { "type": "string" },
+        "line": { "type": "integer" },
+        "phase": { "type": "string" },
+        "expected": {},
+        "actual": {}
+      }
+    }
   }
 }

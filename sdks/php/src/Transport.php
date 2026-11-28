@@ -190,6 +190,13 @@ final class Transport
         }
     }
 
+    /** The run a test runner (or `glint run`) shares with the processes it starts. */
+    private static function sharedRun(): ?string
+    {
+        $r = getenv('GLINT_RUN');
+        return is_string($r) && trim($r) !== '' ? substr(trim($r), 0, 100) : null;
+    }
+
     public static function emit(string $kind, mixed $payload, array $meta = [], ?string $fixedId = null): ?string
     {
         try {
@@ -201,7 +208,7 @@ final class Transport
             $envelope = [
                 'id' => $id,
                 'ts' => self::timestamp(),
-                'run' => self::$run ??= 'php-' . self::ulid(),
+                'run' => self::$run ??= self::sharedRun() ?? 'php-' . self::ulid(),
                 'kind' => $kind,
                 'payload' => $payload,
                 'origin' => self::origin(),

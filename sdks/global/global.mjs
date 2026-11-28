@@ -63,6 +63,15 @@ try {
     }
   }
 
+  // Test runners, with no reporter or config: jest, vitest, mocha and node --test report each
+  // failing test and one summary per run (src/tests.js). Other processes only pay for a regex.
+  try {
+    const { install } = await import("./src/tests.js");
+    await install(glint);
+  } catch {
+    // never stop the program from starting
+  }
+
   // Frameworks, with no code: every HTTP server reports a run per request, Express errors, failed
   // fetch() calls and the SQL of pg, mysql2 and node:sqlite (src/frameworks.js).
   try {

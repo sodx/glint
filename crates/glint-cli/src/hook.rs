@@ -185,8 +185,10 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     let newest = listed.iter().rev().find(|(e, _)| e.payload["frames"].is_array()).map(|(e, _)| *e);
     let values = newest.and_then(glint_core::values::line).map(|l| format!("\n  {l}")).unwrap_or_default();
     let code = newest.map(|e| code_lines(http, base, &e.id, cwd)).unwrap_or_default();
+    // Only failing tests: say so, the runner's own output may have scrolled away.
+    let what = if listed.iter().all(|(e, _)| e.payload["test"].is_object()) { "tests failed" } else { "a program failed" };
     let text = format!(
-        "Glint: a program failed while that command ran{}:\n{}{values}{code}{}\nglint_last_error: stack and what ran before it.",
+        "Glint: {what} while that command ran{}:\n{}{values}{code}{}\nglint_last_error: stack and what ran before it.",
         if n > 1 { format!(" ({}{n} failures)", if capped { "at least " } else { "" }) } else { String::new() },
         list(&listed, here.root.as_deref()),
         more_line(listed.len(), capped, &project, Some(&mark))
@@ -571,13 +573,32 @@ fn list(fails: &[(&Envelope, Option<String>)], root: Option<&std::path::Path>) -
             // Caught and logged by the program: how it described it often names the bad input.
             if let Some(log) = p["context"]["log"].as_str() {
                 what = format!("{what}, logged as \"{}\"", log.chars().take(80).collect::<String>());
+            } else if e.meta.extra.get("handled") == Some(&Value::Bool(true)) {
+                what = format!("{what} (caught and logged)");
             }
-            let (file, line) = throw_site(e);
+            // A failing test: its name, and what it expected against what it got.
+            let test = &p["test"];
+            if let Some(name) = test["name"].as_str() {
+                let short = |v: &Value| {
+                    let s = v.as_str().map_or_else(|| v.to_string(), str::to_owned);
+                    s.chars().take(60).collect::<String>()
+                };
+                let cmp = if test.get("expected").is_some() || test.get("actual").is_some() {
+                    format!(" (expected {}, got {})", short(&test["expected"]), short(&test["actual"]))
+                } else {
+                    String::new()
+                };
+                what = format!("test {} failed{cmp}: {what}", name.chars().take(100).collect::<String>());
+            }
+            let (file, line) = match (test["file"].as_str(), test["line"].as_u64()) {
+                (Some(f), Some(l)) => (Some(f.to_owned()), Some(l)),
+                _ => throw_site(e),
+            };
             // Paths inside this checkout relative to it: shorter, and what the agent's tools take.
             let file = file.map(|f| local_path(&f, root));
             let at = file.map(|f| format!(" at {f}{}", line.map(|l| format!(":{l}")).unwrap_or_default())).unwrap_or_default();
             let note = note.as_deref().map(|n| format!("; {n}")).unwrap_or_default();
-            format!("- {}{at} ({}, id {}{note})", what.chars().take(160).collect::<String>(), e.ts.format("%H:%M:%S"), e.id)
+            format!("- {}{at} ({}, id {}{note})", what.chars().take(240).collect::<String>(), e.ts.format("%H:%M:%S"), e.id)
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -653,5 +674,19 @@ mod path_tests {
         assert_eq!(super::local_path("http://127.0.0.1:8409/js/gone.js", r), "http://127.0.0.1:8409/js/gone.js");
         assert_eq!(super::local_path("/elsewhere/a.py", r), "/elsewhere/a.py");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn failing_tests_and_handled_errors_say_so() {
+        let ev = |v: serde_json::Value| serde_json::from_value::<glint_protocol::Envelope>(v).unwrap();
+        let t = ev(serde_json::json!({"v": 1, "project": "app", "id": "01T", "ts": "2026-11-28T10:00:00Z", "run": "r", "kind": "core.exception",
+            "payload": {"class": "AssertionError", "message": "assert 40 == 42", "frames": [{"file": "/app/cart.py", "line": 3}],
+                "test": {"name": "tests/test_cart.py::test_total", "runner": "pytest", "file": "/app/tests/test_cart.py", "line": 9, "expected": 42, "actual": 40}},
+            "meta": {"label": "test failed", "level": "error"}}));
+        let line = super::list(&[(&t, None)], Some(std::path::Path::new("/app")));
+        assert!(line.starts_with("- test tests/test_cart.py::test_total failed (expected 42, got 40): AssertionError: assert 40 == 42 at tests/test_cart.py:9"), "{line}");
+        let h = ev(serde_json::json!({"v": 1, "project": "app", "id": "01H", "ts": "2026-11-28T10:00:00Z", "run": "r", "kind": "core.log",
+            "payload": {"message": "payment failed"}, "meta": {"level": "error", "handled": true}}));
+        assert!(super::list(&[(&h, None)], None).starts_with("- payment failed (caught and logged)"));
     }
 }

@@ -52,7 +52,8 @@ pub fn summary(e: &Envelope) -> String {
         "core.json" => compact(p.get("content").unwrap_or(p)),
         "core.exception" => {
             let at = first_user_frame(p).map(|f| format!(" @ {f}")).unwrap_or_default();
-            format!("{}: {}{at}", s("class"), s("message"))
+            let test = p.get("test").and_then(|t| t.get("name")).and_then(Value::as_str).map(|n| format!("test {n}: ")).unwrap_or_default();
+            format!("{test}{}: {}{at}", s("class"), s("message"))
         }
         "core.trace" => format!("{} frames", p.get("frames").and_then(Value::as_array).map_or(0, Vec::len)),
         "core.table" => format!("table, {} rows", p.get("rows").and_then(Value::as_array).map_or(0, Vec::len)),

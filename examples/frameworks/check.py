@@ -406,6 +406,102 @@ def laravel(c: Checker) -> Result:
     return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
 
 
+# ---------------------------------------------------------------- test runners
+
+
+def test_checks(evs: List[Dict[str, Any]], runner: str, test_file: str, failed: int, passed: int, total_name: str) -> List[Tuple[bool, str]]:
+    """Each failing test with its name, file:line, expected and actual; one summary; one run."""
+    fails = [e for e in evs if e["kind"] == "core.exception" and (e.get("meta") or {}).get("label") == "test failed"]
+    sums = [e for e in evs if e["kind"] == "core.measure" and isinstance(e["payload"].get("test"), dict)]
+    t = sums[-1]["payload"]["test"] if sums else {}
+    adds = next((e for e in fails if total_name in e["payload"]["test"].get("name", "")), None)
+    at = (adds or {}).get("payload", {}).get("test", {})
+    runs = {e["run"] for e in fails + sums}
+    return [
+        (len(fails) == failed, f"each failing test arrives once ({len(fails)} of {failed})"),
+        (bool(at.get("file", "").endswith(test_file)) and bool(at.get("line")), f"with the test file and line ({os.path.basename(at.get('file', '')) or 'none'}:{at.get('line')})"),
+        (at.get("expected") is not None and at.get("actual") is not None, f"expected and actual of the failed comparison ({at.get('expected')!r} vs {at.get('actual')!r})"),
+        (len(sums) == 1 and t.get("runner", "").startswith(runner) and t.get("failed") == failed and t.get("passed") == passed and t.get("skipped") == 1, f"one summary with the counts ({sums[-1]['payload']['name'] if sums else 'none'})"),
+        (len(runs) == 1, f"failures and summary in one run ({len(runs)} runs)"),
+    ]
+
+
+def handled_check(evs: List[Dict[str, Any]], what: str) -> Tuple[bool, str]:
+    h = [e for e in evs if (e.get("meta") or {}).get("handled")]
+    return bool(h), f"{what} arrives marked handled ({len(h)} found)"
+
+
+def run_tests(c: Checker, project: str, cmd: List[str], cwd: str, name: str, **env: str) -> List[Dict[str, Any]]:
+    run(cmd, cwd, env=c.env(project, **env), log=os.path.join(c.work, f"{name}.log"), timeout=600)
+    return c.wait(project, lambda e: any(x["kind"] == "core.measure" and isinstance(x["payload"].get("test"), dict) for x in e), 20)
+
+
+def pytest_check(c: Checker) -> Result:
+    py = python_env(c, ["pytest"])
+    if py is None:
+        return "skip", [], "python3 missing or `pip install pytest` failed (see pip.log)"
+    here = os.path.join(HERE, "pytest")
+    evs = run_tests(c, "check-pytest", [py, "-m", "pytest", "-q", "-p", "no:cacheprovider"], here, "pytest")
+    checks = test_checks(evs, "pytest", "test_cart.py", 3, 2, "test_total")
+    checks.append(handled_check(evs, "the job's logger.exception()"))
+    # unittest on its own: python -m unittest
+    evs = run_tests(c, "check-unittest", [py, "-m", "unittest", "test_cart.CartCase"], here, "unittest")
+    u = [e for e in evs if (e.get("meta") or {}).get("label") == "test failed"]
+    s = [e for e in evs if e["kind"] == "core.measure"]
+    checks.append((len(u) == 1 and u[0]["payload"]["test"].get("expected") is not None and bool(s), f"python -m unittest: the failure with expected and actual, and a summary ({len(u)} failures, {len(s)} summaries)"))
+    return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
+
+
+def jest_check(c: Checker) -> Result:
+    dest = npm_app(c, "jest")
+    if dest is None:
+        return "skip", [], "node or npm missing" if not (shutil.which("node") and shutil.which("npm")) else "`npm install` failed (see npm.log)"
+    evs = run_tests(c, "check-jest", [os.path.join(dest, "node_modules/.bin/jest"), "--ci"], dest, "jest")
+    checks = test_checks(evs, "jest", "cart.test.js", 2, 2, "adds up")
+    return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
+
+
+def vitest_check(c: Checker) -> Result:
+    dest = npm_app(c, "vitest")
+    if dest is None:
+        return "skip", [], "node or npm missing" if not (shutil.which("node") and shutil.which("npm")) else "`npm install` failed (see npm.log)"
+    evs = run_tests(c, "check-vitest", [os.path.join(dest, "node_modules/.bin/vitest"), "run"], dest, "vitest")
+    checks = test_checks(evs, "vitest", "cart.test.js", 2, 1, "adds up")
+    return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
+
+
+def mocha_check(c: Checker) -> Result:
+    dest = npm_app(c, "mocha")
+    if dest is None:
+        return "skip", [], "node or npm missing" if not (shutil.which("node") and shutil.which("npm")) else "`npm install` failed (see npm.log)"
+    evs = run_tests(c, "check-mocha", [os.path.join(dest, "node_modules/.bin/mocha")], dest, "mocha")
+    checks = test_checks(evs, "mocha", "cart.spec.js", 2, 1, "adds up")
+    return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
+
+
+def nodetest_check(c: Checker) -> Result:
+    if not shutil.which("node"):
+        return "skip", [], "node missing"
+    here = os.path.join(HERE, "nodetest")
+    evs = run_tests(c, "check-nodetest", ["node", "--test"], here, "nodetest")
+    checks = test_checks(evs, "node:test", "cart.test.js", 2, 1, "adds up")
+    return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
+
+
+def phpunit_check(c: Checker) -> Result:
+    if not (shutil.which("php") and shutil.which("composer")):
+        return "skip", [], "php or composer missing"
+    dest = os.path.join(c.work, "phpunit")
+    if not os.path.isdir(dest):
+        shutil.copytree(os.path.join(HERE, "phpunit"), dest)
+    if not os.path.isdir(os.path.join(dest, "vendor")) and not run(["composer", "install", "-q", "--no-interaction"], dest, env=dict(os.environ, PHP_INI_SCAN_DIR=""), log=os.path.join(c.work, "composer.log")):
+        return "skip", [], "`composer install` failed (see composer.log)"
+    evs = run_tests(c, "check-phpunit", ["php", "vendor/bin/phpunit"], dest, "phpunit")
+    checks = test_checks(evs, "phpunit", "CartTest.php", 2, 2, "testTotal")
+    checks.append(handled_check(evs, "the job's Monolog error"))
+    return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
+
+
 FRAMEWORKS: Dict[str, Callable[[Checker], Result]] = {
     "laravel": laravel,
     "django": django,
@@ -414,6 +510,12 @@ FRAMEWORKS: Dict[str, Callable[[Checker], Result]] = {
     "express": express,
     "nextjs": nextjs,
     "vite": vite,
+    "pytest": pytest_check,
+    "jest": jest_check,
+    "vitest": vitest_check,
+    "mocha": mocha_check,
+    "nodetest": nodetest_check,
+    "phpunit": phpunit_check,
 }
 
 
@@ -442,7 +544,7 @@ def main() -> int:
         return 2
     work = os.path.abspath(args.keep) if args.keep else tempfile.mkdtemp(prefix="glint-frameworks-")
     os.makedirs(work, exist_ok=True)
-    port = free_port(23779)
+    port = free_port(int(os.environ.get("GLINT_CHECK_PORT", "23779")))
     glint = f"http://127.0.0.1:{port}"
     home = os.path.join(work, "home")
     shutil.rmtree(home, ignore_errors=True)  # a fresh store each time, also with --keep

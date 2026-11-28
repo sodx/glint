@@ -10,6 +10,9 @@
 //! glint install                          # glintd at login + glint() in PHP, Python, Node
 //! glint docker                           # the same inside a container (compose snippet)
 //! glint report                           # a diagnostics file in ~/Downloads, sent nowhere
+//! glint run -- npm test                  # one run, failing tests and a summary
+//! glint tail storage/app.log             # an app's own log: its errors and stacks
+//! glint junit build/test-results/*.xml   # JUnit XML
 //! ```
 
 mod agents;
@@ -27,7 +30,10 @@ mod php_serve;
 mod pipe;
 mod report;
 mod send;
+mod stack;
 mod stats;
+mod tail;
+mod testrun;
 
 use std::process::ExitCode;
 
@@ -84,6 +90,39 @@ enum Command {
         /// Don't echo input to stdout.
         #[arg(short, long)]
         quiet: bool,
+        #[command(flatten)]
+        common: Common,
+    },
+    /// Run a command (a test command, usually) as one Glint run, its output and exit code as they
+    /// are. Failing tests and a summary are recorded: from Glint's runner hooks when they saw the
+    /// run, else from JUnit XML files it wrote, else from the FAIL lines it printed.
+    Run {
+        /// Only group the command's events in one run; don't read its output or JUnit files.
+        #[arg(long)]
+        no_parse: bool,
+        #[command(flatten)]
+        common: Common,
+        /// The command.
+        #[arg(last = true, required = true)]
+        command: Vec<String>,
+    },
+    /// Follow a log file an app writes itself: error records and the stacks under them become
+    /// events marked handled. Starts at the end of the file; Ctrl-C stops.
+    Tail {
+        file: std::path::PathBuf,
+        /// Read the file from its start, not only what is added from now on.
+        #[arg(long)]
+        from_start: bool,
+        /// Stop at the end of the file instead of following it.
+        #[arg(long)]
+        once: bool,
+        #[command(flatten)]
+        common: Common,
+    },
+    /// Send the failing tests and a summary from JUnit XML files.
+    Junit {
+        #[arg(required = true)]
+        files: Vec<std::path::PathBuf>,
         #[command(flatten)]
         common: Common,
     },
@@ -471,6 +510,16 @@ fn main() -> ExitCode {
         }
         Command::Pipe { quiet, common } => pipe::run(&pipe::PipeArgs { quiet }, &base(common, "pipe"), &client),
         Command::Mcp => mcp::run(&cli.url),
+        Command::Run { no_parse, common, command } => {
+            return testrun::run(&cli.url, &testrun::RunArgs { command, no_parse }, &base(common, "run"), &client);
+        }
+        Command::Tail { file, from_start, once, mut common } => {
+            if common.label.is_none() {
+                common.label = file.file_name().map(|n| n.to_string_lossy().into_owned());
+            }
+            tail::run(&tail::Args { file, from_start, once }, &base(common, "tail"), &client)
+        }
+        Command::Junit { files, common } => testrun::junit(&files, &base(common, "junit"), &client),
         Command::Hook { agent, print_config } => {
             if print_config {
                 println!("{}", hook::claude_code_config("glint"));

@@ -69,6 +69,15 @@ fetch, pg, mysql2 and node:sqlite (`sdks/js/src/frameworks.js`), plus a Vite plu
 (`sdks/js/src/vite.js`). One run per request with a `core.measure` root; manifest in
 `docs/mappings/frameworks.md`; `python3 examples/frameworks/check.py` checks them live.
 
+Test runs and handled errors with no project edits (`docs/capture.md`): pytest, unittest
+(`sdks/python/glint/_tests.py`), jest, vitest, mocha, `node --test` (`sdks/js/src/tests.js`) and
+PHPUnit 10+ (`sdks/php/src/PHPUnit.php`) send each failing test as `core.exception` labelled
+`test failed` with `payload.test`, and one root `core.measure` summary that names the run (run kind
+`test`); runners share their run through `GLINT_RUN`. `glint run -- <cmd>` (JUnit XML, then FAIL
+lines), `glint junit`, `glint tail <log>` (`crates/glint-cli/src/{testrun,tail,stack}.rs`). Errors
+a program catches and logs carry `meta.handled` (Python logging, Node console.error/pino/winston/
+electron-log, `Glint\MonologHandler`).
+
 `glint expect` / MCP `glint_wait_for expect=[…]` / `POST /v1/expect` share `glint-core::expect` (term syntax, evaluator, async runner).
 
 Grouping model (`glint-core::grouping`): a project is a git repository; `GET /v1/projects` is a

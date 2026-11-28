@@ -172,11 +172,13 @@ fn fnv1a(s: &str) -> u64 {
 }
 
 static METHOD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \S").expect("regex"));
+/// A test run's summary, the name of its root measure: "pytest: 2 failed, 41 passed in 3.2 s".
+static TESTLIKE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\w:. -]{1,60}: (?:no tests|\d+ (?:failed|errors|passed|skipped))(?:, \d+ \w+)* in [\d.]+ s$").expect("regex"));
 static JOBLIKE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(jobs?|queues?|workers?|cron|schedule[dr]?|consumers?|tasks?|listeners?|daemon)\b").expect("regex"));
 
 /// What kind of run this is, from what its events say: `request`, `job` (jobs and workers),
-/// `script` (scripts and tests), `browser` or `agent`.
+/// `test` (a test runner's run, named by its summary), `script`, `browser` or `agent`.
 pub fn run_kind(r: &RunSummary) -> &'static str {
     if r.agent {
         return "agent";
@@ -187,6 +189,9 @@ pub fn run_kind(r: &RunSummary) -> &'static str {
     let said = [r.name.as_deref(), r.head.as_deref()];
     if said.iter().flatten().any(|s| METHOD.is_match(s)) {
         return "request";
+    }
+    if r.name.as_deref().is_some_and(|n| TESTLIKE.is_match(n)) {
+        return "test";
     }
     if said.iter().flatten().any(|s| JOBLIKE.is_match(s)) {
         return "job";
@@ -486,6 +491,10 @@ mod tests {
         assert_eq!(run_kind(&run("p", |r| r.head = Some("GET /wp-admin/post.php?post=5".into()))), "request");
         assert_eq!(run_kind(&run("p", |r| r.name = Some("Laravel job".into()))), "job");
         assert_eq!(run_kind(&run("p", |r| r.file = Some("/s/tests/test_cart.py".into()))), "script");
+        assert_eq!(run_kind(&run("p", |r| r.name = Some("pytest: 2 failed, 41 passed in 3.2 s".into()))), "test");
+        assert_eq!(run_kind(&run("p", |r| r.name = Some("node:test cart.test.mjs: 1 passed in 0.1 s".into()))), "test");
+        assert_eq!(run_kind(&run("p", |r| r.name = Some("jest: no tests in 0.0 s".into()))), "test");
+        assert_eq!(run_kind(&run("p", |r| r.name = Some("queue worker: 3 jobs".into()))), "job");
     }
 
     #[test]

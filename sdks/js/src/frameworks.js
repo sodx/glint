@@ -13,6 +13,8 @@
 // - Failed fetch() calls: network errors, 4xx and 5xx (connection refused on this machine, a server
 //   not up yet, only as a warning).
 // - SQL of pg, mysql2 and node:sqlite, with the app line that ran it.
+// - Errors the app catches and logs: console.error outside a request, pino, winston and
+//   electron-log at error level, marked handled.
 //
 // GLINT_FRAMEWORKS=off turns all of it off. Off when the SDK is (NODE_ENV=production).
 
@@ -145,12 +147,126 @@ function patchConsole() {
   const original = console.error;
   console.error = function (...args) {
     try {
-      if (current().req) for (const a of args) if (a instanceof Error) reportError(a);
+      if (current().req) {
+        for (const a of args) if (a instanceof Error) reportError(a);
+      } else {
+        reportHandled("console.error", args, new Error().stack);
+      }
     } catch {
       // ignore
     }
     return original.apply(this, args);
   };
+}
+
+// ---------------------------------------------------------------- handled errors
+
+// An app that catches its errors and logs them never crashes, so nothing reaches Glint: errors
+// written with console.error (outside a request), pino's error and fatal, winston's error and
+// electron-log's error are reported too, marked `handled` (caught, not a crash). Only calls from
+// the app's own code count: a library's own console.error stays the library's. At most 30 a
+// second, so a loop that logs on every turn cannot flood Glint.
+let budget = { at: 0, left: 30 };
+function reportHandled(label, args, stack) {
+  if (isOff() || /^(0|off|false|no)$/i.test(process.env.GLINT_HANDLED || "")) return;
+  const caller = parseStack(stack).find((x) => x.file && !x.file.startsWith(SDK_PATH) && !x.file.includes("/sdks/global/") && !x.file.endsWith("global.mjs") && !/[\\/]node_modules[\\/](pino|winston|electron-log|logform|readable-stream)[\\/]/.test(x.file));
+  if (!caller || caller.vendor || caller.file.startsWith("node:")) return;
+  const now = Date.now();
+  if (now - budget.at > 1000) budget = { at: now, left: 30 };
+  if (budget.left-- <= 0) return;
+  const site = { file: caller.file, line: caller.line, col: caller.col, fn: caller.fn };
+  const list = Array.isArray(args) ? args : [args];
+  const err = list.find((a) => a instanceof Error) || list.map((a) => a && typeof a === "object" && a.err instanceof Error ? a.err : null).find(Boolean);
+  const text = list
+    .filter((a) => a !== err && !(a && typeof a === "object" && a.err === err))
+    .map((a) => (typeof a === "string" ? a : a instanceof Error ? a.message : safeJson(a)))
+    .join(" ")
+    .trim()
+    .slice(0, 2000);
+  try {
+    if (err) {
+      if (reported.has(err)) return;
+      reported.add(err);
+      const p = exceptionPayload(err);
+      if (text) p.context = encode({ log: text });
+      const f = (p.frames || []).find((x) => x.file && !x.vendor && !x.file.startsWith("node:"));
+      emit("core.exception", p, { level: "error", label, handled: true }, undefined, f ? { file: f.file, line: f.line, col: f.col, fn: f.fn } : site);
+    } else if (text) {
+      emit("core.log", { message: text }, { level: "error", label, handled: true }, undefined, site);
+    }
+  } catch {
+    // never break the app
+  }
+}
+
+function safeJson(v) {
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return String(v);
+  }
+}
+
+/** pino: every level method writes through one prototype method that gets the level number. */
+function patchPino(pino, requireFrom) {
+  const writeSym = pino && pino.symbols && pino.symbols.writeSym;
+  // pino 9 and older export the prototype; pino 10 a function that derives one from it
+  const exported = writeSym && requireFrom("./lib/proto.js");
+  const proto = typeof exported === "function" ? Object.getPrototypeOf(exported()) : exported;
+  if (!proto || typeof proto[writeSym] !== "function" || proto.__glint) return;
+  proto.__glint = true;
+  const write = proto[writeSym];
+  proto[writeSym] = function (obj, msg, num) {
+    if (typeof num === "number" && num >= 50) {
+      try {
+        reportHandled("pino", [obj, msg].filter((x) => x !== undefined && x !== null && x !== ""), new Error().stack);
+      } catch {
+        // ignore
+      }
+    }
+    return write.apply(this, arguments);
+  };
+}
+
+/** winston: every log call goes through Logger.write(info). */
+function patchWinston(requireFrom) {
+  const Logger = requireFrom("./winston/logger.js");
+  const proto = Logger && Logger.prototype;
+  if (!proto || proto.__glint) return;
+  proto.__glint = true;
+  const write = proto.write;
+  const LEVEL = Symbol.for("level");
+  proto.write = function (info, ...rest) {
+    try {
+      const level = info && (info[LEVEL] || info.level);
+      if (level === "error" || level === "crit" || level === "alert" || level === "emerg") {
+        const err = info instanceof Error ? info : info.stack && info.message ? Object.assign(new Error(info.message), { stack: info.stack }) : null;
+        reportHandled("winston", err ? [err] : [info.message], new Error().stack);
+      }
+    } catch {
+      // ignore
+    }
+    return write.call(this, info, ...rest);
+  };
+}
+
+/** electron-log: its hooks see every message before the transports. */
+function patchElectronLog(log) {
+  const target = log && (log.default || log);
+  if (!target || !Array.isArray(target.hooks) || target.__glint) return;
+  target.__glint = true;
+  const seen = new WeakSet();
+  target.hooks.push((message) => {
+    try {
+      if (message && message.level === "error" && !seen.has(message)) {
+        seen.add(message);
+        reportHandled("electron-log", message.data || [], new Error().stack);
+      }
+    } catch {
+      // ignore
+    }
+    return message;
+  });
 }
 
 // ---------------------------------------------------------------- fetch
@@ -351,6 +467,24 @@ async function patchModules() {
       }
       return;
     }
+    const logger = specifier === "pino" ? "pino" : specifier === "winston" ? "winston" : /^electron-log(\/main)?$/.test(specifier) ? "electron-log" : null;
+    if (logger) {
+      if (!url || !url.startsWith("file:") || seen.has(url)) return;
+      seen.add(url);
+      busy = true;
+      try {
+        const req = createRequire(url);
+        const path = new URL(url).pathname;
+        if (logger === "pino") patchPino(req(path), req);
+        else if (logger === "winston") patchWinston(req);
+        else patchElectronLog(req(path));
+      } catch {
+        // a version we do not know: its errors stay in its own output
+      } finally {
+        busy = false;
+      }
+      return;
+    }
     const name = specifier.startsWith("mysql2") ? "mysql2" : specifier === "pg" ? "pg" : null;
     if (!name || seen.has(url) || !url || !url.startsWith("file:")) return;
     seen.add(url);
@@ -386,6 +520,9 @@ async function patchModules() {
         if (request === "pg") patchPg(out);
         else if (request === "mysql2" || request === "mysql2/promise") patchMysql2(load.call(this, "mysql2", parent));
         else if (request === "node:sqlite") patchSqlite(out);
+        else if (request === "pino") patchPino(out, Module.createRequire(Module._resolveFilename(request, parent)));
+        else if (request === "winston") patchWinston(Module.createRequire(Module._resolveFilename(request, parent)));
+        else if (request === "electron-log" || request === "electron-log/main") patchElectronLog(out);
       } catch {
         // ignore
       }

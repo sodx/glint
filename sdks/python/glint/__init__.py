@@ -30,7 +30,8 @@ class GlintStop(Exception):
     """Raised by glint.pause() when someone answers the pause with Stop."""
 
 COLORS = ("gray", "green", "orange", "red", "blue", "purple")
-RUN = "python-" + _ids.ulid()  # one run per process
+# One run per process; a test runner shares its run with the processes it starts (glint/_tests.py).
+RUN = os.environ.get("GLINT_RUN", "").strip()[:100] or "python-" + _ids.ulid()
 
 
 def _now() -> str:

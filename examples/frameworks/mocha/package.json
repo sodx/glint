@@ -1,0 +1,6 @@
+{
+  "name": "glint-check-mocha",
+  "private": true,
+  "scripts": { "test": "mocha" },
+  "devDependencies": { "mocha": ">=10.0.0" }
+}

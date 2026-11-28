@@ -89,6 +89,9 @@ except Exception:
 # imported, Glint hooks in (glint/_frameworks.py): a run per request, SQL with the app line behind
 # it, exceptions with their request, failed outgoing calls. Other imports pass straight through.
 _WATCH = ("django.core.handlers.base", "flask", "starlette.applications", "sqlalchemy", "requests", "httpx", "logging")
+# Test runners, with no plugin or flag: pytest gets Glint's plugin, unittest's results report their
+# failures (glint/_tests.py). One event per failing test and one summary per run.
+_TESTS = ("_pytest.config", "unittest.result")
 
 
 # Errors a program catches and logs (logger.exception(...), logger.error(..., exc_info=True), any
@@ -137,6 +140,15 @@ class _Loader:
         if self._name == "logging":
             _watch_logging(module)
             return
+        if self._name in _TESTS:
+            try:
+                _load()
+                from glint import _tests
+
+                _tests.patch(self._name, module)
+            except Exception:
+                pass
+            return
         try:
             _load()
             from glint import _frameworks
@@ -153,7 +165,7 @@ class _Finder:
     _busy = set()
 
     def find_spec(self, name, path=None, target=None):
-        if name not in _WATCH or name in self._busy:
+        if (name not in _WATCH and name not in _TESTS) or name in self._busy:
             return None
         self._busy.add(name)
         try:

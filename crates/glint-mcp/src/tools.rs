@@ -473,6 +473,13 @@ async fn last_error(hub: &Hub, a: LastErrorArgs, ctx: &Ctx) -> Result<String, St
             p.get("class").and_then(Value::as_str).unwrap_or("Exception"),
             p.get("message").and_then(Value::as_str).unwrap_or("")
         ));
+        if let Some(t) = test_line(p) {
+            out.push_str(&t);
+            out.push('\n');
+        }
+        if e.meta.extra.get("handled") == Some(&Value::Bool(true)) {
+            out.push_str("caught and logged by the program, which went on (not a crash)\n");
+        }
         // What the failing frame and its caller held (frames[].vars), before the stack.
         if let Some(v) = glint_core::values::line(&e) {
             out.push_str(&format!("values {v}\n"));
@@ -1024,4 +1031,33 @@ async fn callers(hub: &Hub, a: CallersArgs, ctx: &Ctx) -> Result<String, String>
     let req = glint_index::nav::GraphRequest { project, root, file: a.file, symbol: a.symbol, depth: a.depth };
     let g = glint_index::nav::graph(hub, &req).await?;
     Ok(format!("{}{}", s.head(), glint_index::nav::render(&g)))
+}
+
+/// A failing test (`payload.test`): "test tests/test_cart.py::test_total failed at
+/// tests/test_cart.py:9, expected 42, got 40".
+pub(crate) fn test_line(p: &Value) -> Option<String> {
+    let t = p.get("test")?;
+    let name = t.get("name").and_then(Value::as_str)?;
+    let short = |v: &Value| {
+        let s = v.as_str().map_or_else(|| v.to_string(), str::to_owned);
+        s.chars().take(200).collect::<String>()
+    };
+    let mut out = format!("test {name} failed");
+    if let Some(f) = t.get("file").and_then(Value::as_str) {
+        out.push_str(&format!(" at {f}{}", t.get("line").and_then(Value::as_u64).map(|l| format!(":{l}")).unwrap_or_default()));
+    }
+    if t.get("expected").is_some() || t.get("actual").is_some() {
+        out.push_str(&format!(", expected {}, got {}", short(t.get("expected").unwrap_or(&Value::Null)), short(t.get("actual").unwrap_or(&Value::Null))));
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod test_line_tests {
+    #[test]
+    fn a_failing_test_reads_as_one_line() {
+        let p = serde_json::json!({"class": "AssertionError", "test": {"name": "cart › adds up", "file": "/app/cart.test.js", "line": 5, "expected": 42, "actual": 40}});
+        assert_eq!(super::test_line(&p).unwrap(), "test cart › adds up failed at /app/cart.test.js:5, expected 42, got 40");
+        assert!(super::test_line(&serde_json::json!({"class": "E"})).is_none());
+    }
 }

@@ -58,6 +58,15 @@ if (!function_exists('glint')) {
     }
 })();
 
+// PHPUnit 10+ and Pest, with no extension in phpunit.xml: when the run ends, its failing tests and
+// a summary (src/PHPUnit.php). Other scripts pay for one regex.
+if (PHP_SAPI === 'cli' && preg_match('~(^|[/\\\\])(phpunit|pest)(\.php|\.phar)?$~', (string) ($_SERVER['argv'][0] ?? ''))) {
+    try {
+        \Glint\PHPUnit::watch();
+    } catch (\Throwable) {
+    }
+}
+
 // Uncaught exceptions: report, then rethrow, so PHP prints its usual "Uncaught …" error and exits
 // as it would have. An application that installs its own handler (a framework) replaces this one.
 // The rethrow goes to the handler that was there before, or to PHP itself. Not

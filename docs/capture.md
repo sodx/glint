@@ -39,4 +39,69 @@ in a production build. `examples/frameworks/` holds a small app for each framewo
 `python3 examples/frameworks/check.py` runs the ones whose toolchain is installed against a sandbox
 glintd and checks what arrives.
 
+## Test runs
+
+A failing test is not a crash: the runner catches it, prints `FAIL` and goes on, so an app with
+good tests used to show almost nothing in Glint. The global install now reads the results from the
+runner itself. No reporter, plugin or config goes into your project:
+
+| Runner | Hooked through | How |
+| --- | --- | --- |
+| pytest (and pytest-xdist) | the Python shim, when pytest loads | a plugin registered on pytest's config |
+| unittest, Django's test runner | the Python shim | `TestResult` failures, errors and the end of the run |
+| jest | the Node shim, when the script is jest | one more reporter next to the project's own |
+| vitest | the Node shim, when the script is vitest | the built-in reporters' end-of-run |
+| mocha | the Node shim, when the script is mocha | the runner's `fail`, `pass` and `end` events |
+| `node --test` | the Node shim, in each test file's process | the results that process streams to the runner |
+| PHPUnit 10+, Pest | the PHP prepend file, when the script is phpunit or pest | the results PHPUnit keeps, read when it exits |
+
+Each failing test becomes a `core.exception` labelled `test failed`, with `payload.test`: the test's
+name, the file and line of the assertion that failed, `expected` and `actual` when the runner
+compared two values, and the runner. The error and its stack are the exception's own, so the
+failure groups with the same error seen elsewhere, and `glint_last_error` and the Claude Code hook
+show it like any other. Passing tests are not sent one by one: the run ends with one root
+`core.measure` named like `pytest: 2 failed, 41 passed in 3.2 s`, with the counts in
+`payload.test`. Runs named that way are of kind `test` (Test runs in the run menu). The runner
+sets `GLINT_RUN` for the processes it starts, so workers and a server a test starts report into the
+same run. `GLINT_TESTS=off` turns it off.
+
+For any other runner, or PHPUnit 9, use `glint run`:
+
+```bash
+glint run -- npx playwright test
+glint run -- go test ./...
+glint junit build/test-results/test/*.xml
+```
+
+`glint run` keeps the command's output and exit code as they are and puts everything it sends into
+one run. When the command ends and no runner hook reported, it reads the JUnit XML files the
+command wrote under the current folder, and as a last resort the common `FAIL` lines and summary
+lines of its output (pytest, jest, vitest, go test, cargo test, PHPUnit, `node --test`, mocha,
+rspec). `glint junit` sends JUnit XML files you already have.
+
+## Errors a program catches and logs
+
+An app that catches its errors and writes them to a log never crashes, so nothing of it reached
+Glint. These arrive with `meta.handled: true`: they are failures, grouped into problems by
+signature like any other, and the UI and the hook say the program caught them.
+
+| Language | What |
+| --- | --- |
+| Python | `logging` at ERROR and up, `logger.exception()` with its traceback |
+| Node | `console.error` called from the app's own code (a library's own messages stay out), pino at error and fatal, winston at error, electron-log at error. At most 30 a second. |
+| PHP | Laravel's log with no setup; another Monolog logger needs `$logger->pushHandler(new \Glint\MonologHandler());` |
+
+An app that writes errors to a file of its own, and PHP's `error_log()` going to a file, are read
+with `glint tail`:
+
+```bash
+glint tail ~/Library/Logs/MyApp/main.log
+```
+
+It follows the file from its end (`--from-start` to read what is there, `--once` to stop at the
+end), keeps a stack trace with the line it belongs to (Python tracebacks, JavaScript, PHP and Java
+stacks), and sends each record at error level, or holding an exception, as an event marked
+handled. A record with a stack becomes a `core.exception` with its frames. Rotation and truncation
+start the reading over.
+
 [Back to the README](../README.md)

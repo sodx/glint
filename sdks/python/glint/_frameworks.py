@@ -200,7 +200,10 @@ def report(exc: BaseException, extra: Optional[Dict[str, Any]] = None, label: st
             if not f.get("vendor") and f.get("file") and not _is_ours(f["file"]):
                 site = {"file": f["file"], "line": f.get("line"), "fn": f.get("fn")}
                 break
-        _emit("core.exception", payload, {"level": "error", "label": req.framework if req else label}, site)
+        meta: Dict[str, Any] = {"level": "error", "label": req.framework if req else label}
+        if label == "logged":
+            meta["handled"] = True  # caught and logged by the program, which went on
+        _emit("core.exception", payload, meta, site)
     except Exception:
         pass
 
@@ -260,7 +263,10 @@ def _capture(record: logging.LogRecord) -> None:
             return
         payload: Dict[str, Any] = {"message": record.getMessage(), "logger": name}
         site = {"file": os.path.abspath(record.pathname), "line": record.lineno, "fn": record.funcName} if record.pathname else {}
-        _emit("core.log", payload, {"level": _LEVELS.get(levelno, "info"), "label": name}, site)
+        meta = {"level": _LEVELS.get(levelno, "info"), "label": name}
+        if levelno >= logging.ERROR:
+            meta["handled"] = True  # the program logged it and went on
+        _emit("core.log", payload, meta, site)
     except Exception:
         pass
     finally:
