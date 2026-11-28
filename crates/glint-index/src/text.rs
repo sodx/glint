@@ -57,7 +57,7 @@ pub fn compact(r: &Report) -> String {
     if r.more > 0 {
         t.push_str(&format!("({} more below; raise limit to see them)\n", r.more));
     }
-    t.push_str("glint_fragile path=<file> lists that file's weak functions and failing events; glint_event id=<id> shows one.\n");
+    t.push_str("glint_fragile path=<file> lists that file's weak functions and failing events; glint_events id=<id> shows one.\n");
     t
 }
 

@@ -24,27 +24,17 @@ pub use tools::Ctx;
 /// Protocol revisions this server speaks, newest first.
 pub const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Glint records what programs on this machine actually did: dumped values, logs, \
-SQL queries, exceptions, timings, LLM calls. Use it instead of guessing or adding print statements:\n\
-- glint_last_error first when something failed; glint_problems for what keeps failing (identical failures grouped); glint_events / glint_runs to look around. Tools \
-read the project this agent works in (every reply names it); pass project=<name> for another one, \
-or project=\"*\" for all.\n\
-- To inspect a value, add glint(value) to the code instead of print/var_dump/console.log: after \
-`glint install` it is a global in PHP, Python and Node (no import; off in production), then run \
-and read it back with glint_wait_for or glint_events. Remove those calls when done. Uncaught \
-errors of PHP, Python and Node processes are recorded without any code.\n\
-- Web front end in development: add <script src=\"http://127.0.0.1:23600/v1/browser.js\" \
-data-project=\"<project>\"></script> to the dev page (not production builds) and the browser's \
-errors, console.error, failed requests and window.glint(value) markers land here too.\n\
-- To check that a change works, place glint() markers on the path that should run, run it (or \
-ask the user to click through it), then confirm with glint_wait_for that the markers arrived with \
-the expected values and nothing failed.\n\
-- Edit → run → glint_wait_for to see the result of a change without reading terminal output.\n\
-- glint_pauses / glint_resume when a program is paused waiting for an answer.\n\
-- glint_annotate to leave a note the human sees next to an event; glint_show to put markdown or a \
-mermaid diagram in front of them.\n\
-Ids are opaque; pass them back as given. Output is compact by design: fetch one event with glint_event \
-when you need its full payload.";
+const INSTRUCTIONS: &str = "Glint records what programs on this machine actually did: exceptions with their \
+stack and values, logs (also errors a program caught and logged), SQL, HTTP calls, timings, LLM calls. \
+Use it instead of guessing from the code or adding print statements:\n\
+- A program failed, a check or test failed, or a request answered 500: call glint_last_error first, \
+then glint_problems for what keeps failing. Tools read this agent's project (every reply names it).\n\
+- To see a value at runtime, add glint(value) (a global in PHP, Python and Node after `glint install`; \
+no import), run the program, and read it with glint_wait_for. Remove those calls when done.\n\
+- Before changing a function whose failure may come from a caller: glint_callers.\n\
+- Browser errors of a dev web page: add <script src=\"http://127.0.0.1:23600/v1/browser.js\" \
+data-project=\"<project>\"></script> to it.\n\
+Ids are opaque; glint_events id=<id> gives one event in full.";
 
 #[derive(Clone)]
 pub struct McpServer {
@@ -236,7 +226,8 @@ impl McpServer {
                 a.is_error = answer.is_err();
                 // What the agent saw: the ids in the answer, and the one it asked about. Tools
                 // that only write name the event they made, which nobody needed to read.
-                if !matches!(name, "glint_show" | "glint_clear") {
+                let writes_only = matches!(name, "glint_show" | "glint_clear") && args["id"].as_str().is_none();
+                if !writes_only {
                     let mut ids = Vec::new();
                     if let Some(i) = args["id"].as_str() {
                         ids.push(i.to_owned());

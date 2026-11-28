@@ -1,4 +1,4 @@
-//! Expectations over what programs did: the check behind `glint_expect` (MCP), `POST /v1/expect`
+//! Expectations over what programs did: the check behind `glint_wait_for expect=` (MCP), `POST /v1/expect`
 //! and `glint expect` (CLI). Markers placed with glint() become a test: "these events arrive, with
 //! these values, and nothing fails".
 //!
@@ -386,7 +386,7 @@ fn yes() -> bool {
     true
 }
 
-/// The arguments of `glint_expect` and `POST /v1/expect`.
+/// The arguments of `glint_wait_for` with `expect` and `POST /v1/expect`.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct Request {
     /// One expectation per entry, in the term syntax of this module.

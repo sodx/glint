@@ -43,12 +43,17 @@ async fn handshake_and_listing() {
     assert!(s.handle(json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).await.is_none());
     let tools = s.handle(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).await.unwrap();
     let names: Vec<_> = tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names.len(), 20);
+    assert_eq!(names.len(), 10, "{names:?}");
     assert!(names.contains(&"glint_problems") && names.contains(&"glint_fragile"));
-    assert!(names.contains(&"glint_last_error") && names.contains(&"glint_resume"));
+    assert!(names.contains(&"glint_last_error") && names.contains(&"glint_llm"));
+    assert!(!names.contains(&"glint_resume") && !names.contains(&"glint_event"), "folded into glint_pauses and glint_events");
     for t in tools["result"]["tools"].as_array().unwrap() {
         assert_eq!(t["inputSchema"]["type"], "object", "{}", t["name"]);
+        // Agents pick a tool by its first sentence: it says when to call it.
+        assert!(t["description"].as_str().unwrap().starts_with("Call this "), "{}", t["name"]);
     }
+    // The whole list stays small: it is paid for in every session.
+    assert!(tools["result"]["tools"].to_string().len() < 8500, "{}", tools["result"]["tools"].to_string().len());
 
     let err = s.handle(json!({"jsonrpc": "2.0", "id": 3, "method": "nope"})).await.unwrap();
     assert_eq!(err["error"]["code"], -32601);
@@ -95,9 +100,9 @@ async fn events_runs_and_last_error() {
     assert!(!text.contains("other"), "context must stay within the run");
 
     let id = text.lines().nth(1).unwrap().split_whitespace().nth(2).unwrap().to_owned();
-    let (full, _) = call(&s, "glint_event", json!({"id": id, "max_chars": 200})).await;
+    let (full, _) = call(&s, "glint_events", json!({"id": id, "max_chars": 200})).await;
     assert!(full.contains("truncated at 200 chars"));
-    let (_, err) = call(&s, "glint_event", json!({"id": "missing"})).await;
+    let (_, err) = call(&s, "glint_events", json!({"id": "missing"})).await;
     assert!(err);
 }
 
@@ -237,7 +242,7 @@ async fn expect_passes_on_markers_old_and_new_and_fails_on_a_crash() {
         tokio::time::sleep(Duration::from_millis(50)).await;
         put(&h, r#"{"id":"B","kind":"core.value","payload":{"value":{"paid":true}},"project":"shop","meta":{"label":"order saved"}}"#).await;
     });
-    let (text, err) = call(&s, "glint_expect", json!({"project": "shop", "timeout_s": 5, "expect": ["label:cart payload.value.total>0", "label:\"order saved\" payload.value.paid=true"]})).await;
+    let (text, err) = call(&s, "glint_wait_for", json!({"project": "shop", "timeout_s": 5, "expect": ["label:cart payload.value.total>0", "label:\"order saved\" payload.value.paid=true"]})).await;
     assert!(!err, "{text}");
     assert!(text.starts_with("Project: shop (as asked)\nPASS") && text.contains("— A") && text.contains("— B"), "{text}");
 
@@ -246,10 +251,10 @@ async fn expect_passes_on_markers_old_and_new_and_fails_on_a_crash() {
         tokio::time::sleep(Duration::from_millis(50)).await;
         put(&h, r#"{"kind":"core.exception","payload":{"class":"TypeError","message":"coupon is null","frames":[]},"project":"shop"}"#).await;
     });
-    let (text, _) = call(&s, "glint_expect", json!({"project": "shop", "lookback_s": 0, "timeout_s": 5, "expect": ["label:\"never sent\""]})).await;
+    let (text, _) = call(&s, "glint_wait_for", json!({"project": "shop", "lookback_s": 0, "timeout_s": 5, "expect": ["label:\"never sent\""]})).await;
     assert!(text.contains("\nFAIL") && text.contains("TypeError: coupon is null"), "{text}");
 
-    let (text, err) = call(&s, "glint_expect", json!({"expect": ["nonsense"]})).await;
+    let (text, err) = call(&s, "glint_wait_for", json!({"expect": ["nonsense"]})).await;
     assert!(err && text.contains("expected"), "{text}");
 }
 
@@ -260,10 +265,10 @@ async fn pause_resume_through_tools() {
     let (text, _) = call(&s, "glint_pauses", json!({})).await;
     assert!(text.contains("P1 · ") && text.contains("check the cart") && text.contains("/a.php:3"));
 
-    let (text, err) = call(&s, "glint_resume", json!({"id": "P1", "value": {"discount": 5}})).await;
+    let (text, err) = call(&s, "glint_pauses", json!({"id": "P1", "value": {"discount": 5}})).await;
     assert!(!err, "{text}");
     assert_eq!(hub.control().state("P1"), PauseState::Resolved(Resolution::Continue { value: Some(json!({"discount": 5})) }));
-    let (text, err) = call(&s, "glint_resume", json!({"id": "P1"})).await;
+    let (text, err) = call(&s, "glint_pauses", json!({"id": "P1"})).await;
     assert!(err && text.contains("already resolved"));
     assert_eq!(call(&s, "glint_pauses", json!({})).await.0, "No program is paused.");
 }
@@ -272,15 +277,15 @@ async fn pause_resume_through_tools() {
 async fn annotate_show_clear() {
     let (s, hub) = server().await;
     put(&hub, r#"{"id":"E1","kind":"core.log","payload":{"message":"boom"},"project":"shop"}"#).await;
-    let (_, err) = call(&s, "glint_annotate", json!({"id": "E1", "note": "root cause: null total", "color": "red"})).await;
+    let (_, err) = call(&s, "glint_show", json!({"id": "E1", "note": "root cause: null total", "color": "red"})).await;
     assert!(!err);
-    let (_, err) = call(&s, "glint_annotate", json!({"id": "nope", "note": "x"})).await;
+    let (_, err) = call(&s, "glint_show", json!({"id": "nope", "note": "x"})).await;
     assert!(err);
     let (text, _) = call(&s, "glint_show", json!({"format": "mermaid", "content": "graph TD; A-->B", "label": "flow"})).await;
     assert!(text.starts_with("Shown as "));
     let (_, err) = call(&s, "glint_show", json!({"format": "json", "content": "{bad"})).await;
     assert!(err);
-    let (text, _) = call(&s, "glint_clear", json!({})).await;
+    let (text, _) = call(&s, "glint_show", json!({"clear": true})).await;
     let cursor = text.split("after=").nth(1).unwrap().split_whitespace().next().unwrap().to_owned();
     put(&hub, r#"{"kind":"core.log","payload":{"message":"after clear"}}"#).await;
     let (text, _) = call(&s, "glint_events", json!({"after": cursor, "project": "*"})).await;
@@ -302,12 +307,12 @@ async fn llm_calls_list_and_totals() {
         {"kind":"llm.call","payload":{"model":"gpt-5","usage":{"input":20,"output":5},"latency_ms":400,"error":"rate limited","messages":[{"role":"user","content":"hi"}]},"meta":{"level":"error"}}
     ]"#)
     .await;
-    let (text, err) = call(&s, "glint_llm_calls", json!({})).await;
+    let (text, err) = call(&s, "glint_llm", json!({})).await;
     assert!(!err);
     assert!(text.contains("claude-sonnet-5-5 800→60 tok 1200 ms $0.003 — What is 2+2? ⇒ 4"), "{text}");
     assert!(text.contains("gpt-5 20→5 tok 400 ms ERROR rate limited"));
     assert!(text.contains("Totals over 2 calls: 820 input + 65 output tokens, avg latency 800 ms, 1 errors, cost $0.0030"));
-    let (text, _) = call(&s, "glint_llm_calls", json!({"model": "sonnet"})).await;
+    let (text, _) = call(&s, "glint_llm", json!({"action": "calls", "model": "sonnet"})).await;
     assert!(text.contains("Totals over 1 calls"));
 }
 
@@ -321,10 +326,11 @@ async fn eval_candidates_add_list_export() {
         {"id":"01JEVAL0000000000000000004","kind":"llm.call","project":"shop","payload":{"model":"m1","messages":[{"role":"user","content":"capital of France?"}],"output":[{"role":"assistant","content":"Lyon"}]}}
     ]"#)
     .await;
+    // The names before the list was folded still answer.
     let (_, err) = call(&s, "glint_annotate", json!({"id": "01JEVAL0000000000000000004", "note": "wrong city"})).await;
     assert!(!err);
 
-    let (text, err) = call(&s, "glint_eval_candidates", json!({"project": "shop"})).await;
+    let (text, err) = call(&s, "glint_llm", json!({"action": "candidates", "project": "shop"})).await;
     assert!(!err, "{text}");
     assert!(text.contains("01JEVAL0000000000000000002") && text.contains("stopped: max_tokens"), "{text}");
     assert!(text.contains("error: rate limited"), "{text}");
@@ -334,32 +340,32 @@ async fn eval_candidates_add_list_export() {
 
     let (text, err) = call(
         &s,
-        "glint_eval_add",
-        json!({"ids": ["01JEVAL0000000000000000004", "01JEVAL0000000000000000003", "nope"], "dataset": "geo", "label": "fail", "note": "must say Paris"}),
+        "glint_llm",
+        json!({"action": "add", "ids": ["01JEVAL0000000000000000004", "01JEVAL0000000000000000003", "nope"], "dataset": "geo", "label": "fail", "note": "must say Paris"}),
     )
     .await;
     assert!(!err, "{text}");
     assert!(text.contains("Saved 2 case(s) to geo. It has 2 now."), "{text}");
     assert!(text.contains("Skipped: nope: no such event"), "{text}");
-    let (text, _) = call(&s, "glint_eval_add", json!({"ids": ["01JEVAL0000000000000000004"], "dataset": "geo"})).await;
+    let (text, _) = call(&s, "glint_llm", json!({"action": "add", "ids": ["01JEVAL0000000000000000004"], "dataset": "geo"})).await;
     assert!(text.contains("Saved 0") && text.contains("1 already in geo"), "{text}");
     let (text, err) = call(&s, "glint_eval_add", json!({"ids": ["01JEVAL0000000000000000004"], "dataset": "../x"})).await;
     assert!(!err && text.contains("invalid dataset name"), "{text}");
 
-    let (text, _) = call(&s, "glint_eval_list", json!({})).await;
+    let (text, _) = call(&s, "glint_llm", json!({"action": "datasets"})).await;
     assert!(text.contains("- geo · 2 · 2 · 0"), "{text}");
-    let (text, _) = call(&s, "glint_eval_list", json!({"dataset": "geo"})).await;
+    let (text, _) = call(&s, "glint_llm", json!({"action": "datasets", "dataset": "geo"})).await;
     assert!(text.contains("[fail] m1 — capital of France? ⇒ Lyon (note: must say Paris)"), "{text}");
     assert!(text.contains("ERROR rate limited"), "{text}");
 
-    let (text, err) = call(&s, "glint_eval_export", json!({"dataset": "geo"})).await;
+    let (text, err) = call(&s, "glint_llm", json!({"action": "export", "dataset": "geo"})).await;
     assert!(!err);
     let lines: Vec<Value> = text.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(lines.len(), 2);
     assert_eq!(lines[0]["input"]["messages"][0]["content"], "capital of France?");
     assert_eq!(lines[0]["reference"]["output"][0]["content"], "Lyon");
     assert_eq!(lines[0]["source"]["event"], "01JEVAL0000000000000000004");
-    let (text, _) = call(&s, "glint_eval_export", json!({"dataset": "geo", "max_chars": 500})).await;
+    let (text, _) = call(&s, "glint_llm", json!({"action": "export", "dataset": "geo", "max_chars": 500})).await;
     assert!(text.contains("of 2 cases shown"), "{text}");
 }
 
@@ -412,7 +418,7 @@ async fn fragile_ranks_failing_files_in_a_few_lines() {
     assert!(t.len() < 1200, "token-budgeted: {} bytes", t.len());
     let (t, _) = call(&s, "glint_fragile", json!({"project": "*"})).await;
     assert!(t.contains("per project"), "{t}");
-    let (t, err) = call(&s, "glint_code_map", json!({"project": "shop"})).await;
+    let (t, err) = call(&s, "glint_fragile", json!({"project": "shop", "tree": true})).await;
     assert!(!err, "{t}");
     assert!(t.contains("Fragile: 1 high, 1 medium, 0 low."), "{t}");
     assert!(t.contains("/srv/shop/app/ (2 files)\n  medium checkout.py "), "{t}");

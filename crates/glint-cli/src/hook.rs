@@ -90,7 +90,7 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
                 "{}\nGlint is not running right now (nothing answers at {base}), so nothing is being recorded and the \
                  glint_* MCP tools will fail until it runs. Start it: open the Glint app, or run `glintd` (`glint install --only service` \
                  keeps it running at login). `glint doctor` checks the setup.",
-                intro(base, &project, false)
+                intro(&project, false)
             );
             return Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string());
         }
@@ -98,8 +98,10 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
     };
     let events: Vec<Envelope> = serde_json::from_value(got["events"].clone()).ok()?;
     let capped = events.len() >= FETCH;
-    // The agent's own failed tool calls are already in front of it; only programs count.
-    let mut fails: Vec<&Envelope> = events.iter().filter(|e| e.origin.lang.as_deref() != Some("agent")).collect();
+    // The agent's own failed tool calls are already in front of it; only programs count, and only
+    // those of this checkout: another worktree of the same repository is another agent's work.
+    let here = Checkouts::new(cwd);
+    let mut fails: Vec<&Envelope> = events.iter().filter(|e| e.origin.lang.as_deref() != Some("agent") && here.owns(e)).collect();
     if event == "SessionStart" {
         let day_ago = chrono::Utc::now() - chrono::Duration::hours(24);
         fails.retain(|e| e.ts > day_ago);
@@ -123,23 +125,10 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
         prune_state(dir);
     }
 
-    // One line per problem (failures with one signature), at its newest occurrence: twelve
-    // identical errors are one line that says so.
-    let mut groups: Vec<(String, &Envelope, usize)> = Vec::new();
-    for e in &fails {
-        let sig = glint_core::grouping::signature(e);
-        match groups.iter().position(|(s, ..)| *s == sig) {
-            Some(i) => {
-                let (s, _, n) = groups.remove(i);
-                groups.push((s, *e, n + 1));
-            }
-            None => groups.push((sig, *e, 1)),
-        }
-    }
-    let listed: Vec<(&Envelope, Option<String>)> = groups.iter().map(|(_, e, n)| (*e, (*n > 1).then(|| format!("{n} times")))).collect();
+    let listed = grouped(&fails);
     let more = more_line(listed.len(), capped, &project, if event == "UserPromptSubmit" { last_seen.as_deref() } else { None });
     let text = if event == "SessionStart" {
-        let mut t = intro(base, &project, true);
+        let mut t = intro(&project, true);
         if !fails.is_empty() {
             t.push_str(&format!("\nRecent failures in {project} (last 24 h):\n{}{more}", list(&listed)));
         }
@@ -152,7 +141,7 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
             return None;
         }
         format!(
-            "Glint recorded {}{} new failure{} in {project} since the last prompt (programs, not your tools):\n{}{more}\nglint_event <id> gives the full stack and values.",
+            "Glint recorded {}{} new failure{} in {project} since the last prompt (programs, not your tools):\n{}{more}\nglint_last_error gives the newest one's stack and values; glint_events id=<id> any of them.",
             if capped { "at least " } else { "" },
             fails.len(),
             if fails.len() == 1 { "" } else { "s" },
@@ -188,21 +177,23 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     if let Some(newest) = events.last() {
         write_mark(&own, &newest.id);
     }
-    let fails: Vec<(&Envelope, Option<String>)> = events.iter().filter(|e| e.origin.lang.as_deref() != Some("agent")).map(|e| (e, None)).collect();
-    if fails.is_empty() {
+    let here = Checkouts::new(cwd);
+    let programs: Vec<&Envelope> = events.iter().filter(|e| e.origin.lang.as_deref() != Some("agent") && here.owns(e)).collect();
+    if programs.is_empty() {
         return None;
     }
     let capped = events.len() >= FETCH;
-    let ids: Vec<String> = fails.iter().rev().take(SHOWN).map(|(e, _)| e.id.clone()).collect();
-    record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": event, "failures": fails.len() }));
+    let ids: Vec<String> = programs.iter().rev().take(SHOWN).map(|e| e.id.clone()).collect();
+    record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": event, "failures": programs.len() }));
+    // Sharp: what failed and where, once per problem, then the one call that tells more. The
+    // command's own output often hides it (a server's log, a bare 500, an exception caught and logged).
+    let listed = grouped(&programs);
     let text = format!(
-        "Glint recorded {}{} failure{} in {project} while that command ran (programs, not your tools):\n{}{}\n\
-         glint_last_error shows the newest with its stack and the events before it; glint_event <id> any of them.",
-        if capped { "at least " } else { "" },
-        fails.len(),
-        if fails.len() == 1 { "" } else { "s" },
-        list(&fails),
-        more_line(fails.len(), capped, &project, Some(&mark))
+        "Glint: a program in {project} failed while that command ran{}:\n{}{}\n\
+         Its output may not show this. Call glint_last_error for the stack, the values and what ran before it.",
+        if programs.len() > 1 { format!(" ({}{} failures)", if capped { "at least " } else { "" }, programs.len()) } else { String::new() },
+        list(&listed),
+        more_line(listed.len(), capped, &project, Some(&mark))
     );
     Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string())
 }
@@ -240,18 +231,12 @@ fn fragile_line(http: &ureq::Agent, base: &str, project: &str, cwd: &str) -> Opt
 
 /// What a session learns at its start, whether or not Glint is running. Offline, it says what Glint
 /// records when it runs, so the next sentence (that it is not running) does not contradict it.
-fn intro(base: &str, project: &str, running: bool) -> String {
-    let records = if running { "is recording" } else { "records" };
-    let when = if running { "" } else { " while it runs" };
+fn intro(project: &str, running: bool) -> String {
+    let records = if running { "records" } else { "records, while it runs," };
     format!(
-        "Glint (local debug desk, MCP server `glint`) {records} what programs in project `{project}` do{when}: \
-         values sent with glint(), logs, SQL, exceptions, timings, LLM calls. glint(value) works in PHP, Python \
-         and Node without an import; prefer it over print/var_dump/console.log to inspect values, read them \
-         back with glint_wait_for or glint_events, and remove those calls when done. Uncaught errors of \
-         PHP, Python and Node processes are recorded with no code; for a web front end in development add \
-         <script src=\"{base}/v1/browser.js\" data-project=\"{project}\"></script> to the dev \
-         page. To prove a change works: place glint() markers, run it, confirm them with glint_wait_for. \
-         When something fails at runtime, start with glint_last_error."
+        "Glint (MCP server `glint`) {records} what programs in project `{project}` do: exceptions with their stack and \
+         values, logs, SQL, HTTP calls. When a program, check or test fails, call glint_last_error before reading the \
+         code; to see a value at runtime, add glint(value) (no import in PHP, Python and Node) and read it with glint_wait_for."
     )
 }
 
@@ -314,7 +299,8 @@ fn stop_guard(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
     if let Some(newest) = events.last() {
         write_mark(&seen, &newest.id); // reported once
     }
-    let programs: Vec<&Envelope> = events.iter().filter(|e| e.origin.lang.as_deref() != Some("agent")).collect();
+    let here = Checkouts::new(cwd);
+    let programs: Vec<&Envelope> = events.iter().filter(|e| e.origin.lang.as_deref() != Some("agent") && here.owns(e)).collect();
     if programs.is_empty() {
         return None;
     }
@@ -348,7 +334,7 @@ fn stop_guard(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
     record(http, base, session, &project, glint_core::agents::HOOK_STOP_GUARD, &ids, json!({ "failures": ids.len() }));
     let reason = format!(
         "Before you finish: Glint recorded {}{} failure{} in {project} while you worked on this turn (programs, not your tools):\n{}{}\n\
-         Look at them (glint_event <id> has the stack and values) and fix what your change broke, or tell the user \
+         Look at them (glint_last_error, or glint_events id=<id>, has the stack and values) and fix what your change broke, or tell the user \
          why they are expected. You will not be stopped twice.",
         if capped { "at least " } else { "" },
         fails.len(),
@@ -415,6 +401,63 @@ fn edited_since(e: &Envelope) -> Option<String> {
     let file = throw_site(e).0?;
     let changed = std::fs::metadata(&file).and_then(|m| m.modified()).ok()?;
     (chrono::DateTime::<chrono::Utc>::from(changed) > e.ts).then_some(file)
+}
+
+/// One line per problem (failures with one signature), at its newest occurrence: twelve
+/// identical errors are one line that says so.
+fn grouped<'a>(fails: &[&'a Envelope]) -> Vec<(&'a Envelope, Option<String>)> {
+    let mut groups: Vec<(String, &Envelope, usize)> = Vec::new();
+    for e in fails {
+        let sig = glint_core::grouping::signature(e);
+        match groups.iter().position(|(s, ..)| *s == sig) {
+            Some(i) => {
+                let (s, _, n) = groups.remove(i);
+                groups.push((s, *e, n + 1));
+            }
+            None => groups.push((sig, *e, 1)),
+        }
+    }
+    groups.into_iter().map(|(_, e, n)| (e, (n > 1).then(|| format!("{n} times")))).collect()
+}
+
+/// The git checkout the agent works in, to leave out failures from another checkout of the same
+/// repository (a sibling worktree, another agent's clone): they share the project name.
+struct Checkouts {
+    root: Option<PathBuf>,
+    seen: std::cell::RefCell<std::collections::HashMap<PathBuf, Option<PathBuf>>>,
+}
+
+impl Checkouts {
+    fn new(cwd: &str) -> Self {
+        let c = Self { root: None, seen: Default::default() };
+        let root = c.checkout_of(std::path::Path::new(cwd));
+        Self { root, ..c }
+    }
+
+    /// The nearest folder above `p` with a `.git` (a folder, or a worktree's `.git` file).
+    fn checkout_of(&self, p: &std::path::Path) -> Option<PathBuf> {
+        if !p.is_absolute() {
+            return None;
+        }
+        let dir = p.to_path_buf();
+        if let Some(r) = self.seen.borrow().get(&dir) {
+            return r.clone();
+        }
+        let r = p.ancestors().find(|d| d.join(".git").exists()).map(std::path::Path::to_path_buf);
+        self.seen.borrow_mut().insert(dir, r.clone());
+        r
+    }
+
+    /// False only for a failure that happened in another checkout: where it was thrown, else the
+    /// process's folder, lies in a git checkout that is not this one. Anything else is kept.
+    fn owns(&self, e: &Envelope) -> bool {
+        let Some(root) = &self.root else { return true };
+        let at = throw_site(e).0.or_else(|| e.origin.cwd.clone());
+        let Some(at) = at else { return true };
+        let p = std::path::Path::new(&at);
+        let dir = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
+        self.checkout_of(dir).is_none_or(|c| &c == root)
+    }
 }
 
 /// The newest few failures, one line each, with a note when there is one.

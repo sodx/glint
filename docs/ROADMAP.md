@@ -22,6 +22,8 @@ Each milestone ends with something a person can use. The order is a guide, not a
 ## M2: Agents (in progress)
 - ✅ `glint-mcp`: runs, events, event, last_error, wait_for, pauses, resume, annotate, show,
   clear, over HTTP `/mcp` and stdio `glint mcp` (ADR 0004).
+- ✅ Tool list folded to 10 (each description says when to call it); `glint hook` reports what
+  failed after each Bash command and counts only the agent's own checkout (`docs/benchmarks/mcp.md`).
 - ✅ Control plane: pause/resume from UI, MCP and API; JS `glint.pause()`.
 - `glint.pause()` in the Python and PHP SDKs.
 - ✅ Agent-hooks adapter (Claude Code) → `agent.*` kinds (`docs/mappings/claude-code.md`).
@@ -29,14 +31,14 @@ Each milestone ends with something a person can use. The order is a guide, not a
 - ✅ Fragile code map (`glint-index`, ADR 0006): files ranked by runtime failures, churn, fan-in
   and test mentions; Fragile view (`f`), MCP `glint_fragile`, `GET /v1/fragile`, `glint fragile`,
   one line in Claude Code's session start; Code map view (tree with fragile files marked),
-  `GET /v1/codemap`, MCP `glint_code_map`; tree-sitter call and import graph in 18 languages with
+  `GET /v1/codemap`, MCP `glint_fragile tree=true`; tree-sitter call and import graph in 18 languages with
   incremental re-parse and an on-disk index (ADR 0007), `GET /v1/graph`, MCP `glint_callers`. Next: fan-in from graphify / codebase-memory when present,
   function-level churn, score history.
 
 ## M3: LLM observability (in progress)
 - ✅ OTLP/HTTP receiver (protobuf + JSON) with `gen_ai.*` → `llm.call` (`docs/mappings/otlp.md`).
-- ✅ LLM card in the UI (transcript, tokens, latency, cost when reported); MCP `glint_llm_calls`.
-- ✅ Eval datasets from recorded calls: MCP `glint_eval_candidates` / `_add` / `_list` / `_export`,
+- ✅ LLM card in the UI (transcript, tokens, latency, cost when reported); MCP `glint_llm` (was `glint_llm_calls`).
+- ✅ Eval datasets from recorded calls: MCP `glint_llm` actions candidates / add / datasets / export,
   `/v1/evals`, `glint eval list|add|export|rm|replay` (replay: Anthropic or OpenAI-compatible, text only).
 - Eval next: replay tool definitions and tool results; grade replays (rules, then opt-in LLM judge);
   compare two replay runs side by side in the UI.

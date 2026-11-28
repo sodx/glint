@@ -308,7 +308,7 @@ async fn a_shell_command_hears_what_failed_while_it_ran_and_the_stop_guard_still
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(v["hookSpecificOutput"]["hookEventName"], "PostToolUse");
         let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
-        assert!(text.contains("recorded 1 failure in shop while that command ran") && text.contains("TypeError: discount()"), "{text}");
+        assert!(text.contains("a program in shop failed while that command ran:") && text.contains("TypeError: discount()"), "{text}");
         assert!(!text.contains("elsewhere") && text.contains("glint_last_error"), "{text}");
         // Told once.
         assert!(glint_home(&url, &home, &[], &["hook"], bash).stdout.is_empty());
@@ -322,4 +322,40 @@ async fn a_shell_command_hears_what_failed_while_it_ran_and_the_stop_guard_still
     })
     .await;
     let _ = std::fs::remove_dir_all(sandbox_home("after-command"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hooks_leave_out_failures_from_another_checkout_of_the_same_repository() {
+    let addr = start().await;
+    let url = format!("http://{addr}");
+    let home = sandbox_home("worktrees");
+    // Two checkouts of one repository: the main one and a linked worktree (its .git is a file).
+    let main = home.join("src/shop");
+    let other = home.join("src/shop/.claude/worktrees/feat");
+    std::fs::create_dir_all(main.join(".git")).unwrap();
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join(".git"), format!("gitdir: {}/.git/worktrees/feat\n", main.display())).unwrap();
+    std::fs::create_dir_all(main.join(".git/worktrees/feat")).unwrap();
+    let (main_s, other_s) = (main.display().to_string(), other.display().to_string());
+    blocking(move || {
+        let cwd = serde_json::to_string(&main_s).unwrap();
+        let start = format!(r#"{{"hook_event_name":"SessionStart","session_id":"w1","cwd":{cwd}}}"#);
+        let bash = format!(r#"{{"hook_event_name":"PostToolUse","session_id":"w1","cwd":{cwd},"tool_name":"Bash","tool_input":{{"command":"npm test"}}}}"#);
+        let stop = format!(r#"{{"hook_event_name":"Stop","session_id":"w1","cwd":{cwd}}}"#);
+        post(addr, serde_json::json!({"kind": "core.log", "project": "shop", "payload": {"message": "before"}}));
+        glint_home(&url, &home, &[], &["hook"], &start);
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "origin": {"file": format!("{other_s}/gallery.mjs"), "line": 39}, "payload": {"class": "Error", "message": "another agent's"}}));
+        assert!(glint_home(&url, &home, &[], &["hook"], &bash).stdout.is_empty(), "a sibling worktree's failure is not this command's");
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "origin": {"file": format!("{main_s}/app.js"), "line": 7}, "payload": {"class": "TypeError", "message": "mine"}}));
+        let out = glint_home(&url, &home, &[], &["hook"], &bash);
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+        assert!(text.contains("TypeError: mine at ") && text.contains("app.js:7") && !text.contains("another agent"), "{text}");
+        let out = glint_home(&url, &home, &[], &["hook"], &stop);
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let reason = v["reason"].as_str().unwrap();
+        assert!(reason.contains("recorded 1 failure") && reason.contains("mine") && !reason.contains("another agent"), "{reason}");
+    })
+    .await;
+    let _ = std::fs::remove_dir_all(sandbox_home("worktrees"));
 }

@@ -17,7 +17,7 @@ const WAIT_DEFAULT_S: u64 = 30;
 const WAIT_MAX_S: u64 = 120;
 const WAIT_LOOKBACK_DEFAULT_S: u64 = 10;
 const WAIT_LOOKBACK_MAX_S: u64 = 3600;
-const PROJECT_HELP: &str = "Project to read. Default: the project this agent works in (every reply names it); \"*\" for all projects.";
+const PROJECT_HELP: &str = "Default: this agent's project; \"*\" for all.";
 
 /// What the connection knows about the calling agent.
 #[derive(Debug, Clone, Default)]
@@ -107,10 +107,10 @@ async fn recent_projects(hub: &Hub) -> Result<Vec<ProjectSeen>, String> {
 pub fn definitions() -> Value {
     let filter = json!({
         "project": { "type": "string", "description": PROJECT_HELP },
-        "run": { "type": "string", "description": "Only this run (one process / request / test)." },
-        "kind": { "type": "string", "description": "Exact kind, or a prefix ending in * (e.g. sql.*, core.exception)." },
-        "level": { "type": "string", "enum": ["trace", "debug", "info", "warn", "error", "fatal"], "description": "Minimum level." },
-        "q": { "type": "string", "description": "Full-text search over the event's text." }
+        "run": { "type": "string" },
+        "kind": { "type": "string", "description": "e.g. core.exception, sql.*" },
+        "level": { "type": "string", "enum": ["trace", "debug", "info", "warn", "error", "fatal"], "description": "Minimum." },
+        "q": { "type": "string", "description": "Full-text search." }
     });
     let with = |extra: Value| {
         let mut props = filter.clone();
@@ -123,9 +123,43 @@ pub fn definitions() -> Value {
     };
     json!([
         {
+            "name": "glint_last_error",
+            "title": "Last error",
+            "description": "Call this first when a program failed, crashed or answered an error (a traceback, an HTTP 500, a failing check or test): the newest failure's stack, values and the events of the same run before it, which the terminal usually does not show. Never a coding agent's own failed tool call.",
+            "inputSchema": { "type": "object", "properties": {
+                "project": { "type": "string", "description": PROJECT_HELP },
+                "context": { "type": "integer", "minimum": 0, "maximum": 100, "default": 20, "description": "Earlier events of the run to include." }
+            }},
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "glint_problems",
+            "title": "Problems",
+            "description": "Call this to see what keeps failing in this project, including errors a program caught and logged: failures grouped by signature, one line each with how many times, in how many runs, where, and the newest id (pass it to glint_events id=).",
+            "inputSchema": { "type": "object", "properties": {
+                "project": { "type": "string", "description": PROJECT_HELP },
+                "days": { "type": "integer", "minimum": 0, "default": 7, "description": "0: all kept." },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+            }},
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "glint_events",
+            "title": "Events",
+            "description": "Call this to see what a program actually did (values, logs, SQL, exceptions, HTTP calls), one line per event, oldest first; with id=<event id>, that one event in full (payload, origin, meta). Page with after=/before= an id.",
+            "inputSchema": { "type": "object", "properties": with(json!({
+                "id": { "type": "string", "description": "One event in full." },
+                "max_chars": { "type": "integer", "minimum": 200, "maximum": 100000, "default": EVENT_CHARS_DEFAULT },
+                "after": { "type": "string" },
+                "before": { "type": "string" },
+                "limit": { "type": "integer", "minimum": 1, "maximum": EVENTS_MAX, "default": EVENTS_DEFAULT }
+            }))},
+            "annotations": { "readOnlyHint": true }
+        },
+        {
             "name": "glint_runs",
             "title": "Recent runs",
-            "description": "List recently active program runs (requests, jobs and workers, scripts and tests, browser pages; not coding-agent sessions), newest first, with their kind, event count and failure count.",
+            "description": "Call this to find a program run (a request, job, script, test or browser page) and its failure count, newest first; pass its run name to glint_events run=.",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 15 }
@@ -133,208 +167,87 @@ pub fn definitions() -> Value {
             "annotations": { "readOnlyHint": true }
         },
         {
-            "name": "glint_events",
-            "title": "Query events",
-            "description": "Recent events matching the filters, oldest first, one line each (id, time, kind, level, label, file:line, summary). Page forward with `after` = the last id you saw, backward with `before`.",
-            "inputSchema": { "type": "object", "properties": with(json!({
-                "after": { "type": "string", "description": "Only events after this event id." },
-                "before": { "type": "string", "description": "Only events before this event id." },
-                "limit": { "type": "integer", "minimum": 1, "maximum": EVENTS_MAX, "default": EVENTS_DEFAULT }
-            }))},
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "glint_event",
-            "title": "One event in full",
-            "description": "The full JSON of one event (payload, origin, meta), truncated to max_chars.",
-            "inputSchema": { "type": "object", "required": ["id"], "properties": {
-                "id": { "type": "string" },
-                "max_chars": { "type": "integer", "minimum": 200, "maximum": 100000, "default": EVENT_CHARS_DEFAULT }
-            }},
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "glint_last_error",
-            "title": "Last error",
-            "description": "The most recent program failure (exception, error log, failed query or job; never a coding agent's own failed tool call) with its stack, how often that problem happened, and the events that led up to it in the same run.",
-            "inputSchema": { "type": "object", "properties": {
-                "project": { "type": "string", "description": PROJECT_HELP },
-                "context": { "type": "integer", "minimum": 0, "maximum": 100, "default": 20, "description": "How many earlier events of the same run to include." }
-            }},
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "glint_problems",
-            "title": "Problems",
-            "description": "Failures grouped by signature (exception class and the app frame it came from, else the message with numbers and quoted values blanked, and where it was reported), most recently seen first: one line per problem with how many times, in how many runs, first and last seen, and the newest occurrence's id (pass it to glint_event). Not coding agents' own tool errors.",
-            "inputSchema": { "type": "object", "properties": {
-                "project": { "type": "string", "description": PROJECT_HELP },
-                "days": { "type": "integer", "minimum": 0, "default": 7, "description": "Only problems seen in the last days days; 0 for everything kept." },
-                "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
-            }},
-            "annotations": { "readOnlyHint": true }
-        },
-        {
             "name": "glint_wait_for",
-            "title": "Wait for an event",
-            "description": "Return the newest event matching the filters from the last lookback_s seconds (so a program you just ran counts), else block until one arrives (e.g. after you changed code and the user or a watcher reruns it) or the timeout passes. Says which window it searched. lookback_s=0 waits only for new events; after=<id> searches everything after that event instead.",
+            "title": "Wait for what a program did",
+            "description": "Call this right after you run a program (or ask the user to) to read what it did instead of its terminal output: the newest event matching the filters from the last lookback_s seconds, else the next one to arrive. With expect=[...]: wait until every expectation holds and no program failed, then PASS or FAIL with event ids.",
             "inputSchema": { "type": "object", "properties": with(json!({
-                "after": { "type": "string", "description": "Search stored events after this event id instead of the lookback window." },
-                "lookback_s": { "type": "integer", "minimum": 0, "maximum": WAIT_LOOKBACK_MAX_S, "default": WAIT_LOOKBACK_DEFAULT_S, "description": "Also count events of the last N seconds before the call." },
+                "expect": { "type": "array", "items": { "type": "string" }, "description": "Expectations, each space-separated terms one event must meet: label:cart, kind:sql.*, text:refund, payload.value.total>0 (= != > >= < <=), has:payload.value.email, count>=2. E.g. [\"label:cart payload.value.total>0\", \"kind:sql.query text:insert\"]." },
+                "ordered": { "type": "boolean", "default": true },
+                "no_errors": { "type": "boolean", "default": true },
+                "after": { "type": "string", "description": "Instead of lookback_s: events after this id." },
+                "lookback_s": { "type": "integer", "minimum": 0, "maximum": WAIT_LOOKBACK_MAX_S, "description": "Default 10, with expect 30; 0: only new events." },
                 "timeout_s": { "type": "integer", "minimum": 1, "maximum": WAIT_MAX_S, "default": WAIT_DEFAULT_S }
             }))},
             "annotations": { "readOnlyHint": true }
         },
         {
-            "name": "glint_expect",
-            "title": "Check what a program did",
-            "description": "Turn glint() markers into a test: wait until events matching each expectation have arrived (in order unless ordered=false) and no program failed meanwhile, then report PASS or FAIL with the matching event ids. Run the program first and call this (events of the last lookback_s seconds count), or call it and have the user click through. One expectation is space-separated terms that must all hold for one event: label:\"order saved\", kind:sql.query or kind:sql.*, text:refund (payload contains), a comparison on a dot path like payload.value.total>0 or payload.value.paid=true (= != > >= < <=; values are JSON), has:payload.value.email, count>=2.",
-            "inputSchema": { "type": "object", "required": ["expect"], "properties": {
-                "expect": { "type": "array", "items": { "type": "string" }, "description": "Expectations, e.g. [\"label:cart payload.value.total>0\", \"kind:sql.query text:insert\", \"label:\\\"order saved\\\"\"]." },
-                "project": { "type": "string", "description": PROJECT_HELP },
-                "run": { "type": "string" },
-                "ordered": { "type": "boolean", "default": true },
-                "no_errors": { "type": "boolean", "default": true, "description": "Fail as soon as a program error arrives." },
-                "after": { "type": "string", "description": "Only events after this event id." },
-                "lookback_s": { "type": "integer", "default": 30, "description": "Without after: events of the last N seconds count too." },
-                "timeout_s": { "type": "integer", "default": 30, "maximum": 120 }
-            }},
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "glint_pauses",
-            "title": "Paused programs",
-            "description": "Programs currently paused at a glint pause() call, waiting for someone to continue them.",
-            "inputSchema": { "type": "object", "properties": {} },
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "glint_resume",
-            "title": "Continue a paused program",
-            "description": "Let a paused program continue, optionally handing it a JSON value (SDKs return it from pause()), or ask it to stop.",
-            "inputSchema": { "type": "object", "required": ["id"], "properties": {
-                "id": { "type": "string", "description": "Pause id from glint_pauses." },
-                "value": { "description": "Any JSON value to return from pause()." },
-                "stop": { "type": "boolean", "default": false, "description": "Ask the program to stop instead of continuing." }
-            }},
-            "annotations": { "readOnlyHint": false, "destructiveHint": false }
-        },
-        {
-            "name": "glint_annotate",
-            "title": "Annotate an event",
-            "description": "Attach a short note to an event; the human sees it next to the event in Glint (e.g. 'root cause: missing null check').",
-            "inputSchema": { "type": "object", "required": ["id", "note"], "properties": {
-                "id": { "type": "string" },
-                "note": { "type": "string", "maxLength": 2000 },
-                "color": { "type": "string", "enum": ["gray", "green", "orange", "red", "blue", "purple"] }
-            }},
-            "annotations": { "readOnlyHint": false, "destructiveHint": false }
-        },
-        {
-            "name": "glint_show",
-            "title": "Show something to the human",
-            "description": "Put markdown, a mermaid diagram, text or JSON into the human's Glint feed (findings, a plan, a diagram of a call flow).",
-            "inputSchema": { "type": "object", "required": ["format", "content"], "properties": {
-                "format": { "type": "string", "enum": ["markdown", "mermaid", "text", "json"] },
-                "content": { "type": "string" },
-                "label": { "type": "string" },
-                "project": { "type": "string", "description": "Project to show it in. Default: the agent's own." }
-            }},
-            "annotations": { "readOnlyHint": false, "destructiveHint": false }
-        },
-        {
-            "name": "glint_llm_calls",
-            "title": "LLM calls",
-            "description": "Recent LLM calls (from OpenTelemetry GenAI spans or SDKs): model, tokens, latency, cost, last user message and answer, plus totals. Use glint_event for a full transcript.",
+            "name": "glint_callers",
+            "title": "Callers and callees",
+            "description": "Call this when a failure's cause may sit in a caller, or before changing a function: who calls it and what it calls, a few hops out (tree-sitter call graph), with the runtime failures Glint saw in each; for file=, its imports, dependents and functions.",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
-                "model": { "type": "string", "description": "Substring of the model name." },
-                "q": { "type": "string", "description": "Full-text search over prompts and answers." },
-                "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
-            }},
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "glint_eval_candidates",
-            "title": "LLM calls worth saving as evals",
-            "description": "Recent LLM calls that look like failures: errors, answers cut off (max_tokens/length), refusals, and calls someone annotated with glint_annotate. Save the ones that matter with glint_eval_add.",
-            "inputSchema": { "type": "object", "properties": {
-                "project": { "type": "string", "description": PROJECT_HELP },
-                "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
-            }},
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "glint_eval_add",
-            "title": "Save LLM calls as eval cases",
-            "description": "Copy recorded llm.call events (input and recorded answer) into a named eval dataset, so the case survives event retention and can be exported (`glint eval export`) or replayed against another model (`glint eval replay`).",
-            "inputSchema": { "type": "object", "required": ["ids", "dataset"], "properties": {
-                "ids": { "type": "array", "items": { "type": "string" }, "description": "llm.call event ids." },
-                "dataset": { "type": "string", "description": "Dataset name: letters, digits, - _ ." },
-                "label": { "type": "string", "enum": ["fail", "pass", "unlabeled"], "description": "fail: the recorded answer is wrong; pass: it is right. Default unlabeled." },
-                "note": { "type": "string", "description": "What is wrong or what a good answer must do." }
-            }},
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true }
-        },
-        {
-            "name": "glint_eval_list",
-            "title": "Eval datasets and cases",
-            "description": "Without dataset: the eval datasets with case counts. With dataset: its cases (label, model, last user message, recorded answer).",
-            "inputSchema": { "type": "object", "properties": {
-                "dataset": { "type": "string" },
-                "project": { "type": "string", "description": "Only cases from this project. Default: all projects." }
-            }},
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "glint_eval_export",
-            "title": "Export an eval dataset",
-            "description": "The dataset as JSONL, one case per line: {id, input:{model, system, messages, tools, params}, reference, label, note, source}. Long datasets are cut to max_chars; `glint eval export <dataset> -o file.jsonl` writes the whole file.",
-            "inputSchema": { "type": "object", "required": ["dataset"], "properties": {
-                "dataset": { "type": "string" },
-                "max_chars": { "type": "integer", "minimum": 500, "maximum": 100000, "default": 20000 }
+                "symbol": { "type": "string", "description": "A function or class: fee_for, Pricing.fee_for, Hub::submit." },
+                "file": { "type": "string", "description": "Relative to the repository." },
+                "depth": { "type": "integer", "minimum": 1, "maximum": 3, "default": 1 }
             }},
             "annotations": { "readOnlyHint": true }
         },
         {
             "name": "glint_fragile",
             "title": "Fragile code map",
-            "description": "Where this project is most likely to break next: its files ranked by runtime failures Glint recorded (where they broke, how often, how lately), slow queries, git churn, how many files use them and whether any test mentions them. One line per file with the reasons; pass path=<file> for that file's weak functions and failing event ids. Use it before changing unfamiliar code or to choose what to test.",
+            "description": "Call this before changing unfamiliar code or to choose what to test: files ranked by where programs failed at runtime, slow queries, git churn, use and missing tests; path=<file> gives its weak functions and failing event ids. tree=true: every file as a folder tree with the fragile ones marked.",
             "inputSchema": { "type": "object", "properties": {
-                "project": { "type": "string", "description": "Project to map. Default: the project this agent works in." },
-                "path": { "type": "string", "description": "A file (relative to the repository) for its detail, or a folder to narrow the list." },
+                "project": { "type": "string", "description": PROJECT_HELP },
+                "path": { "type": "string", "description": "A file or folder, relative to the repository." },
+                "tree": { "type": "boolean", "default": false },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
             }},
             "annotations": { "readOnlyHint": true }
         },
         {
-            "name": "glint_code_map",
-            "title": "Code map",
-            "description": "The project's source files as a folder tree with the fragile ones highlighted (HIGH / medium / low, from runtime failures, slow queries, git churn, use and missing tests) and why. Folders with nothing fragile are summed up; pass path=<folder> to list one folder in full.",
+            "name": "glint_pauses",
+            "title": "Paused programs",
+            "description": "Call this when a program is waiting at a glint pause() call: without id, the paused programs; with id, continue it (optionally with value=<JSON> that pause() returns) or stop=true.",
             "inputSchema": { "type": "object", "properties": {
-                "project": { "type": "string", "description": "Project to map. Default: the project this agent works in." },
-                "path": { "type": "string", "description": "A folder (relative to the repository) to list in full." }
+                "id": { "type": "string" },
+                "value": {},
+                "stop": { "type": "boolean", "default": false }
             }},
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "glint_callers",
-            "title": "Callers and callees",
-            "description": "The project's call graph (tree-sitter, every major language): who calls a function and what it calls, a few hops out, with the runtime failures Glint saw in each; or, for a file, what it imports, what imports it and each function's callers and callees. Use it before changing a function to see what depends on it.",
-            "inputSchema": { "type": "object", "properties": {
-                "project": { "type": "string", "description": "Project. Default: the project this agent works in." },
-                "symbol": { "type": "string", "description": "A function or class: fee_for, Pricing.fee_for, Hub::submit." },
-                "file": { "type": "string", "description": "A file (relative to the repository): its imports, dependents and functions; with symbol, only that file's definition." },
-                "depth": { "type": "integer", "minimum": 1, "maximum": 3, "default": 1, "description": "Hops from the symbol." }
-            }},
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "glint_clear",
-            "title": "Start a fresh view",
-            "description": "Clear the human's live view (stored events are kept) and get a cursor: pass it as `after` to glint_events to see only what happens next.",
-            "inputSchema": { "type": "object", "properties": { "project": { "type": "string", "description": "Project whose view to clear. Default: the agent's own." } } },
             "annotations": { "readOnlyHint": false, "destructiveHint": false }
+        },
+        {
+            "name": "glint_show",
+            "title": "Show the human",
+            "description": "Call this to put findings in front of the human in Glint: format+content posts markdown, a mermaid diagram, text or JSON to their feed; id+note attaches a note to an event; clear=true clears their live view and returns a cursor for glint_events after=.",
+            "inputSchema": { "type": "object", "properties": {
+                "format": { "type": "string", "enum": ["markdown", "mermaid", "text", "json"] },
+                "content": { "type": "string" },
+                "label": { "type": "string" },
+                "id": { "type": "string" },
+                "note": { "type": "string", "maxLength": 2000 },
+                "color": { "type": "string", "enum": ["gray", "green", "orange", "red", "blue", "purple"] },
+                "clear": { "type": "boolean", "default": false },
+                "project": { "type": "string" }
+            }},
+            "annotations": { "readOnlyHint": false, "destructiveHint": false }
+        },
+        {
+            "name": "glint_llm",
+            "title": "LLM calls and evals",
+            "description": "Call this to debug an app's LLM calls: action=calls (default) lists them with model, tokens, latency and cost; candidates finds failed, cut-off or annotated ones; add saves ids to an eval dataset; datasets lists datasets or one dataset's cases; export gives a dataset as JSONL.",
+            "inputSchema": { "type": "object", "properties": {
+                "action": { "type": "string", "enum": ["calls", "candidates", "add", "datasets", "export"], "default": "calls" },
+                "project": { "type": "string", "description": PROJECT_HELP },
+                "model": { "type": "string", "description": "calls: model name contains." },
+                "q": { "type": "string", "description": "calls: full-text search." },
+                "ids": { "type": "array", "items": { "type": "string" }, "description": "add: llm.call event ids." },
+                "dataset": { "type": "string", "description": "letters, digits, - _ ." },
+                "label": { "type": "string", "enum": ["fail", "pass", "unlabeled"], "description": "add: is the recorded answer wrong (fail) or right (pass)" },
+                "note": { "type": "string", "description": "add: what a good answer must do." },
+                "max_chars": { "type": "integer", "minimum": 500, "maximum": 100000, "default": 20000 },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+            }},
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true }
         }
     ])
 }
@@ -374,27 +287,63 @@ fn args<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T, String> {
 
 pub async fn call(hub: &Hub, name: &str, a: Value, ctx: &Ctx) -> Result<String, String> {
     match name {
-        "glint_runs" => runs(hub, args(a)?, ctx).await,
-        "glint_events" => events(hub, args(a)?, ctx).await,
-        "glint_event" => event(hub, args(a)?).await,
         "glint_last_error" => last_error(hub, args(a)?, ctx).await,
         "glint_problems" => problems(hub, args(a)?, ctx).await,
+        "glint_events" if a.get("id").and_then(Value::as_str).is_some_and(|i| !i.is_empty()) => event(hub, args(a)?).await,
+        "glint_events" => events(hub, args(a)?, ctx).await,
+        "glint_runs" => runs(hub, args(a)?, ctx).await,
+        "glint_wait_for" if a.get("expect").is_some_and(|x| !x.is_null()) => expect(hub, args(a)?, ctx).await,
         "glint_wait_for" => wait_for(hub, a, ctx).await,
-        "glint_expect" => expect(hub, args(a)?, ctx).await,
+        "glint_callers" => callers(hub, args(a)?, ctx).await,
+        "glint_fragile" if a.get("tree").and_then(Value::as_bool) == Some(true) => code_map(hub, args(a)?, ctx).await,
+        "glint_fragile" => fragile(hub, args(a)?, ctx).await,
+        "glint_pauses" if a.get("id").and_then(Value::as_str).is_some_and(|i| !i.is_empty()) => resume(hub, args(a)?).await,
         "glint_pauses" => Ok(pauses(hub)),
+        "glint_show" => show_any(hub, a, ctx).await,
+        "glint_llm" => llm(hub, a, ctx).await,
+        // The names before the list was folded (0.1.9 and earlier): not listed, still answered,
+        // so a client with a cached tool list or a permission rule naming them keeps working.
+        "glint_event" => event(hub, args(a)?).await,
+        "glint_expect" => expect(hub, args(a)?, ctx).await,
         "glint_resume" => resume(hub, args(a)?).await,
         "glint_annotate" => annotate(hub, args(a)?).await,
-        "glint_show" => show(hub, args(a)?, ctx).await,
         "glint_clear" => clear(hub, args(a)?, ctx).await,
+        "glint_code_map" => code_map(hub, args(a)?, ctx).await,
         "glint_llm_calls" => llm_calls(hub, args(a)?, ctx).await,
         "glint_eval_candidates" => eval_candidates(hub, args(a)?, ctx).await,
         "glint_eval_add" => eval_add(hub, args(a)?).await,
         "glint_eval_list" => eval_list(hub, args(a)?).await,
         "glint_eval_export" => eval_export(hub, args(a)?).await,
-        "glint_fragile" => fragile(hub, args(a)?, ctx).await,
-        "glint_code_map" => code_map(hub, args(a)?, ctx).await,
-        "glint_callers" => callers(hub, args(a)?, ctx).await,
         other => Err(format!("unknown tool `{other}`")),
+    }
+}
+
+/// `glint_show`: a note on an event (id + note), a cleared view (clear), or content in the feed.
+async fn show_any(hub: &Hub, a: Value, ctx: &Ctx) -> Result<String, String> {
+    if a.get("clear").and_then(Value::as_bool) == Some(true) {
+        return clear(hub, args(a)?, ctx).await;
+    }
+    if a.get("id").and_then(Value::as_str).is_some_and(|i| !i.is_empty()) {
+        if a.get("note").and_then(Value::as_str).is_none() {
+            return Err("id annotates an event: pass note=<text> too".into());
+        }
+        return annotate(hub, args(a)?).await;
+    }
+    if a.get("format").is_none() || a.get("content").is_none() {
+        return Err("pass format and content to show something, id and note to annotate an event, or clear=true".into());
+    }
+    show(hub, args(a)?, ctx).await
+}
+
+/// `glint_llm`: one tool for LLM calls and the eval datasets made from them.
+async fn llm(hub: &Hub, a: Value, ctx: &Ctx) -> Result<String, String> {
+    match a.get("action").and_then(Value::as_str).unwrap_or("calls") {
+        "calls" => llm_calls(hub, args(a)?, ctx).await,
+        "candidates" => eval_candidates(hub, args(a)?, ctx).await,
+        "add" => eval_add(hub, args(a)?).await,
+        "datasets" | "list" => eval_list(hub, args(a)?).await,
+        "export" => eval_export(hub, args(a)?).await,
+        other => Err(format!("unknown action `{other}`: calls, candidates, add, datasets or export")),
     }
 }
 
@@ -556,7 +505,7 @@ async fn last_error(hub: &Hub, a: LastErrorArgs, ctx: &Ctx) -> Result<String, St
             }
         }
     }
-    out.push_str(&format!("\nFull payload: glint_event id={}\n", e.id));
+    out.push_str(&format!("\nFull payload: glint_events id={}\n", e.id));
     Ok(out)
 }
 
@@ -683,7 +632,7 @@ fn pauses(hub: &Hub) -> String {
             x.run
         ));
     }
-    out.push_str("Continue it with glint_resume id=<pause id> (optionally value=… or stop=true).\n");
+    out.push_str("Continue it with glint_pauses id=<pause id> (optionally value=… or stop=true).\n");
     out
 }
 
@@ -868,7 +817,7 @@ async fn eval_candidates(hub: &Hub, a: EvalCandidatesArgs, ctx: &Ctx) -> Result<
         out.push_str("No LLM calls recorded. Send OpenTelemetry GenAI spans to http://127.0.0.1:4318 or use an SDK.");
         return Ok(out);
     }
-    // Notes from glint_annotate (or the UI) on llm.call events.
+    // Notes from glint_show id= note= (or the UI) on llm.call events.
     let updates = hub.query(q("core.update")).await.map_err(store_err)?;
     let notes: std::collections::HashMap<&str, &str> = updates
         .iter()
@@ -887,12 +836,12 @@ async fn eval_candidates(hub: &Hub, a: EvalCandidatesArgs, ctx: &Ctx) -> Result<
     }
     if ids.is_empty() {
         out.push_str(&format!(
-            "None of the last {} LLM calls failed, was cut off or has a note. Annotate a bad answer with glint_annotate, or save any call with glint_eval_add.",
+            "None of the last {} LLM calls failed, was cut off or has a note. Annotate a bad answer with glint_show id=<id> note=…, or save any call with glint_llm action=add.",
             calls.len()
         ));
     } else {
         out.push_str(&format!(
-            "{} candidates, newest first. Save with glint_eval_add {{\"ids\": {}, \"dataset\": \"<name>\", \"label\": \"fail\"}}.",
+            "{} candidates, newest first. Save with glint_llm {{\"action\": \"add\", \"ids\": {}, \"dataset\": \"<name>\", \"label\": \"fail\"}}.",
             ids.len(),
             json!(ids)
         ));
@@ -910,7 +859,7 @@ struct EvalAddArgs {
 
 async fn eval_add(hub: &Hub, a: EvalAddArgs) -> Result<String, String> {
     if a.ids.is_empty() {
-        return Err("ids is empty: pass llm.call event ids (from glint_eval_candidates or glint_llm_calls)".into());
+        return Err("ids is empty: pass llm.call event ids (from glint_llm action=candidates or action=calls)".into());
     }
     let label = match a.label.as_deref() {
         None => glint_core::evals::Label::Unlabeled,
@@ -940,7 +889,7 @@ async fn eval_list(hub: &Hub, a: EvalListArgs) -> Result<String, String> {
     let Some(dataset) = a.dataset.filter(|d| !d.is_empty()) else {
         let ds = hub.eval_datasets(project).await.map_err(store_err)?;
         if ds.is_empty() {
-            return Ok("No eval datasets yet. Find candidates with glint_eval_candidates, save them with glint_eval_add.".into());
+            return Ok("No eval datasets yet. Find candidates with glint_llm action=candidates, save them with action=add.".into());
         }
         let mut out = String::from("Datasets (cases · fail · pass · last added):\n");
         for d in ds {

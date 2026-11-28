@@ -61,7 +61,7 @@ pub fn run(base: &str, a: &Args) -> Result<(), String> {
         }
         println!("{}", serde_json::to_string_pretty(&body).unwrap_or_default());
     } else {
-        print!("{}", body["text"].as_str().unwrap_or_default().replace("glint_fragile path=<file>", "glint fragile <file>").replace("glint_event id=<id>", "the window (f)"));
+        print!("{}", body["text"].as_str().unwrap_or_default().replace("glint_fragile path=<file>", "glint fragile <file>").replace("glint_events id=<id>", "the window (f)"));
     }
     Ok(())
 }

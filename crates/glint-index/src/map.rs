@@ -196,6 +196,6 @@ pub fn render(m: &CodeMap, path: Option<&str>) -> String {
     if quiet_folders > 0 {
         t.push_str(&format!("{quiet_folders} other folders ({quiet_files} files) have nothing fragile.\n"));
     }
-    t.push_str("glint_fragile path=<file> explains one file; glint_code_map path=<folder> lists a folder in full.\n");
+    t.push_str("glint_fragile path=<file> explains one file; glint_fragile tree=true path=<folder> lists a folder in full.\n");
     t
 }

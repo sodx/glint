@@ -48,7 +48,7 @@ pub fn run(base: &str, cmd: Cmd) -> Result<(), String> {
             }
             let ds = v["datasets"].as_array().cloned().unwrap_or_default();
             if ds.is_empty() {
-                println!("No eval datasets yet. Save LLM calls with the glint_eval_add MCP tool or `glint eval add <dataset> <event id>…`.");
+                println!("No eval datasets yet. Save LLM calls with the glint_llm MCP tool (action=add) or `glint eval add <dataset> <event id>…`.");
             }
             for d in ds {
                 println!(

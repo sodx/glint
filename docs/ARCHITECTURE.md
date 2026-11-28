@@ -230,19 +230,20 @@ cost. Every tool returns compact projections first and full payloads only on req
 
 | Tool | Purpose |
 |------|---------|
-| `glint_runs` | Lists recent runs (project, status, error count, duration). |
-| `glint_events` | Queries events by run, kind, level, text or time. Returns one-line projections. |
-| `glint_event` | Returns the full envelope for an id (payload truncated to budget, `more` cursor). |
-| `glint_last_error` | Returns the most recent exception with its stack, request context and the 20 events before it. |
-| `glint_wait_for` | Blocks until a matching event arrives (with timeout). |
-| `glint_pauses` / `glint_resume` | Lists paused programs and resumes them, optionally injecting a value. |
-| `glint_llm_calls` | Lists LLM calls with tokens, cost and latency. Diffs the prompts of two calls. |
-| `glint_eval_candidates` / `glint_eval_add` / `glint_eval_list` / `glint_eval_export` | Finds failed, cut-off or annotated LLM calls and saves them as eval cases (PROTOCOL §7.1). |
-| `glint_annotate` | Pins or notes an event or run ("root cause here"), visible to the human in the UI. |
-| `glint_clear` | Marks a fresh start ("everything after this is my experiment"). |
+| `glint_last_error` | Returns the most recent program failure with its stack, request context and the 20 events before it. |
+| `glint_problems` | Failures grouped by signature: what keeps failing, how often, in how many runs. |
+| `glint_events` | Queries events by run, kind, level, text or time. Returns one-line projections; with `id`, the full envelope (truncated to budget). |
+| `glint_runs` | Lists recent runs (project, kind, error count). |
+| `glint_wait_for` | The newest matching event of the last seconds, else blocks until one arrives; with `expect`, checks a list of expectations (`glint-core::expect`). |
 | `glint_callers` | Callers and callees of a function (a few hops), or a file's imports, dependents and functions; tree-sitter call graph with runtime failures on each step (ADR 0007). |
-| `glint_code_map` | The project's files as a folder tree with the fragile ones marked high / medium / low. |
-| `glint_fragile` | Ranks the project's files by how likely they are to break next: runtime failures plus a light static map of the git checkout (`glint-index`, ADR 0006, `docs/design/fragile-map.md`). |
+| `glint_fragile` | Ranks the project's files by how likely they are to break next (`glint-index`, ADR 0006, `docs/design/fragile-map.md`); with `tree`, every file as a folder tree with the fragile ones marked. |
+| `glint_pauses` | Lists paused programs; with `id`, resumes one, optionally injecting a value, or stops it. |
+| `glint_show` | Puts markdown, a mermaid diagram, text or JSON in the human's feed; with `id` + `note`, annotates an event; with `clear`, marks a fresh start. |
+| `glint_llm` | LLM calls with tokens, cost and latency, and the eval datasets made from them (`action`: calls, candidates, add, datasets, export; PROTOCOL §7.1). |
+
+The list was folded from 20 tools to 10 in 0.1.10 (`docs/benchmarks/mcp.md`): it is paid for in
+every session, and agents pick tools by the first sentence of each description, which now says
+when to call it. The old names still answer.
 
 MCP resources expose `glint://run/<id>` and `glint://event/<id>`, so agents can attach them as context. A
 generated `AGENTS.md` snippet tells agents how to use Glint in a project.

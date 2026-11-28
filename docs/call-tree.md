@@ -7,7 +7,7 @@ of where the time went. OpenTelemetry spans nest the same way.
 `glint.pause(reason)` stops the program until someone presses Continue in the window, or an agent
 answers through MCP, and returns the value they gave. It works in PHP, Python, Node and the browser.
 
-Markers become tests. `glint expect`, and the MCP tool `glint_expect` for agents, waits until
+Markers become tests. `glint expect`, and the MCP tool `glint_wait_for` with `expect` for agents, waits until
 events match each expectation in order and fails as soon as a program errors:
 
 ```bash
