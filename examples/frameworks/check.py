@@ -184,7 +184,10 @@ def common(evs: List[Dict[str, Any]], label: str, app_file: str, orders: str, bo
         out.append((exc[0].get("parent") == boom_root["id"], "the exception nests under its request"))
         out.append(((exc[0].get("origin") or {}).get("file", "").endswith(app_file), f"the exception points at the app ({os.path.basename((exc[0].get('origin') or {}).get('file', ''))}:{(exc[0].get('origin') or {}).get('line')})"))
     http = [e for e in evs if e["kind"] == "http.request" and "127.0.0.1:59999" in e["payload"].get("url", "")]
-    out.append((bool(http) and http[0]["meta"].get("level") == "error", "the failed outgoing call arrives as an error"))
+    # Nothing listens on that port of this machine: since refused local calls stopped counting as
+    # failures (a check polling a server still starting), it arrives as a warning marked refused.
+    h = http[0] if http else {}
+    out.append((bool(http) and (h.get("meta") or {}).get("level") == "warn" and h["payload"].get("refused") is True, f"the failed outgoing call arrives, as a warning since this machine refused it ({(h.get('meta') or {}).get('level')}, refused={h.get('payload', {}).get('refused')})"))
     return out
 
 
