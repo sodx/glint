@@ -121,7 +121,13 @@ for `GET /v1/graph` and MCP `glint_callers`); requests start a background refres
 only changed files (mtime/size), and glintd saves each checkout's index in `~/.glint/index/`.
 Fixture: `crates/glint-index/tests/fixtures/polyglot`.
 
-M3 in progress: OTLP receiver on `:4318` mapping GenAI spans to `llm.call`
+OTLP receiver (`crates/glint-ingest/src/otlp/`, `crates/glint-server/src/otlp.rs`) on glintd's own
+port and `:4318`: programs in Go, Java, .NET, Ruby and Rust report through OpenTelemetry with no
+Glint code (a trace is a run, root span its `core.measure`, stacks parsed in `otlp/stack.rs`); OTLP
+needs no `X-Glint` from a loopback program without Origin or Sec-Fetch headers (PROTOCOL §1);
+`python3 examples/otel/check.py` checks Go, Python and Java live.
+
+M3 in progress: OTLP receiver mapping GenAI spans to `llm.call`
 (`docs/mappings/otlp.md`), LLM card in the UI, MCP `glint_llm`. Eval datasets
 (`glint-core::evals`, table `eval_cases`, `/v1/evals`, MCP `glint_llm action=candidates|add|datasets|export`, `glint eval`): recorded
 calls saved as cases, exported as JSONL, replayed by `glint eval replay` (the only place Glint calls

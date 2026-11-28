@@ -154,7 +154,14 @@ impl Http {
             .or(path)
             .or_else(|| str_attr(a, &["http.target"]).map(str::to_owned))
             .unwrap_or_default();
-        Some(Self { method, url, route: str_attr(a, &["http.route"]).map(str::to_owned), status: status.unwrap_or(0) })
+        // Servers whose instrumentation knows the route but doesn't set `http.route` name the span
+        // by it, `GET /orders/{id}` (the semantic conventions' span name).
+        let named = (s.kind == 2)
+            .then(|| s.name.strip_prefix(method.as_str()).and_then(|r| r.strip_prefix(' ')).filter(|r| r.starts_with('/')))
+            .flatten()
+            .map(str::to_owned);
+        let route = str_attr(a, &["http.route"]).map(str::to_owned).or(named);
+        Some(Self { method, url, route, status: status.unwrap_or(0) })
     }
 
     /// `GET /orders/{id} → 500` for a request; `GET api.example.com/v1/x → 200` for a call.

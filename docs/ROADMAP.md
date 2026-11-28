@@ -37,6 +37,7 @@ Each milestone ends with something a person can use. The order is a guide, not a
 
 ## M3: LLM observability (in progress)
 - ✅ OTLP/HTTP receiver (protobuf + JSON) with `gen_ai.*` → `llm.call` (`docs/mappings/otlp.md`).
+- ✅ OTLP on glintd's own port for any language: runs, call trees, SQL, exceptions with Java, .NET, Go, Ruby, Python and Node stacks, error logs (`examples/otel/check.py`).
 - ✅ LLM card in the UI (transcript, tokens, latency, cost when reported); MCP `glint_llm` (was `glint_llm_calls`).
 - ✅ Eval datasets from recorded calls: MCP `glint_llm` actions candidates / add / datasets / export,
   `/v1/evals`, `glint eval list|add|export|rm|replay` (replay: Anthropic or OpenAI-compatible, text only).

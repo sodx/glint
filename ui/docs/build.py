@@ -570,6 +570,22 @@ module.exports = withGlint(getDefaultConfig(__dirname));""", "js")}
 </table>
 <p>Hermes does not let a program read its own local variables, so exceptions arrive without frame values; put <code>glint(value)</code> where you need one.</p>
 """))
+    s.append(("d-otel", "OpenTelemetry", f"""
+<h2>Any language through OpenTelemetry</h2>
+<p>Go, Java and Kotlin, .NET, Ruby and Rust have no Glint SDK yet. Their OpenTelemetry instrumentation reports to Glint instead: glintd takes OTLP over HTTP on its own port. Point the exporter there and keep everything else as it is:</p>
+{cmd("""export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:23600
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_SERVICE_NAME=shop""")}
+<p>Protobuf and JSON are both read, plain or gzip; gRPC is not, so set the protocol when an SDK defaults to it. No header is needed from a program on this machine, and a web page can never send OTLP to Glint.</p>
+<table class="ref">
+<tr><td>Java, Kotlin</td><td>the OpenTelemetry Java agent: <code>java -javaagent:opentelemetry-javaagent.jar -jar app.jar</code>. Spring, servlet containers, JDBC, HTTP clients and logging, with no code change.</td></tr>
+<tr><td>.NET</td><td>automatic instrumentation: run the app through <code>instrument.sh</code>. ASP.NET Core, HttpClient, SQL clients and <code>ILogger</code>.</td></tr>
+<tr><td>Go</td><td>no agent: wrap the handler in <code>otelhttp.NewHandler</code> and set up the SDK with the <code>otlptracehttp</code> exporter. <code>examples/otel/go</code> is a complete service. Record errors with <code>span.RecordError(err, trace.WithStackTrace(true))</code> to get the stack.</td></tr>
+<tr><td>Ruby</td><td><code>opentelemetry-sdk</code>, <code>opentelemetry-exporter-otlp</code> and <code>opentelemetry-instrumentation-all</code>, then <code>OpenTelemetry::SDK.configure {{ |c| c.use_all }}</code>.</td></tr>
+<tr><td>Rust</td><td><code>opentelemetry-otlp</code> with the <code>http-proto</code> feature and <code>tracing-opentelemetry</code>.</td></tr>
+</table>
+<p>A trace is a run, and its root span is the run's summary, <code>GET /orders/{{id}} → 500</code> for a request. Child spans form the call tree, database spans are SQL queries, failed outgoing calls are failed requests, and exceptions arrive with their stack, located at the first line of your code. Error logs are errors the program caught and logged. Info and warning logs are kept only inside a run, and metrics are dropped: Glint is not a log or metrics store. The project is <code>service.name</code>.</p>
+"""))
     s.append(("d-tree", "Call tree", f"""
 <h2>Call tree and timing</h2>
 <p>Wrap work in <code>measure()</code> and everything it sends nests under it. A checkout request then reads <code>checkout → load order → select …</code> instead of a flat list. Click the arrow left of a row to fold it. The bars on the right are a small waterfall: where in the run each piece started and how long it took. OpenTelemetry spans nest the same way.</p>
@@ -705,14 +721,14 @@ module.exports = withGlint(getDefaultConfig(__dirname));""", "js")}
 <tr><td>Rust</td><td>a crate with a <code>glint!()</code> macro that knows file and line; a panic hook for crashes.</td></tr>
 <tr><td>Elixir, Erlang</td><td>a Logger backend and <code>:telemetry</code> handlers, so existing logs and spans arrive with no code.</td></tr>
 </table>
-<p>OpenTelemetry already covers many of these for traces and LLM calls. <code>spec/conformance/README.md</code> has the full checklist.</p>
+<p>Until then, OpenTelemetry covers these languages with no Glint code (see Any language through OpenTelemetry). <code>spec/conformance/README.md</code> has the full checklist.</p>
 """))
     s.append(("d-help", "When something is off", """
 <h2>When something is off</h2>
 <table class="ref">
 <tr><td><code>glint()</code> is undefined</td><td>Open a new terminal: Node reads it from your shell profile. Code run with <code>php -r</code> never gets it; a script file does. Run <code>glint doctor</code>.</td></tr>
 <tr><td>nothing arrives</td><td>Check that glintd answers with <code>glint doctor</code>. Production mode and <code>GLINT_ENABLED=0</code> turn SDKs off.</td></tr>
-<tr><td>a port is taken</td><td>An OpenTelemetry collector may own 4318. Glint then starts without its OpenTelemetry port. Change the main address in Settings.</td></tr>
+<tr><td>a port is taken</td><td>An OpenTelemetry collector may own 4318. Glint then starts without that port and still takes OpenTelemetry on its own port, 23600. Change the main address in Settings.</td></tr>
 <tr><td>the wrong project</td><td>Projects are named after the git repository. Set <code>GLINT_PROJECT</code>, or <code>data-project</code> on the browser tag.</td></tr>
 <tr><td>start over</td><td>Delete all events in Settings, or run <code>glint uninstall</code> and delete <code>~/.glint</code>.</td></tr>
 </table>

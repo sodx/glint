@@ -22,8 +22,9 @@ outgoing HTTP calls that failed; SQL; failing tests of pytest, unittest, jest, v
 `node --test` and PHPUnit; errors a program catches and logs (Python's `logging`, Laravel's `Log`
 and Monolog, Node's `console.error`, pino, winston, electron-log); Electron apps in development;
 browser errors of a dev page that loads
-`<script src="http://127.0.0.1:23600/v1/browser.js" data-project="<project>"></script>`; and LLM
-calls a program reports over OpenTelemetry.
+`<script src="http://127.0.0.1:23600/v1/browser.js" data-project="<project>"></script>`; and what
+programs in Go, Java, .NET, Ruby or Rust report over OpenTelemetry (requests, SQL, exceptions,
+error logs), and LLM calls reported the same way.
 
 Not seen: errors the app writes only to its own log file (`glint tail <log>` follows one); test
 runners other than those above (`glint run` reads their JUnit XML or `FAIL` lines); production builds; and processes started without Glint's shim, such as code

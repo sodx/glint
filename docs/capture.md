@@ -34,6 +34,61 @@ and notices such as "Updating failed" arrive with the reason. `Glint\WordPress` 
 `user()`, `query()`, `hooks('save_post')`, `template()`, `conditionals()`, `options()` and
 `queries()` for code. A production site is left alone, and `GLINT_WP` chooses what to report.
 
+## Any language through OpenTelemetry
+
+Go, Java and Kotlin, .NET, Ruby and Rust have no Glint SDK yet. Their OpenTelemetry
+instrumentation reports to Glint instead: glintd takes OTLP over HTTP on its own port, so point the
+exporter there and keep everything else as it is.
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:23600
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_SERVICE_NAME=shop          # the project in Glint
+```
+
+gRPC (port 4317) is not taken, so set the protocol when an SDK defaults to it. Protobuf and JSON
+are both read, plain or gzip. No header is needed: glintd takes OTLP without `X-Glint` from programs
+on this machine and never from a browser (docs/PROTOCOL.md §1). glintd also listens on the
+standard OTLP port, `127.0.0.1:4318`, unless a collector already owns it.
+
+| Language | What to run |
+| --- | --- |
+| Java, Kotlin | the [Java agent](https://opentelemetry.io/docs/zero-code/java/agent/): `java -javaagent:opentelemetry-javaagent.jar -jar app.jar`, no code change. Spring, servlet containers, JDBC, HTTP clients and logging are instrumented. Add `OTEL_METRICS_EXPORTER=none` to skip metrics. |
+| .NET | [automatic instrumentation](https://opentelemetry.io/docs/zero-code/dotnet/): run the app through `instrument.sh` (or the PowerShell module), no code change. ASP.NET Core, HttpClient, SQL clients and `ILogger` are instrumented. |
+| Go | Go has no agent: wrap the handler in `otelhttp.NewHandler`, set up the SDK with the `otlptracehttp` exporter (and `otlploghttp` with the slog bridge for logs). `examples/otel/go/main.go` is a complete service in about 100 lines. Record errors with `span.RecordError(err, trace.WithStackTrace(true))` to get the stack. |
+| Ruby | the gems `opentelemetry-sdk`, `opentelemetry-exporter-otlp` and `opentelemetry-instrumentation-all`, and one initializer: `OpenTelemetry::SDK.configure { \|c\| c.use_all }`. Rails, Rack, Sinatra, ActiveRecord and Net::HTTP are instrumented. |
+| Rust | `opentelemetry-otlp` with the `http-proto` feature, and `tracing-opentelemetry` so existing `tracing` spans and events are exported. |
+| Python, Node | Glint's own capture records more (values of the failing frame, the line behind each query), but `opentelemetry-instrument` and `@opentelemetry/auto-instrumentations-node` work too. |
+
+What arrives, by the same rules as the framework integrations:
+
+- A trace is a run. Its root span is the run's summary: an HTTP server span reads `GET
+  /orders/{id} → 500` with method, route, URL, status and time, labelled with the runtime (`Go
+  (OpenTelemetry)`). A 5xx fails the run.
+- Child spans are the call tree under it. A database span (`db.query.text` or `db.statement`)
+  is a SQL query with its statement and time. An outgoing HTTP call that failed is a failed
+  request: a warning for 4xx, an error for 5xx and connection errors.
+- An exception recorded on a span (`exception` events) is an exception with its stack, read from
+  the runtime's own format (Java, Kotlin, .NET, Go, Ruby, Python, Node), library and runtime
+  frames marked, and located at the first frame of your code. An exception recorded on every
+  span it crossed is kept once per trace. A span with an error status and no exception is the
+  failure itself.
+- Log records at ERROR and above are errors the program caught and logged (handled, like
+  `logger.exception()`); one that carries an exception (`log.error("…", e)`, `LogError(ex, …)`) is
+  that exception. INFO and WARN records are kept only inside a run, at most 100 per trace in one
+  export, and anything below INFO or outside a trace is dropped: Glint is not a log store.
+  Metrics are accepted and dropped.
+- The project is `service.name`. Without one (the SDK's `unknown_service`), it is the git
+  repository of the program's folder, when the resource names it (`process.executable.path`, or
+  `process.working_directory` set in `OTEL_RESOURCE_ATTRIBUTES`). The runtime comes from
+  `telemetry.sdk.language`, the line of code from `code.*` attributes or the first frame of your
+  code.
+
+`python3 examples/otel/check.py` runs the examples in `examples/otel/` (a Go service with
+otelhttp, a Flask app under `opentelemetry-instrument`, a Java service under the Java agent)
+against a sandbox glintd and checks what arrives; a language whose toolchain is missing is
+skipped. The full mapping is in `docs/mappings/otlp.md`.
+
 ## Where an event comes from
 
 Every event names the line of your code it came from (`origin.file`, `line`, `fn`). The SDKs skip

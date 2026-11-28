@@ -70,6 +70,9 @@ answer = glint.pause("check the discount before charging")         # waits until
   `glint tail` follows an app's own log file. [More](docs/capture.md)
 - Laravel, Django, Flask, FastAPI, Express, Next.js and WordPress report each request with its SQL
   and exceptions, with no package or middleware. [More](docs/capture.md#frameworks)
+- Go, Java, Kotlin, .NET, Ruby and Rust programs report requests, SQL, exceptions with their stack
+  and error logs through OpenTelemetry: point the exporter at glintd, no Glint code.
+  [More](docs/capture.md#any-language-through-opentelemetry)
 - Electron apps in development report from the main process, renderers and utility processes, and
   `glint run` lets an agent run one hidden and read what failed. [More](docs/capture.md#electron)
 - Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Codex connect over MCP, and Claude Code

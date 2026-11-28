@@ -59,12 +59,17 @@ how to add a language of your own.
 
 ## OpenTelemetry
 
-To trace LLM calls without Glint code, point any OpenTelemetry exporter at Glint. GenAI spans
-(from OpenLLMetry, vendor instrumentors, or the GenAI semantic conventions) become LLM calls with the
+glintd takes OpenTelemetry (OTLP over HTTP) on its own port, so programs in Go, Java, .NET, Ruby,
+Rust or any language with an OpenTelemetry SDK report requests, SQL, exceptions and error logs with
+no Glint code (docs/capture.md, "Any language through OpenTelemetry"). GenAI spans (from
+OpenLLMetry, vendor instrumentors, or the GenAI semantic conventions) become LLM calls with the
 transcript, tokens and latency:
 
 ```bash
-OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 python app.py
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:23600 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf python app.py
 ```
+
+glintd also listens on the standard OTLP port, `127.0.0.1:4318`, unless a collector owns it
+(`otlp_addr`, `GLINT_OTLP_ADDR`, `off` to disable).
 
 [Back to the README](../README.md)

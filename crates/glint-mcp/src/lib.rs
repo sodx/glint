@@ -33,7 +33,7 @@ Node with stack and values; 5xx requests and failed HTTP calls; SQL; failing tes
 unittest, jest, vitest, mocha, node --test, PHPUnit; errors caught and logged (Python logging, \
 Monolog, console.error, pino, winston, electron-log); browser errors of a dev page that loads \
 <script src=\"http://127.0.0.1:23600/v1/browser.js\" data-project=\"<project>\"></script>; \
-Electron; LLM calls over OpenTelemetry.\n\
+Electron; Go, Java, .NET, Ruby, Rust and LLM calls over OpenTelemetry.\n\
 Not seen: errors written only to the app's own log file (`glint tail <log>` follows it); other \
 test runners; production builds; processes without Glint's shim (another machine, a \
 container).\n\

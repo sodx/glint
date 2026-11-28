@@ -17,7 +17,7 @@ The key words MUST, SHOULD and MAY are used as defined in RFC 2119.
 - Requests with an `Origin` header that is not on the server allowlist are rejected with `403`.
   Pages of local dev servers (`localhost`, `127.0.0.1`, `*.localhost`, `*.test`) may send events and
   wait for their own pause, and nothing else.
-- Everything except sending events (`POST /v1/events`, OTLP), waiting for one's own pause
+- Everything except sending events (`POST /v1/events`, and OTLP as below), waiting for one's own pause
   (`GET /v1/ctl/<id>`), the browser script, the window's page and `/mcp` needs the header
   `X-Glint: 1` (or the window's own `Origin`). A web page cannot add that header to a request to
   another origin, so it cannot read events or start anything (setup, editors) behind the user's
@@ -27,6 +27,20 @@ The key words MUST, SHOULD and MAY are used as defined in RFC 2119.
   ```bash
   curl -H 'X-Glint: 1' 'http://127.0.0.1:23600/v1/events?level=error&limit=5'
   ```
+
+- OpenTelemetry exporters post OTLP (`POST /v1/traces`, `/v1/logs`, `/v1/metrics`) to the same
+  port, and they cannot add `X-Glint` unless someone sets `OTEL_EXPORTER_OTLP_HEADERS`. So OTLP is
+  taken without the header when all of these hold, and otherwise needs it like any other request:
+  - the peer is a loopback address (a listener bound beyond loopback asks other machines for the
+    header; the containers listener and the phones listener take `/v1/events` only);
+  - there is no `Origin` header and no `Sec-Fetch-*` header;
+  - the content type is `application/x-protobuf`, `application/protobuf` or `application/json`.
+
+  Why this is safe: a browser always sends `Origin` with a POST and `Sec-Fetch-*` with every
+  request, `<form>` posts and `no-cors` fetches included, and a page cannot send a protobuf or JSON
+  content type to another origin without a CORS preflight, which glintd refuses. What is left is
+  a program on this machine, which could already post `/v1/events`. OTLP only adds events: nothing
+  can be read through these paths. A page of a local dev server may post `/v1/events` but not OTLP.
 
 - An Android emulator reaches this machine's loopback as `10.0.2.2` (Genymotion: `10.0.3.2`), so
   those two IP literals are accepted as `Host` on the main listener. They are not origins, and a
@@ -161,7 +175,7 @@ Unknown kinds MUST be accepted and stored. Each kind's payload schema lives in
 | `sql.query` | `{ "sql": string, "bindings"?: any[], "duration_ms"?: number, "conn"?: string, "rows"?: int }` |
 | `http.request` | `{ "method", "url", "status"?, "headers"?, "body"?, "duration_ms"? }` |
 | `llm.call` | `{ "provider", "model", "messages", "tools"?, "output", "usage": {input, output, cache_read?, cache_write?}, "cost_usd"?, "latency_ms"?, "stop_reason"? }` |
-| `core.span` | `{ "name", "kind", "duration_ms", "status": "ok\|error\|unset", "status_message"?, "attributes"?, "events"? }`: a generic trace span (OTLP) |
+| `core.span` | `{ "name", "kind", "duration_ms", "status": "ok\|error\|unset", "status_message"?, "attributes"?, "events"? }`: a generic trace span. Still accepted; the OTLP receiver now sends spans as `core.measure` (docs/mappings/otlp.md) |
 | `agent.step` | `{ "agent"?, "session", "input"?, "output"?, "status" }` |
 | `agent.tool_call` | `{ "tool": string, "args": any, "result"?: any, "error"?: string, "duration_ms"? }` |
 
@@ -338,5 +352,6 @@ A client is conformant when it:
 
 ## 9. Foreign protocols
 
-These are accepted on their own ports and translated to envelopes. Mapping tables are in `docs/mappings/`:
-OTLP/HTTP logs and traces including `gen_ai.*` semconv (`:4318`), and NDJSON stdin (`glint pipe`).
+These are translated to envelopes. Mapping tables are in `docs/mappings/`: OTLP/HTTP traces and
+logs, protobuf or JSON, plain or gzip, on the main port and on `127.0.0.1:4318` (who may send
+without `X-Glint`: §1), including `gen_ai.*` semconv; and NDJSON stdin (`glint pipe`).

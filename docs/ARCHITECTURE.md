@@ -151,7 +151,7 @@ Supporting every language does not mean writing 30 SDKs. It takes three layers, 
 
 | Adapter | Port / source | What you get for free |
 |---------|---------------|-----------------------|
-| `otlp` | OTLP/HTTP `:4318` (`/v1/logs`, `/v1/traces`) | Every language with an OpenTelemetry SDK. Spans become trees, and logs become `core.log`. `gen_ai.*` semantic conventions map to `llm.call`, so OpenLLMetry, LangChain, LlamaIndex, Vercel AI SDK and OpenAI/Anthropic instrumentors work with zero Glint code. |
+| `otlp` | OTLP/HTTP on the main port and `:4318` (`/v1/traces`, `/v1/logs`; `/v1/metrics` dropped) | Every language with an OpenTelemetry SDK. A trace is a run whose root span is its summary, child spans the call tree, `db.*` spans SQL, `exception` events exceptions with parsed stacks, error logs handled errors (`docs/mappings/otlp.md`). `gen_ai.*` semantic conventions map to `llm.call`, so OpenLLMetry, LangChain, LlamaIndex, Vercel AI SDK and OpenAI/Anthropic instrumentors work with zero Glint code. |
 | `pipe` | `stdin` of `glint pipe` | `my-app 2>&1 \| glint pipe`: each line becomes `core.log`. JSON lines are parsed, and level and timestamp are sniffed. Works with any program. |
 | `tail` | files / globs | `storage/logs/laravel.log`, `*.log`. Multiline stack traces are folded into `core.exception`. |
 | `agent-hooks` | HTTP + small hook scripts | Claude Code, Codex and Cursor hook events become `agent.*`. Glint shows what the agent is doing next to what the app is doing. |

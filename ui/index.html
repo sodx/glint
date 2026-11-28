@@ -1177,7 +1177,7 @@ ol.gal-list { margin: 0; }
 <section class="view docs" id="docs" aria-label="Docs" hidden>
   <div class="docs-shell">
     <nav class="docs-nav" aria-label="Documentation">
-      <a href="#d-start">Start</a><a href="#d-api">Methods</a><a href="#d-nocode">With no code</a><a href="#d-tests">Tests and logged errors</a><a href="#d-wp">WordPress</a><a href="#d-docker">Docker and remote</a><a href="#d-laravel">Laravel</a><a href="#d-django">Django</a><a href="#d-flask">Flask and FastAPI</a><a href="#d-express">Express</a><a href="#d-next">Next.js</a><a href="#d-vite">Vite</a><a href="#d-electron">Electron</a><a href="#d-rn">React Native</a><a href="#d-tree">Call tree</a><a href="#d-expect">glint expect</a><a href="#d-agents">Coding agents</a><a href="#d-cli">Command line</a><a href="#d-app">This window</a><a href="#d-config">Settings and data</a><a href="#d-secrets">Secrets</a><a href="#d-langs">Other languages</a><a href="#d-help">When something is off</a>
+      <a href="#d-start">Start</a><a href="#d-api">Methods</a><a href="#d-nocode">With no code</a><a href="#d-tests">Tests and logged errors</a><a href="#d-wp">WordPress</a><a href="#d-docker">Docker and remote</a><a href="#d-laravel">Laravel</a><a href="#d-django">Django</a><a href="#d-flask">Flask and FastAPI</a><a href="#d-express">Express</a><a href="#d-next">Next.js</a><a href="#d-vite">Vite</a><a href="#d-electron">Electron</a><a href="#d-rn">React Native</a><a href="#d-otel">OpenTelemetry</a><a href="#d-tree">Call tree</a><a href="#d-expect">glint expect</a><a href="#d-agents">Coding agents</a><a href="#d-cli">Command line</a><a href="#d-app">This window</a><a href="#d-config">Settings and data</a><a href="#d-secrets">Secrets</a><a href="#d-langs">Other languages</a><a href="#d-help">When something is off</a>
     </nav>
     <article class="docs-body"><section id="d-start">
 <h1>Glint shows what your programs did</h1>
@@ -1457,6 +1457,21 @@ module.exports = withGlint(getDefaultConfig(__dirname));</code></pre>
 <tr><td>iPhone, or a phone on Wi-Fi</td><td>needs the phones listener: <code>glint devices on</code>, or Settings, Phones on Wi-Fi. It listens on every network of this Mac with a new token that Metro hands to the app, takes events only, and runs until you turn it off or glintd stops; a line in this window says so while it is on. Anyone on that network who asks Metro for the token can then add events, which your agents read, so turn it off when you are done.</td></tr>
 </table>
 <p>Hermes does not let a program read its own local variables, so exceptions arrive without frame values; put <code>glint(value)</code> where you need one.</p>
+</section><section id="d-otel">
+<h2>Any language through OpenTelemetry</h2>
+<p>Go, Java and Kotlin, .NET, Ruby and Rust have no Glint SDK yet. Their OpenTelemetry instrumentation reports to Glint instead: glintd takes OTLP over HTTP on its own port. Point the exporter there and keep everything else as it is:</p>
+<pre class="code cmd"><code data-lang="bash">export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:23600
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_SERVICE_NAME=shop</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
+<p>Protobuf and JSON are both read, plain or gzip; gRPC is not, so set the protocol when an SDK defaults to it. No header is needed from a program on this machine, and a web page can never send OTLP to Glint.</p>
+<table class="ref">
+<tr><td>Java, Kotlin</td><td>the OpenTelemetry Java agent: <code>java -javaagent:opentelemetry-javaagent.jar -jar app.jar</code>. Spring, servlet containers, JDBC, HTTP clients and logging, with no code change.</td></tr>
+<tr><td>.NET</td><td>automatic instrumentation: run the app through <code>instrument.sh</code>. ASP.NET Core, HttpClient, SQL clients and <code>ILogger</code>.</td></tr>
+<tr><td>Go</td><td>no agent: wrap the handler in <code>otelhttp.NewHandler</code> and set up the SDK with the <code>otlptracehttp</code> exporter. <code>examples/otel/go</code> is a complete service. Record errors with <code>span.RecordError(err, trace.WithStackTrace(true))</code> to get the stack.</td></tr>
+<tr><td>Ruby</td><td><code>opentelemetry-sdk</code>, <code>opentelemetry-exporter-otlp</code> and <code>opentelemetry-instrumentation-all</code>, then <code>OpenTelemetry::SDK.configure { |c| c.use_all }</code>.</td></tr>
+<tr><td>Rust</td><td><code>opentelemetry-otlp</code> with the <code>http-proto</code> feature and <code>tracing-opentelemetry</code>.</td></tr>
+</table>
+<p>A trace is a run, and its root span is the run's summary, <code>GET /orders/{id} → 500</code> for a request. Child spans form the call tree, database spans are SQL queries, failed outgoing calls are failed requests, and exceptions arrive with their stack, located at the first line of your code. Error logs are errors the program caught and logged. Info and warning logs are kept only inside a run, and metrics are dropped: Glint is not a log or metrics store. The project is <code>service.name</code>.</p>
 </section><section id="d-tree">
 <h2>Call tree and timing</h2>
 <p>Wrap work in <code>measure()</code> and everything it sends nests under it. A checkout request then reads <code>checkout → load order → select …</code> instead of a flat list. Click the arrow left of a row to fold it. The bars on the right are a small waterfall: where in the run each piece started and how long it took. OpenTelemetry spans nest the same way.</p>
@@ -1585,13 +1600,13 @@ module.exports = withGlint(getDefaultConfig(__dirname));</code></pre>
 <tr><td>Rust</td><td>a crate with a <code>glint!()</code> macro that knows file and line; a panic hook for crashes.</td></tr>
 <tr><td>Elixir, Erlang</td><td>a Logger backend and <code>:telemetry</code> handlers, so existing logs and spans arrive with no code.</td></tr>
 </table>
-<p>OpenTelemetry already covers many of these for traces and LLM calls. <code>spec/conformance/README.md</code> has the full checklist.</p>
+<p>Until then, OpenTelemetry covers these languages with no Glint code (see Any language through OpenTelemetry). <code>spec/conformance/README.md</code> has the full checklist.</p>
 </section><section id="d-help">
 <h2>When something is off</h2>
 <table class="ref">
 <tr><td><code>glint()</code> is undefined</td><td>Open a new terminal: Node reads it from your shell profile. Code run with <code>php -r</code> never gets it; a script file does. Run <code>glint doctor</code>.</td></tr>
 <tr><td>nothing arrives</td><td>Check that glintd answers with <code>glint doctor</code>. Production mode and <code>GLINT_ENABLED=0</code> turn SDKs off.</td></tr>
-<tr><td>a port is taken</td><td>An OpenTelemetry collector may own 4318. Glint then starts without its OpenTelemetry port. Change the main address in Settings.</td></tr>
+<tr><td>a port is taken</td><td>An OpenTelemetry collector may own 4318. Glint then starts without that port and still takes OpenTelemetry on its own port, 23600. Change the main address in Settings.</td></tr>
 <tr><td>the wrong project</td><td>Projects are named after the git repository. Set <code>GLINT_PROJECT</code>, or <code>data-project</code> on the browser tag.</td></tr>
 <tr><td>start over</td><td>Delete all events in Settings, or run <code>glint uninstall</code> and delete <code>~/.glint</code>.</td></tr>
 </table>
