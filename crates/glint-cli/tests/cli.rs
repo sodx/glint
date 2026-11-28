@@ -404,3 +404,52 @@ async fn a_clean_command_after_the_last_edit_clears_earlier_failures_for_the_sto
     .await;
     let _ = std::fs::remove_dir_all(sandbox_home("clean-rerun"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failure_report_names_the_callers_and_a_fresh_checkout_names_its_fragile_files() {
+    let addr = start().await;
+    let url = format!("http://{addr}");
+    let home = sandbox_home("code-lines");
+    let repo = home.join("src/shopgraph");
+    for (p, t) in [
+        ("billing/fees.py", "RATES = {'EUR': 1}\n\ndef fee_for(amount, currency):\n    return amount * RATES[currency]\n"),
+        ("billing/ledger.py", "from billing.fees import fee_for\n\ndef post(row):\n    return fee_for(row['amount'], row['cur'].lower())\n"),
+    ] {
+        std::fs::create_dir_all(repo.join(p).parent().unwrap()).unwrap();
+        std::fs::write(repo.join(p), t).unwrap();
+    }
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    let (fees, ledger) = (repo.join("billing/fees.py").display().to_string(), repo.join("billing/ledger.py").display().to_string());
+    let cwd = serde_json::to_string(&repo.display().to_string()).unwrap();
+    blocking(move || {
+        let start = format!(r#"{{"hook_event_name":"SessionStart","session_id":"g1","cwd":{cwd}}}"#);
+        let bash = format!(r#"{{"hook_event_name":"PostToolUse","session_id":"g1","cwd":{cwd},"tool_name":"Bash","tool_input":{{"command":"python3 run.py"}}}}"#);
+        let failure = serde_json::json!({"kind": "core.exception", "project": "shopgraph", "payload": {"class": "KeyError", "message": "'eur'", "frames": [
+            {"file": fees, "line": 4, "fn": "fee_for"}, {"file": ledger, "line": 4, "fn": "post"}]}});
+        post(addr, serde_json::json!({"kind": "core.log", "project": "shopgraph", "payload": {"message": "before"}}));
+        glint_home(&url, &home, &[], &["hook"], &start);
+        post(addr, failure.clone());
+        // glintd indexes the checkout as the failure arrives (a debug build takes about a second
+        // for its first index; the hook waits 300 ms and says nothing about code until then).
+        let newest: Value = ureq::get(&format!("{url}/v1/events?limit=1")).set("x-glint", "1").call().unwrap().into_json().unwrap();
+        let id = newest["events"][0]["id"].as_str().unwrap().to_owned();
+        let ready: Value = ureq::get(&format!("{url}/v1/graph/failure?id={id}&wait_ms=2000")).set("x-glint", "1").call().unwrap().into_json().unwrap();
+        assert_eq!(ready["pending"], false);
+        let t0 = std::time::Instant::now();
+        let out = glint_home(&url, &home, &[], &["hook"], &bash);
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap().to_owned();
+        assert!(text.contains("KeyError: 'eur'"), "{text}");
+        assert!(text.contains("Code: fee_for (billing/fees.py:3) is called from billing/ledger.py:4 post (on the stack)"), "{text}");
+        assert!(text.contains("`currency` on the failing line is a parameter: billing/ledger.py:4 passes `row['cur'].lower()`"), "{text}");
+        assert!(t0.elapsed() < std::time::Duration::from_secs(2), "the report never waits long for the index");
+        assert!(text.len() < 700, "short: {} bytes\n{text}", text.len());
+        // A new session in this checkout: the failure ranks its file, index or not.
+        let out = glint_home(&url, &home, &[], &["hook"], &start.replace("g1", "g2"));
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+        assert!(text.contains("Most fragile files here: billing/fees.py (failed once"), "{text}");
+    })
+    .await;
+    let _ = std::fs::remove_dir_all(sandbox_home("code-lines"));
+}

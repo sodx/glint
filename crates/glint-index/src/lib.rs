@@ -5,6 +5,7 @@
 //! churn. Design and formula: `docs/design/fragile-map.md`; why glintd reads checkouts at all:
 //! ADR 0006. Language knowledge lives here, never in `glint-core`.
 
+pub mod at;
 pub mod git;
 pub mod graph;
 pub mod index;
@@ -306,7 +307,17 @@ pub(crate) async fn evidence(hub: &Hub, project: &str, req: &Request) -> Result<
     let failures = hub.query(failing).await.map_err(|e| e.to_string())?;
     let slow = Query { project: Some(project.to_owned()), kind: Some("sql.query".into()), limit: Some(EVENTS_READ), ..Query::default() };
     let queries = hub.query(slow).await.map_err(|e| e.to_string())?;
-    let rt = runtime::collect(ix.as_deref(), &failures, &queries, now);
+    let mut rt = runtime::collect(ix.as_deref(), &failures, &queries, now);
+    // No index yet (a fresh checkout): name the files the failures point at relative to the
+    // checkout, as the index would, and leave out the ones outside it (the runtime, installed code).
+    if ix.is_none()
+        && let Some(r) = &root
+    {
+        rt = rt
+            .into_iter()
+            .filter_map(|(k, v)| std::path::Path::new(&k).strip_prefix(r).ok().map(|p| (p.to_string_lossy().replace('\\', "/"), v)))
+            .collect();
+    }
     let in_window = failures.iter().filter(|e| runtime::is_failure(e) && (now - e.ts).num_days() < runtime::WINDOW_DAYS).count();
     Ok(Evidence { now, root, root_from, ix, pending, stale, rt, in_window })
 }

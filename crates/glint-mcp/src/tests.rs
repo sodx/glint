@@ -428,3 +428,32 @@ async fn fragile_ranks_failing_files_in_a_few_lines() {
     let (t, err) = call(&s, "glint_callers", json!({"project": "shop", "symbol": "fee_for"})).await;
     assert!(!err && t.contains("no checkout of shop on this machine"), "{t}");
 }
+
+#[tokio::test]
+async fn last_error_names_the_callers_of_the_failing_function() {
+    let (s, hub) = server().await;
+    let repo = std::env::temp_dir().join(format!("glint-mcp-code-{}", std::process::id())).join("shopcode");
+    let _ = std::fs::remove_dir_all(&repo);
+    for (p, t) in [
+        ("services/shipping.mjs", "export function shippingFor(zone, kg) {\n  return zone.base + kg * zone.perKg;\n}\n"),
+        ("routes/orders.mjs", "import { shippingFor } from '../services/shipping.mjs';\nexport function quote(o) {\n  return shippingFor(ZONES[o.country], o.kg);\n}\n"),
+    ] {
+        std::fs::create_dir_all(repo.join(p).parent().unwrap()).unwrap();
+        std::fs::write(repo.join(p), t).unwrap();
+    }
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    let e = json!({"kind": "core.exception", "project": "shopcode", "payload": {"class": "TypeError", "message": "Cannot read properties of undefined (reading 'base')",
+        "frames": [{"file": repo.join("services/shipping.mjs"), "line": 2, "fn": "shippingFor"}, {"file": repo.join("routes/orders.mjs"), "line": 3, "fn": "quote"}]}});
+    put(&hub, &e.to_string()).await;
+    // A debug build needs about a second for the first index; glint_last_error waits half of it.
+    let mut text = String::new();
+    for _ in 0..20 {
+        text = call(&s, "glint_last_error", json!({"project": "shopcode"})).await.0;
+        if text.contains("Code:") {
+            break;
+        }
+    }
+    assert!(text.contains("Code: shippingFor (services/shipping.mjs:1) is called from routes/orders.mjs:3 quote (on the stack)"), "{text}");
+    assert!(text.contains("`zone` on the failing line is a parameter: routes/orders.mjs:3 passes `ZONES[o.country]`"), "{text}");
+    let _ = std::fs::remove_dir_all(repo.parent().unwrap());
+}

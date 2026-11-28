@@ -131,7 +131,7 @@ Bash and one extra Rust pattern for `Type::f()`. Imports are a regex per languag
   stat them, re-parse only the changed ones, rebuild the graph (cheap, in memory), save. Churn is
   re-read only when HEAD moves or after 10 minutes. The index is saved as JSON per checkout in
   `~/.glint/index/` and loaded when glintd starts, marked `stale` until the first refresh.
-- **Surfaces**: `GET /v1/graph` (file or symbol), MCP `glint_callers {symbol?, file?, depth?}`;
+- **Surfaces**: `GET /v1/graph` (file or symbol), `GET /v1/graph/failure` (the callers of the function a failure came from, in the PostToolUse report and `glint_last_error`; `glint-index::at`), MCP `glint_callers {symbol?, file?, depth?}`;
   the code map opens a file in place with Imports, Imported by and its functions, each with
   "Called by" and "Calls" links (failing functions in red, ambiguous ones with "?", "called by N
   functions that failed").

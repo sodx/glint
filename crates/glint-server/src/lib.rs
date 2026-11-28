@@ -93,6 +93,8 @@ pub async fn serve(
 ) -> std::io::Result<()> {
     let addr = listener.local_addr()?;
     let (stop_tx, stop_rx) = watch::channel(false);
+    // The code index of a checkout that just failed is refreshed before an agent asks about it.
+    tokio::spawn(glint_index::at::warm(hub.subscribe()));
     axum::serve(listener, router(hub, addr, stop_rx, opts))
         .with_graceful_shutdown(async move {
             shutdown.await;

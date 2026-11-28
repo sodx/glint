@@ -151,7 +151,8 @@ async fn cached_only_never_waits_for_the_index() {
     put(&hub, exception(name, &dir.join("app/pricing.py"), "/srv/app/app/checkout.py", 1)).await;
     let r = report(&hub, &Request { project: name.into(), cached: true, ..Request::default() }).await.unwrap();
     assert!(r.pending, "first call starts a build");
-    assert_eq!(r.spots[0].path, dir.join("app/pricing.py").to_string_lossy(), "runtime only meanwhile");
+    assert_eq!(r.spots[0].path, "app/pricing.py", "runtime only meanwhile, named as the index would");
+    assert!(r.spots[0].broke_here > 0);
     for _ in 0..100 {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         let r = report(&hub, &Request { project: name.into(), cached: true, ..Request::default() }).await.unwrap();
@@ -334,4 +335,28 @@ fn a_common_name_answers_compactly() {
     assert!(t.contains("    exit ×4 (ambiguous): a.rs:3, b.rs:3, c.rs:3, +1 more\n    load e.rs:3\n"), "{t}");
     assert_eq!(t.matches("Callees (5)").count(), 3, "three definitions in full: {t}");
     assert!(t.contains("2 more definitions with this name (pass file=<path> for one of them):\n  main bin/4.rs:1 ← 0 · → 5\n"), "{t}");
+}
+
+#[tokio::test]
+async fn a_failure_names_its_callers_and_what_they_pass() {
+    let name = "shopat";
+    let dir = repo(name);
+    let (hub, _w) = Hub::start(Arc::new(SqliteStore::open_in_memory().unwrap()), HubConfig::default());
+    put(&hub, exception(name, &dir.join("app/pricing.py"), &dir.join("app/checkout.py").to_string_lossy(), 0)).await;
+    let e = hub.query(glint_core::Query { project: Some(name.into()), ..Default::default() }).await.unwrap().pop().unwrap();
+    // A build that cannot finish in no time says it is pending; then the lines come.
+    let mut got = at::at_failure(&e, None, std::time::Duration::ZERO).await;
+    if got.pending {
+        got = at::at_failure(&e, None, std::time::Duration::from_secs(5)).await;
+    }
+    assert!(!got.pending);
+    assert_eq!(got.lines.len(), 2, "{:?}", got.lines);
+    assert_eq!(got.lines[0], "Code: fee_for (app/pricing.py:4) is called from app/checkout.py:4 post_checkout (on the stack)");
+    assert_eq!(got.lines[1], "`region` on the failing line is a parameter: app/checkout.py:4 passes `cart.region`");
+    // short: two lines an agent reads at a glance
+    assert!(got.lines.iter().map(String::len).sum::<usize>() < 300);
+    // a line outside any function, or a file the index does not know: nothing
+    let ix = Index::build(&dir, name.into());
+    assert!(at::describe(&ix, &dir.join("app/pricing.py").to_string_lossy(), 1, &[]).is_empty());
+    assert!(at::describe(&ix, "/elsewhere/x.py", 3, &[]).is_empty());
 }

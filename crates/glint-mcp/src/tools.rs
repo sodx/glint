@@ -489,6 +489,13 @@ async fn last_error(hub: &Hub, a: LastErrorArgs, ctx: &Ctx) -> Result<String, St
             ));
             cause = c.get("cause");
         }
+        // What the code index knows about the failing function: its callers, and what they pass
+        // for a parameter the failing line uses. Waits at most half a second for a first index.
+        let code = glint_index::at::at_failure(&e, ctx.root.as_deref(), std::time::Duration::from_millis(500)).await;
+        for l in &code.lines {
+            out.push_str(l);
+            out.push('\n');
+        }
     } else {
         out.push_str(&format!("{}: {}\n", e.kind, clip(&summary(&e), 2000)));
     }

@@ -90,6 +90,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/fragile", get(fragile))
         .route("/v1/codemap", get(codemap))
         .route("/v1/graph", get(code_graph))
+        .route("/v1/graph/failure", get(failure_code))
         .route("/v1/agents/stats", get(agent_stats))
         .route("/v1/agents/reads", get(agent_reads))
         .route("/v1/agents/sessions", get(agent_sessions))
@@ -161,6 +162,28 @@ async fn code_graph(State(hub): State<Hub>, QueryParams(r): QueryParams<glint_in
         }
         Err(e) => error(StatusCode::BAD_REQUEST, e),
     }
+}
+
+#[derive(serde::Deserialize)]
+struct FailureCodeQuery {
+    id: String,
+    root: Option<String>,
+    /// How long to wait for a first index of the checkout, at most 2000 ms (default 300).
+    wait_ms: Option<u64>,
+}
+
+/// `GET /v1/graph/failure?id=&root=&wait_ms=`: one or two lines from the code index about the
+/// failure `id`: who calls the function that threw, and what they pass for a parameter the
+/// failing line uses (`glint_index::at`). `{lines, pending}`; what `glint hook` appends to its
+/// failure report.
+async fn failure_code(State(hub): State<Hub>, QueryParams(q): QueryParams<FailureCodeQuery>) -> Response {
+    let e = match hub.get(q.id.clone()).await {
+        Ok(Some(e)) => e,
+        Ok(None) => return error(StatusCode::NOT_FOUND, format!("no event {}", q.id)),
+        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    let wait = std::time::Duration::from_millis(q.wait_ms.unwrap_or(300).min(2000));
+    Json(glint_index::at::at_failure(&e, q.root.as_deref(), wait).await).into_response()
 }
 
 // ---- settings and data (the Settings page)

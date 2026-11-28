@@ -187,29 +187,41 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     }
     let capped = events.len() >= FETCH;
     let ids: Vec<String> = programs.iter().rev().take(SHOWN).map(|e| e.id.clone()).collect();
-    record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": event, "failures": programs.len() }));
     // Sharp: what failed and where, once per problem, then the one call that tells more. The
     // command's own output often hides it (a server's log, a bare 500, an exception caught and logged).
     let listed = grouped(&programs);
     let n = programs.iter().filter(|e| !covered(e, &programs)).count();
+    // For the newest failure with a stack: where its function is called from.
+    let code = listed.iter().rev().find(|(e, _)| e.payload["frames"].is_array()).map(|(e, _)| code_lines(http, base, &e.id, cwd)).unwrap_or_default();
     let text = format!(
-        "Glint: a program in {project} failed while that command ran{}:\n{}{}\n\
+        "Glint: a program in {project} failed while that command ran{}:\n{}{}{code}\n\
          Its output may not show this. Call glint_last_error for the stack, the values and what ran before it.",
         if n > 1 { format!(" ({}{n} failures)", if capped { "at least " } else { "" }) } else { String::new() },
         list(&listed),
         more_line(listed.len(), capped, &project, Some(&mark))
     );
+    let code_n = code.matches('\n').count();
+    record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": event, "failures": programs.len(), "code_lines": code_n }));
     Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string())
 }
 
-/// One line naming the project's most fragile files, only when the map is already cached and one
-/// of its top three failed at runtime: quiet otherwise, and never waits for an index.
+/// What the code index says about failure `id` (its callers, where a value came from), as
+/// `\n`-prefixed lines; empty when it has nothing or is still indexing. glintd waits at most
+/// 300 ms for a first index, so the report stays quick.
+fn code_lines(http: &ureq::Agent, base: &str, id: &str, cwd: &str) -> String {
+    let url = format!("{base}/v1/graph/failure?id={}&root={}&wait_ms=300", enc(id), enc(cwd));
+    let Some(r) = http.get(&url).call().ok().and_then(|r| r.into_json::<Value>().ok()) else { return String::new() };
+    r["lines"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|l| format!("\n{l}")).collect()
+}
+
+/// One line naming the project's most fragile files, only when one of its top three failed at
+/// runtime: quiet otherwise, and never waits for an index (before the first one is built, the
+/// recorded failures rank the files alone).
 fn fragile_line(http: &ureq::Agent, base: &str, project: &str, cwd: &str) -> Option<String> {
     let url = format!("{base}/v1/fragile?project={}&root={}&limit=3&cached=1", enc(project), enc(cwd));
+    // While a fresh checkout is still being indexed the ranking stands on the recorded failures
+    // alone, which is what this line is about.
     let r: Value = http.get(&url).call().ok()?.into_json().ok()?;
-    if r["pending"] == true {
-        return None;
-    }
     let spots = r["spots"].as_array()?;
     if !spots.iter().any(|s| s["broke_here"].as_u64().unwrap_or(0) > 0) {
         return None;
