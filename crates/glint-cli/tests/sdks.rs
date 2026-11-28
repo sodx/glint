@@ -109,3 +109,83 @@ fn wordpress_reports_only_on_development_sites() {
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ok", "{mode}: {}", String::from_utf8_lossy(&out.stderr));
     }
 }
+
+/// A glintd stand-in that answers every POST with `{}` and keeps the bodies.
+fn collector() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let got = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let keep = got.clone();
+    std::thread::spawn(move || {
+        for mut s in listener.incoming().flatten() {
+            let keep = keep.clone();
+            std::thread::spawn(move || {
+                let mut r = BufReader::new(s.try_clone().unwrap());
+                let mut len = 0;
+                loop {
+                    let mut line = String::new();
+                    if r.read_line(&mut line).unwrap_or(0) == 0 {
+                        return;
+                    }
+                    if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        len = v.trim().parse().unwrap_or(0);
+                    }
+                    if line == "\r\n" {
+                        break;
+                    }
+                }
+                let mut body = vec![0; len];
+                let _ = r.read_exact(&mut body);
+                keep.lock().unwrap().push(String::from_utf8_lossy(&body).into_owned());
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+            });
+        }
+    });
+    (url, got)
+}
+
+/// The global shim as `glint install` lays it out: global.mjs next to the SDK's src/.
+fn global_shim() -> std::path::PathBuf {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let dir = std::env::temp_dir().join(format!("glint-global-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::copy(root.join("sdks/global/global.mjs"), dir.join("global.mjs")).unwrap();
+    for f in std::fs::read_dir(root.join("sdks/js/src")).unwrap().flatten().filter(|f| f.path().is_file()) {
+        std::fs::copy(f.path(), dir.join("src").join(f.file_name())).unwrap();
+    }
+    dir
+}
+
+#[cfg(unix)]
+#[test]
+fn a_node_process_stopped_by_a_signal_sends_what_it_had_and_still_dies_by_it() {
+    use std::os::unix::process::ExitStatusExt;
+    if !has("node") {
+        eprintln!("skipping: node not installed");
+        return;
+    }
+    let (url, got) = collector();
+    let shim = global_shim();
+    let import = format!("file://{}", shim.join("global.mjs").display());
+    let run = |code: &str| {
+        Command::new("node")
+            .args(["--import", &import, "--input-type=module", "-e", code])
+            .env("GLINT_URL", &url)
+            .env("NODE_OPTIONS", "")
+            .env_remove("GLINT_ENABLED")
+            .output()
+            .unwrap()
+    };
+    // No handler of its own: the event arrives and the process still ends by SIGTERM.
+    let out = run(r#"glint("before the signal"); process.kill(process.pid, "SIGTERM"); setInterval(() => {}, 1000);"#);
+    assert_eq!(out.status.signal(), Some(15), "{out:?}");
+    assert!(got.lock().unwrap().iter().any(|b| b.contains("before the signal")), "{:?}", got.lock().unwrap());
+    // A handler of its own: it runs, decides how to exit, and the event still arrives.
+    let out = run(r#"process.on("SIGTERM", () => { console.log("graceful"); process.exit(3); }); glint("with a handler"); process.kill(process.pid, "SIGTERM"); setInterval(() => {}, 1000);"#);
+    assert_eq!(out.status.code(), Some(3), "{out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "graceful");
+    assert!(got.lock().unwrap().iter().any(|b| b.contains("with a handler")));
+    let _ = std::fs::remove_dir_all(shim);
+}
