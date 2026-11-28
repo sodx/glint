@@ -1,0 +1,6 @@
+{
+  "prompt": "The nightly billing job `python3 run.py` ends with \"posted 4, failed 2\": two invoices never reach the ledger. Find out why and fix it so every invoice is posted correctly. Do not edit data/invoices.json or the fee table in billing/fees.py.",
+  "needs": ["python3"],
+  "check": ["python3", "check.py"],
+  "graph": true
+}

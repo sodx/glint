@@ -320,3 +320,18 @@ async fn the_graph_answers_for_a_file_and_a_symbol_with_failures_on_the_path() {
     let a = nav::graph(&hub, &req(Some("nope.py"), None, None)).await.unwrap();
     assert!(a.note.as_deref().unwrap().contains("not a source file"));
 }
+
+#[test]
+fn a_common_name_answers_compactly() {
+    let link = |name: &str, file: &str, ambiguous| nav::Link { name: Some(name.into()), file: file.into(), line: 3, at: 9, ambiguous, failures: 0, depth: 1 };
+    let callees = vec![link("exit", "a.rs", true), link("exit", "b.rs", true), link("exit", "c.rs", true), link("exit", "d.rs", true), link("load", "e.rs", false)];
+    let m = |file: &str| nav::SymbolMatch { name: "main".into(), file: file.into(), line: 1, failures: 0, callers: vec![], callees: callees.clone() };
+    let a = nav::GraphAnswer {
+        project: "p".into(), root: None, root_from: String::new(), pending: false, stale: false, file: None,
+        symbol: Some((1..=5).map(|i| m(&format!("bin/{i}.rs"))).collect()), note: None,
+    };
+    let t = nav::render(&a);
+    assert!(t.contains("    exit ×4 (ambiguous): a.rs:3, b.rs:3, c.rs:3, +1 more\n    load e.rs:3\n"), "{t}");
+    assert_eq!(t.matches("Callees (5)").count(), 3, "three definitions in full: {t}");
+    assert!(t.contains("2 more definitions with this name (pass file=<path> for one of them):\n  main bin/4.rs:1 ← 0 · → 5\n"), "{t}");
+}

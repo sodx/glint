@@ -1,0 +1,5 @@
+[
+  {"id": "o1", "user": "u1", "placed": "2026-03-02", "lines": [{"sku": "kb1", "qty": 1}, {"sku": "ms2", "qty": 2}]},
+  {"id": "o2", "user": "u3", "placed": "2026-03-05", "lines": [{"sku": "dk3", "qty": 1}, {"sku": "cb4", "qty": 2}]},
+  {"id": "o3", "user": "u4", "placed": "2026-03-06", "lines": [{"sku": "ms2", "qty": 5}]}
+]

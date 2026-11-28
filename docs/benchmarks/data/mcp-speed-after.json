@@ -1,0 +1,911 @@
+{
+ "glintd": "target/release/glintd",
+ "when": "2026-11-28 15:36",
+ "repos": [
+  {
+   "repo": "glint",
+   "files_git": 225,
+   "sample": [
+    "crates/glint-core/src/expect.rs",
+    "crates/glintd/src/main.rs",
+    "crates/glint-mcp/src/lib.rs"
+   ],
+   "calls": [
+    {
+     "call": "glint_last_error",
+     "tool": "glint_last_error",
+     "args": {},
+     "bytes": 838,
+     "tokens": 209,
+     "error": null,
+     "first_ms": 1.2,
+     "warm_ms": 0.6,
+     "warm_max_ms": 0.6
+    },
+    {
+     "call": "glint_problems",
+     "tool": "glint_problems",
+     "args": {},
+     "bytes": 1244,
+     "tokens": 311,
+     "error": null,
+     "first_ms": 1.0,
+     "warm_ms": 0.6,
+     "warm_max_ms": 0.8
+    },
+    {
+     "call": "glint_events",
+     "tool": "glint_events",
+     "args": {},
+     "bytes": 1647,
+     "tokens": 411,
+     "error": null,
+     "first_ms": 0.5,
+     "warm_ms": 1.1,
+     "warm_max_ms": 1.3
+    },
+    {
+     "call": "glint_events(level=error)",
+     "tool": "glint_events",
+     "args": {
+      "level": "error"
+     },
+     "bytes": 956,
+     "tokens": 239,
+     "error": null,
+     "first_ms": 1.3,
+     "warm_ms": 0.7,
+     "warm_max_ms": 1.5
+    },
+    {
+     "call": "glint_runs",
+     "tool": "glint_runs",
+     "args": {},
+     "bytes": 408,
+     "tokens": 102,
+     "error": null,
+     "first_ms": 0.8,
+     "warm_ms": 0.5,
+     "warm_max_ms": 0.6
+    },
+    {
+     "call": "glint_event",
+     "tool": "glint_event",
+     "args": {
+      "id": "01M8H5YBS443P1H4RBWKWTHW37"
+     },
+     "bytes": 863,
+     "tokens": 215,
+     "error": null,
+     "first_ms": 0.5,
+     "warm_ms": 0.5,
+     "warm_max_ms": 3.9
+    },
+    {
+     "call": "glint_wait_for",
+     "tool": "glint_wait_for",
+     "args": {
+      "timeout_s": 0,
+      "lookback_s": 60
+     },
+     "bytes": 644,
+     "tokens": 161,
+     "error": null,
+     "first_ms": 0.7,
+     "warm_ms": 0.6,
+     "warm_max_ms": 4.0
+    },
+    {
+     "call": "glint_expect",
+     "tool": "glint_expect",
+     "args": {
+      "expect": [
+       "kind:core.value"
+      ],
+      "no_errors": false,
+      "timeout_s": 1,
+      "lookback_s": 600
+     },
+     "bytes": 131,
+     "tokens": 32,
+     "error": null,
+     "first_ms": 1.2,
+     "warm_ms": 0.5,
+     "warm_max_ms": 1.6
+    },
+    {
+     "call": "glint_pauses",
+     "tool": "glint_pauses",
+     "args": {},
+     "bytes": 21,
+     "tokens": 5,
+     "error": null,
+     "first_ms": 0.4,
+     "warm_ms": 0.4,
+     "warm_max_ms": 0.5
+    },
+    {
+     "call": "glint_llm_calls",
+     "tool": "glint_llm_calls",
+     "args": {},
+     "bytes": 134,
+     "tokens": 33,
+     "error": null,
+     "first_ms": 0.5,
+     "warm_ms": 0.5,
+     "warm_max_ms": 3.3
+    },
+    {
+     "call": "glint_eval_candidates",
+     "tool": "glint_eval_candidates",
+     "args": {},
+     "bytes": 134,
+     "tokens": 33,
+     "error": null,
+     "first_ms": 0.6,
+     "warm_ms": 0.4,
+     "warm_max_ms": 0.4
+    },
+    {
+     "call": "glint_eval_list",
+     "tool": "glint_eval_list",
+     "args": {},
+     "bytes": 96,
+     "tokens": 24,
+     "error": null,
+     "first_ms": 0.5,
+     "warm_ms": 0.5,
+     "warm_max_ms": 0.8
+    },
+    {
+     "call": "glint_fragile",
+     "tool": "glint_fragile",
+     "args": {},
+     "bytes": 1881,
+     "tokens": 470,
+     "error": null,
+     "first_ms": 841.0,
+     "cold_ms": 841.0,
+     "warm_ms": 0.7,
+     "warm_max_ms": 1.2,
+     "disk_ms": 23.4
+    },
+    {
+     "call": "glint_fragile(path=crates/glint-core/src/expect.rs)",
+     "tool": "glint_fragile",
+     "args": {
+      "path": "crates/glint-core/src/expect.rs"
+     },
+     "bytes": 597,
+     "tokens": 149,
+     "error": null,
+     "first_ms": 0.8,
+     "cold_ms": 0.8,
+     "warm_ms": 0.8,
+     "warm_max_ms": 0.9,
+     "disk_ms": 1.6
+    },
+    {
+     "call": "glint_code_map",
+     "tool": "glint_code_map",
+     "args": {},
+     "bytes": 1707,
+     "tokens": 426,
+     "error": null,
+     "first_ms": 0.8,
+     "cold_ms": 0.8,
+     "warm_ms": 0.8,
+     "warm_max_ms": 1.0,
+     "disk_ms": 1.7
+    },
+    {
+     "call": "glint_callers(symbol=parse)",
+     "tool": "glint_callers",
+     "args": {
+      "symbol": "parse"
+     },
+     "bytes": 2050,
+     "tokens": 512,
+     "error": null,
+     "first_ms": 0.9,
+     "cold_ms": 0.9,
+     "warm_ms": 0.8,
+     "warm_max_ms": 0.9,
+     "disk_ms": 0.9
+    },
+    {
+     "call": "glint_callers(symbol=parse,depth=2)",
+     "tool": "glint_callers",
+     "args": {
+      "symbol": "parse",
+      "depth": 2
+     },
+     "bytes": 2645,
+     "tokens": 661,
+     "error": null,
+     "first_ms": 0.9,
+     "cold_ms": 0.9,
+     "warm_ms": 0.7,
+     "warm_max_ms": 0.9,
+     "disk_ms": 1.3
+    },
+    {
+     "call": "glint_callers(file=crates/glint-core/src/expect.rs)",
+     "tool": "glint_callers",
+     "args": {
+      "file": "crates/glint-core/src/expect.rs"
+     },
+     "bytes": 1859,
+     "tokens": 464,
+     "error": null,
+     "first_ms": 0.7,
+     "cold_ms": 0.7,
+     "warm_ms": 0.6,
+     "warm_max_ms": 0.7,
+     "disk_ms": 1.2
+    },
+    {
+     "call": "glint_callers(symbol=main,depth=2)",
+     "tool": "glint_callers",
+     "args": {
+      "symbol": "main",
+      "depth": 2
+     },
+     "bytes": 5938,
+     "tokens": 1484,
+     "error": null,
+     "first_ms": 0.7,
+     "cold_ms": 0.7,
+     "warm_ms": 0.7,
+     "warm_max_ms": 0.7,
+     "disk_ms": 1.2
+    },
+    {
+     "call": "glint_callers(symbol=new,depth=1)",
+     "tool": "glint_callers",
+     "args": {
+      "symbol": "new",
+      "depth": 1
+     },
+     "bytes": 4414,
+     "tokens": 1103,
+     "error": null,
+     "first_ms": 0.6,
+     "cold_ms": 0.6,
+     "warm_ms": 0.6,
+     "warm_max_ms": 0.7,
+     "disk_ms": 0.9
+    },
+    {
+     "call": "glint_code_map(path=crates/glint-core/src)",
+     "tool": "glint_code_map",
+     "args": {
+      "path": "crates/glint-core/src"
+     },
+     "bytes": 698,
+     "tokens": 174,
+     "error": null,
+     "first_ms": 0.8,
+     "cold_ms": 0.8,
+     "warm_ms": 0.7,
+     "warm_max_ms": 0.8,
+     "disk_ms": 1.3
+    }
+   ],
+   "rss_before_index_mb": 18.4,
+   "rss_after_mb": 96.2
+  },
+  {
+   "repo": "rust-trader",
+   "files_git": 2343,
+   "sample": [
+    "<file 1>",
+    "<file 2>",
+    "<file 3>"
+   ],
+   "calls": [
+    {
+     "call": "glint_last_error",
+     "tool": "glint_last_error",
+     "args": {},
+     "bytes": 872,
+     "tokens": 218,
+     "error": null,
+     "first_ms": 1.3,
+     "warm_ms": 0.8,
+     "warm_max_ms": 0.9
+    },
+    {
+     "call": "glint_problems",
+     "tool": "glint_problems",
+     "args": {},
+     "bytes": 1375,
+     "tokens": 343,
+     "error": null,
+     "first_ms": 0.8,
+     "warm_ms": 0.8,
+     "warm_max_ms": 0.8
+    },
+    {
+     "call": "glint_events",
+     "tool": "glint_events",
+     "args": {},
+     "bytes": 1809,
+     "tokens": 452,
+     "error": null,
+     "first_ms": 0.8,
+     "warm_ms": 0.7,
+     "warm_max_ms": 0.8
+    },
+    {
+     "call": "glint_events(level=error)",
+     "tool": "glint_events",
+     "args": {
+      "level": "error"
+     },
+     "bytes": 1058,
+     "tokens": 264,
+     "error": null,
+     "first_ms": 0.5,
+     "warm_ms": 0.6,
+     "warm_max_ms": 0.6
+    },
+    {
+     "call": "glint_runs",
+     "tool": "glint_runs",
+     "args": {},
+     "bytes": 450,
+     "tokens": 112,
+     "error": null,
+     "first_ms": 0.6,
+     "warm_ms": 0.5,
+     "warm_max_ms": 0.5
+    },
+    {
+     "call": "glint_event",
+     "tool": "glint_event",
+     "args": {
+      "id": "<id>"
+     },
+     "bytes": 946,
+     "tokens": 236,
+     "error": null,
+     "first_ms": 0.6,
+     "warm_ms": 0.5,
+     "warm_max_ms": 0.5
+    },
+    {
+     "call": "glint_wait_for",
+     "tool": "glint_wait_for",
+     "args": {
+      "timeout_s": 0,
+      "lookback_s": 60
+     },
+     "bytes": 696,
+     "tokens": 174,
+     "error": null,
+     "first_ms": 0.5,
+     "warm_ms": 0.5,
+     "warm_max_ms": 0.5
+    },
+    {
+     "call": "glint_expect",
+     "tool": "glint_expect",
+     "args": {
+      "expect": "<expect>",
+      "no_errors": false,
+      "timeout_s": 1,
+      "lookback_s": 600
+     },
+     "bytes": 137,
+     "tokens": 34,
+     "error": null,
+     "first_ms": 0.5,
+     "warm_ms": 0.5,
+     "warm_max_ms": 0.5
+    },
+    {
+     "call": "glint_pauses",
+     "tool": "glint_pauses",
+     "args": {},
+     "bytes": 21,
+     "tokens": 5,
+     "error": null,
+     "first_ms": 0.4,
+     "warm_ms": 0.4,
+     "warm_max_ms": 0.4
+    },
+    {
+     "call": "glint_llm_calls",
+     "tool": "glint_llm_calls",
+     "args": {},
+     "bytes": 140,
+     "tokens": 35,
+     "error": null,
+     "first_ms": 0.4,
+     "warm_ms": 0.4,
+     "warm_max_ms": 0.4
+    },
+    {
+     "call": "glint_eval_candidates",
+     "tool": "glint_eval_candidates",
+     "args": {},
+     "bytes": 140,
+     "tokens": 35,
+     "error": null,
+     "first_ms": 0.3,
+     "warm_ms": 0.3,
+     "warm_max_ms": 0.3
+    },
+    {
+     "call": "glint_eval_list",
+     "tool": "glint_eval_list",
+     "args": {},
+     "bytes": 96,
+     "tokens": 24,
+     "error": null,
+     "first_ms": 0.3,
+     "warm_ms": 0.3,
+     "warm_max_ms": 0.3
+    },
+    {
+     "call": "glint_fragile",
+     "tool": "glint_fragile",
+     "args": {},
+     "bytes": 1939,
+     "tokens": 484,
+     "error": null,
+     "first_ms": 1983.1,
+     "cold_ms": 1983.1,
+     "warm_ms": 2.1,
+     "warm_max_ms": 2.2,
+     "disk_ms": 68.2
+    },
+    {
+     "call": "glint_fragile(path=<path>)",
+     "tool": "glint_fragile",
+     "args": {
+      "path": "<path>"
+     },
+     "bytes": 890,
+     "tokens": 222,
+     "error": null,
+     "first_ms": 1.9,
+     "cold_ms": 1.9,
+     "warm_ms": 2.1,
+     "warm_max_ms": 2.3,
+     "disk_ms": 2.1
+    },
+    {
+     "call": "glint_code_map",
+     "tool": "glint_code_map",
+     "args": {},
+     "bytes": 2200,
+     "tokens": 550,
+     "error": null,
+     "first_ms": 2.5,
+     "cold_ms": 2.5,
+     "warm_ms": 2.3,
+     "warm_max_ms": 2.3,
+     "disk_ms": 2.6
+    },
+    {
+     "call": "glint_callers(symbol=<symbol>)",
+     "tool": "glint_callers",
+     "args": {
+      "symbol": "<symbol>"
+     },
+     "bytes": 213,
+     "tokens": 53,
+     "error": null,
+     "first_ms": 0.6,
+     "cold_ms": 0.6,
+     "warm_ms": 0.6,
+     "warm_max_ms": 1.6,
+     "disk_ms": 0.9
+    },
+    {
+     "call": "glint_callers(symbol=<symbol>,depth=2)",
+     "tool": "glint_callers",
+     "args": {
+      "symbol": "<symbol>",
+      "depth": 2
+     },
+     "bytes": 335,
+     "tokens": 83,
+     "error": null,
+     "first_ms": 0.5,
+     "cold_ms": 0.5,
+     "warm_ms": 0.5,
+     "warm_max_ms": 0.5,
+     "disk_ms": 0.8
+    },
+    {
+     "call": "glint_callers(file=<file>)",
+     "tool": "glint_callers",
+     "args": {
+      "file": "<file>"
+     },
+     "bytes": 923,
+     "tokens": 230,
+     "error": null,
+     "first_ms": 0.7,
+     "cold_ms": 0.7,
+     "warm_ms": 0.7,
+     "warm_max_ms": 0.7,
+     "disk_ms": 0.7
+    },
+    {
+     "call": "glint_callers(symbol=main,depth=2)",
+     "tool": "glint_callers",
+     "args": {
+      "symbol": "main",
+      "depth": 2
+     },
+     "bytes": 5682,
+     "tokens": 1420,
+     "error": null,
+     "first_ms": 1.7,
+     "cold_ms": 1.7,
+     "warm_ms": 1.4,
+     "warm_max_ms": 1.5,
+     "disk_ms": 1.7
+    },
+    {
+     "call": "glint_callers(symbol=new,depth=1)",
+     "tool": "glint_callers",
+     "args": {
+      "symbol": "new",
+      "depth": 1
+     },
+     "bytes": 4930,
+     "tokens": 1232,
+     "error": null,
+     "first_ms": 1.0,
+     "cold_ms": 1.0,
+     "warm_ms": 0.9,
+     "warm_max_ms": 0.9,
+     "disk_ms": 1.0
+    },
+    {
+     "call": "glint_code_map(path=<path>)",
+     "tool": "glint_code_map",
+     "args": {
+      "path": "<path>"
+     },
+     "bytes": 8729,
+     "tokens": 2182,
+     "error": null,
+     "first_ms": 2.5,
+     "cold_ms": 2.5,
+     "warm_ms": 2.3,
+     "warm_max_ms": 2.4,
+     "disk_ms": 2.4
+    }
+   ],
+   "rss_before_index_mb": 96.3,
+   "rss_after_mb": 131.1
+  },
+  {
+   "repo": "cardo-flash",
+   "files_git": 339,
+   "sample": [
+    "<file 1>",
+    "<file 2>"
+   ],
+   "calls": [
+    {
+     "call": "glint_last_error",
+     "tool": "glint_last_error",
+     "args": {},
+     "bytes": 815,
+     "tokens": 203,
+     "error": null,
+     "first_ms": 1.5,
+     "warm_ms": 0.5,
+     "warm_max_ms": 0.9
+    },
+    {
+     "call": "glint_problems",
+     "tool": "glint_problems",
+     "args": {},
+     "bytes": 877,
+     "tokens": 219,
+     "error": null,
+     "first_ms": 0.8,
+     "warm_ms": 0.5,
+     "warm_max_ms": 0.8
+    },
+    {
+     "call": "glint_events",
+     "tool": "glint_events",
+     "args": {},
+     "bytes": 1189,
+     "tokens": 297,
+     "error": null,
+     "first_ms": 0.8,
+     "warm_ms": 0.8,
+     "warm_max_ms": 0.8
+    },
+    {
+     "call": "glint_events(level=error)",
+     "tool": "glint_events",
+     "args": {
+      "level": "error"
+     },
+     "bytes": 711,
+     "tokens": 177,
+     "error": null,
+     "first_ms": 0.8,
+     "warm_ms": 0.6,
+     "warm_max_ms": 0.7
+    },
+    {
+     "call": "glint_runs",
+     "tool": "glint_runs",
+     "args": {},
+     "bytes": 342,
+     "tokens": 85,
+     "error": null,
+     "first_ms": 0.7,
+     "warm_ms": 0.5,
+     "warm_max_ms": 0.6
+    },
+    {
+     "call": "glint_event",
+     "tool": "glint_event",
+     "args": {
+      "id": "<id>"
+     },
+     "bytes": 852,
+     "tokens": 213,
+     "error": null,
+     "first_ms": 0.5,
+     "warm_ms": 0.5,
+     "warm_max_ms": 0.5
+    },
+    {
+     "call": "glint_wait_for",
+     "tool": "glint_wait_for",
+     "args": {
+      "timeout_s": 0,
+      "lookback_s": 60
+     },
+     "bytes": 613,
+     "tokens": 153,
+     "error": null,
+     "first_ms": 0.6,
+     "warm_ms": 0.5,
+     "warm_max_ms": 0.5
+    },
+    {
+     "call": "glint_expect",
+     "tool": "glint_expect",
+     "args": {
+      "expect": "<expect>",
+      "no_errors": false,
+      "timeout_s": 1,
+      "lookback_s": 600
+     },
+     "bytes": 137,
+     "tokens": 34,
+     "error": null,
+     "first_ms": 0.5,
+     "warm_ms": 0.5,
+     "warm_max_ms": 0.5
+    },
+    {
+     "call": "glint_pauses",
+     "tool": "glint_pauses",
+     "args": {},
+     "bytes": 21,
+     "tokens": 5,
+     "error": null,
+     "first_ms": 0.4,
+     "warm_ms": 0.4,
+     "warm_max_ms": 0.4
+    },
+    {
+     "call": "glint_llm_calls",
+     "tool": "glint_llm_calls",
+     "args": {},
+     "bytes": 140,
+     "tokens": 35,
+     "error": null,
+     "first_ms": 0.5,
+     "warm_ms": 0.4,
+     "warm_max_ms": 0.4
+    },
+    {
+     "call": "glint_eval_candidates",
+     "tool": "glint_eval_candidates",
+     "args": {},
+     "bytes": 140,
+     "tokens": 35,
+     "error": null,
+     "first_ms": 0.3,
+     "warm_ms": 0.3,
+     "warm_max_ms": 0.3
+    },
+    {
+     "call": "glint_eval_list",
+     "tool": "glint_eval_list",
+     "args": {},
+     "bytes": 96,
+     "tokens": 24,
+     "error": null,
+     "first_ms": 0.3,
+     "warm_ms": 0.3,
+     "warm_max_ms": 0.3
+    },
+    {
+     "call": "glint_fragile",
+     "tool": "glint_fragile",
+     "args": {},
+     "bytes": 1692,
+     "tokens": 423,
+     "error": null,
+     "first_ms": 350.3,
+     "cold_ms": 350.3,
+     "warm_ms": 0.8,
+     "warm_max_ms": 1.3,
+     "disk_ms": 17.8
+    },
+    {
+     "call": "glint_fragile(path=<path>)",
+     "tool": "glint_fragile",
+     "args": {
+      "path": "<path>"
+     },
+     "bytes": 736,
+     "tokens": 184,
+     "error": null,
+     "first_ms": 1.0,
+     "cold_ms": 1.0,
+     "warm_ms": 1.0,
+     "warm_max_ms": 1.0,
+     "disk_ms": 0.9
+    },
+    {
+     "call": "glint_code_map",
+     "tool": "glint_code_map",
+     "args": {},
+     "bytes": 1477,
+     "tokens": 369,
+     "error": null,
+     "first_ms": 1.0,
+     "cold_ms": 1.0,
+     "warm_ms": 1.0,
+     "warm_max_ms": 1.1,
+     "disk_ms": 1.0
+    },
+    {
+     "call": "glint_callers(symbol=<symbol>)",
+     "tool": "glint_callers",
+     "args": {
+      "symbol": "<symbol>"
+     },
+     "bytes": 197,
+     "tokens": 49,
+     "error": null,
+     "first_ms": 0.8,
+     "cold_ms": 0.8,
+     "warm_ms": 0.7,
+     "warm_max_ms": 0.8,
+     "disk_ms": 0.7
+    },
+    {
+     "call": "glint_callers(symbol=<symbol>,depth=2)",
+     "tool": "glint_callers",
+     "args": {
+      "symbol": "<symbol>",
+      "depth": 2
+     },
+     "bytes": 236,
+     "tokens": 59,
+     "error": null,
+     "first_ms": 0.8,
+     "cold_ms": 0.8,
+     "warm_ms": 0.8,
+     "warm_max_ms": 0.8,
+     "disk_ms": 0.8
+    },
+    {
+     "call": "glint_callers(file=<file>)",
+     "tool": "glint_callers",
+     "args": {
+      "file": "<file>"
+     },
+     "bytes": 554,
+     "tokens": 138,
+     "error": null,
+     "first_ms": 0.8,
+     "cold_ms": 0.8,
+     "warm_ms": 0.7,
+     "warm_max_ms": 0.8,
+     "disk_ms": 0.7
+    },
+    {
+     "call": "glint_callers(symbol=main,depth=2)",
+     "tool": "glint_callers",
+     "args": {
+      "symbol": "main",
+      "depth": 2
+     },
+     "bytes": 2142,
+     "tokens": 535,
+     "error": null,
+     "first_ms": 0.6,
+     "cold_ms": 0.6,
+     "warm_ms": 0.6,
+     "warm_max_ms": 0.7,
+     "disk_ms": 0.8
+    },
+    {
+     "call": "glint_callers(symbol=new,depth=1)",
+     "tool": "glint_callers",
+     "args": {
+      "symbol": "new",
+      "depth": 1
+     },
+     "bytes": 71,
+     "tokens": 17,
+     "error": null,
+     "first_ms": 0.6,
+     "cold_ms": 0.6,
+     "warm_ms": 0.6,
+     "warm_max_ms": 0.6,
+     "disk_ms": 0.6
+    },
+    {
+     "call": "glint_code_map(path=<path>)",
+     "tool": "glint_code_map",
+     "args": {
+      "path": "<path>"
+     },
+     "bytes": 566,
+     "tokens": 141,
+     "error": null,
+     "first_ms": 0.8,
+     "cold_ms": 0.8,
+     "warm_ms": 0.7,
+     "warm_max_ms": 0.7,
+     "disk_ms": 0.8
+    }
+   ],
+   "rss_before_index_mb": 131.1,
+   "rss_after_mb": 131.6
+  }
+ ],
+ "tools_list": {
+  "tools": 20,
+  "bytes": 14834,
+  "tokens": 3708,
+  "per_tool": {
+   "glint_runs": 571,
+   "glint_events": 1148,
+   "glint_event": 369,
+   "glint_last_error": 681,
+   "glint_problems": 889,
+   "glint_wait_for": 1444,
+   "glint_expect": 1648,
+   "glint_pauses": 251,
+   "glint_resume": 585,
+   "glint_annotate": 502,
+   "glint_show": 589,
+   "glint_llm_calls": 720,
+   "glint_eval_candidates": 608,
+   "glint_eval_add": 909,
+   "glint_eval_list": 433,
+   "glint_eval_export": 545,
+   "glint_fragile": 875,
+   "glint_code_map": 634,
+   "glint_callers": 963,
+   "glint_clear": 430
+  }
+ },
+ "rss_idle_mb": 17.2,
+ "rss_restart_mb": 13.8,
+ "rss_after_restart_calls_mb": 62.0,
+ "index_disk_bytes": 13319033
+}

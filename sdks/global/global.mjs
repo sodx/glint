@@ -22,6 +22,32 @@ try {
     });
   }
 
+  // Stopped by a signal (Ctrl-C, a test harness or process manager killing a dev server): what is
+  // still queued or unanswered (the 500 a server answered a moment ago) would die with the
+  // process. Send it synchronously, then let the signal do what it would have done: when no one
+  // else listens, Node's default is to exit by that signal, so ours steps aside and re-raises it.
+  // A program with its own handler keeps it; ours only flushed.
+  if (typeof process !== "undefined" && process.on && process.kill) {
+    for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+      const onSignal = () => {
+        try {
+          glint.flushSync(1000);
+        } catch {
+          // a debugging aid never changes what the program does
+        }
+        if (process.listenerCount(sig) === 1) {
+          process.removeListener(sig, onSignal);
+          process.kill(process.pid, sig);
+        }
+      };
+      try {
+        process.on(sig, onSignal);
+      } catch {
+        // a platform without this signal
+      }
+    }
+  }
+
   // Frameworks, with no code: every HTTP server reports a run per request, Express errors, failed
   // fetch() calls and the SQL of pg, mysql2 and node:sqlite (src/frameworks.js).
   try {

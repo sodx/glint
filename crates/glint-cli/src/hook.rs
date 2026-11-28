@@ -7,6 +7,12 @@
 //! cannot see in a terminal (a request in the browser, a queue worker) in front of it, without
 //! it having to think of asking. Nothing is printed when there is nothing new.
 //!
+//! After a shell command (PostToolUse of Bash), the failures programs recorded while it ran: the
+//! command's own output often hides them (a server's log, an HTTP 500 with an empty body, an
+//! exception a script catches and logs), and agents in the A/B runs never thought to ask
+//! (docs/benchmarks/mcp.md). This has its own mark, so the Stop guard still counts from the
+//! turn's start.
+//!
 //! And when the agent wants to stop, programs of this project that failed during its turn keep
 //! it going once: it is told what failed and asked to fix it or say why it is expected (Claude
 //! Code's Stop `decision: block`; never twice in a row; `GLINT_STOP_GUARD=0` turns it off).
@@ -50,6 +56,9 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
     let (settings, _) = glint_core::config::load();
     if event == "Stop" {
         return settings.stop_guard.then(|| stop_guard(http, base, hook)).flatten();
+    }
+    if event == "PostToolUse" || event == "PostToolUseFailure" {
+        return settings.agent_context.then(|| after_command(http, base, hook)).flatten();
     }
     if event != "SessionStart" && event != "UserPromptSubmit" {
         return None;
@@ -152,6 +161,49 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
     };
     let ids: Vec<String> = fails.iter().rev().take(SHOWN).map(|e| e.id.clone()).collect();
     record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": event, "failures": fails.len() }));
+    Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string())
+}
+
+/// Program failures recorded while the agent's shell command ran, as PostToolUse context.
+fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
+    if hook["tool_name"].as_str() != Some("Bash") {
+        return None;
+    }
+    let event = hook["hook_event_name"].as_str()?;
+    let cwd = hook["cwd"].as_str()?;
+    let session = hook["session_id"].as_str().unwrap_or("unknown");
+    let project = glint_core::project::resolve(cwd).map(|r| r.project).or_else(|| glint_core::project::folder_name(cwd))?;
+    let turn = state_file(session)?;
+    let own = turn.with_extension("tool");
+    // From the last command we reported on, else from the session's or turn's start.
+    let Some(mark) = read_mark(&own).or_else(|| read_mark(&turn)) else {
+        if let Some(id) = newest_id(http, base) {
+            write_mark(&own, &id);
+        }
+        return None;
+    };
+    let url = format!("{base}/v1/events?project={}&level=error&limit={FETCH}&after={}", enc(&project), enc(&mark));
+    let got: Value = http.get(&url).call().ok()?.into_json().ok()?;
+    let events: Vec<Envelope> = serde_json::from_value(got["events"].clone()).ok()?;
+    if let Some(newest) = events.last() {
+        write_mark(&own, &newest.id);
+    }
+    let fails: Vec<(&Envelope, Option<String>)> = events.iter().filter(|e| e.origin.lang.as_deref() != Some("agent")).map(|e| (e, None)).collect();
+    if fails.is_empty() {
+        return None;
+    }
+    let capped = events.len() >= FETCH;
+    let ids: Vec<String> = fails.iter().rev().take(SHOWN).map(|(e, _)| e.id.clone()).collect();
+    record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": event, "failures": fails.len() }));
+    let text = format!(
+        "Glint recorded {}{} failure{} in {project} while that command ran (programs, not your tools):\n{}{}\n\
+         glint_last_error shows the newest with its stack and the events before it; glint_event <id> any of them.",
+        if capped { "at least " } else { "" },
+        fails.len(),
+        if fails.len() == 1 { "" } else { "s" },
+        list(&fails),
+        more_line(fails.len(), capped, &project, Some(&mark))
+    );
     Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string())
 }
 

@@ -1,0 +1,6 @@
+{
+  "prompt": "`node check.mjs` starts the shop API (server.mjs) and calls six endpoints. One of them answers HTTP 500. Find the cause and fix it so every endpoint answers correctly. Do not edit check.mjs or the files in data/.",
+  "needs": ["node"],
+  "check": ["node", "check.mjs"],
+  "graph": true
+}

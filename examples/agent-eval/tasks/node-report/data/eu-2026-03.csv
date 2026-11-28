@@ -1,0 +1,6 @@
+# amounts in euro cents
+id,net_cents,vat_cents,state
+E-1,10000,1900,P
+E-2,2500,475,P
+E-3,99900,18981,R
+E-4,420,80,P
