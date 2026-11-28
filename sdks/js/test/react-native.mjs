@@ -175,6 +175,59 @@ check(reqs.length === 2, "successful requests, Metro's own and Glint's own are n
 check(received.every((e) => e.run === received[0].run && e.origin.sdk?.startsWith("glint-react-native/")), "one run, one SDK name");
 check(symbolicated.length > 0, "stacks were symbolicated by Metro");
 
+// ---- a phone on Wi-Fi: Metro at this machine's LAN address, glintd's phones listener behind a token
+const lanIps = Object.values((await import("node:os")).networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address);
+const probe = http.createServer((_, res) => res.end("ok"));
+await new Promise((r) => probe.listen(0, "0.0.0.0", r));
+let lanIp = null;
+for (const ip of lanIps) {
+  // Some interfaces (VPNs, bridges) do not answer this machine's own connections.
+  const ok = await fetch(`http://${ip}:${probe.address().port}/`, { signal: AbortSignal.timeout(500) }).then(() => true, () => false);
+  if (ok) {
+    lanIp = ip;
+    break;
+  }
+}
+probe.close();
+probe.closeAllConnections?.();
+if (lanIp) {
+  const phoneEvents = [];
+  let listenerOn = false;
+  const token = "t0ken-of-this-session";
+  const phonesListener = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      if (req.headers["x-glint"] !== "1" || req.headers["x-glint-token"] !== token) return res.writeHead(401).end();
+      phoneEvents.push(...JSON.parse(body));
+      res.writeHead(202).end("{}");
+    });
+  });
+  await new Promise((r) => phonesListener.listen(0, "0.0.0.0", r));
+  const lanMetro = http.createServer((req, res) => {
+    if (req.url === "/glint/devices") return res.writeHead(200).end(JSON.stringify(listenerOn ? { enabled: true, port: phonesListener.address().port, token } : { enabled: false }));
+    server.emit("request", req, res);
+  });
+  await new Promise((r) => lanMetro.listen(0, "0.0.0.0", r));
+  delete globalThis.__glint;
+  delete globalThis.glint;
+  const phoneGlint = core.install({ cwd: "/proj" }, { Platform, getDevServer: () => ({ url: `http://${lanIp}:${lanMetro.address().port}/`, bundleLoadedFromServer: true }) });
+  phoneGlint("while off");
+  await new Promise((r) => setTimeout(r, 500));
+  check(phoneEvents.length === 0, "a phone sends nothing while the phones listener is off");
+  listenerOn = true;
+  phoneGlint("while on");
+  await new Promise((r) => setTimeout(r, 6000)); // asks Metro again every 5 s
+  check(phoneEvents.some((e) => e.payload?.value === "while on") && phoneEvents.some((e) => e.payload?.value === "while off"), "once it is on, the phone sends with the token it got from Metro (and what it kept meanwhile)");
+  check(phoneEvents.every((e) => e.origin.host === "iOS 18.2 device (iPhone)"), "and names itself a device");
+  phonesListener.close();
+  lanMetro.close();
+  phonesListener.closeAllConnections?.();
+  lanMetro.closeAllConnections?.();
+} else {
+  console.log("skip phone on Wi-Fi: no LAN address");
+}
+
 server.close();
 metroServer.close();
 let failed = 0;
@@ -186,3 +239,4 @@ if (failed) {
   console.log(JSON.stringify(received, null, 1).slice(0, 6000));
   process.exitCode = 1;
 }
+process.exit(); // the module's retry timers would keep Node alive

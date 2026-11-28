@@ -13,8 +13,9 @@
 //
 // Where events go: the app reaches glintd the way it reached Metro. Metro on localhost (iOS
 // simulator, Android with `adb reverse`) means 127.0.0.1:23600; 10.0.2.2 (Android emulator) means
-// 10.0.2.2:23600; a LAN address (a phone on Wi-Fi) means that address on the port of glintd's
-// events-only listener, `remote_addr`, which is off until you turn it on.
+// 10.0.2.2:23600. A LAN address (a phone on Wi-Fi) means glintd's phones listener, off until
+// someone runs `glint devices on`: the app asks Metro (`/glint/devices`, served by withGlint) for
+// its port and this session's token, and sends both headers glintd wants there.
 
 import { encode } from "./encode.js";
 
@@ -23,7 +24,7 @@ const MAIN_PORT = 23600;
 const LAN_PORT = 23601;
 const EMULATOR_HOSTS = ["10.0.2.2", "10.0.3.2"];
 // Metro's own endpoints: the app's requests to them are tooling, not the app's traffic.
-const METRO_TOOLING = /^\/(symbolicate|logs|status|open-stack-frame|open-url|message|hot|reload|inspector|json|debugger-frontend)\b|\.(bundle|map)(\?|$)/;
+const METRO_TOOLING = /^\/(symbolicate|logs|status|open-stack-frame|open-url|message|hot|reload|inspector|json|debugger-frontend|glint)\b|\.(bundle|map)(\?|$)/;
 
 /** Starts reporting; returns the glint() function. `options`: url, port, lanPort, project, cwd,
     enabled. `deps`: Platform and getDevServer (or scriptURL) from React Native. */
@@ -42,7 +43,11 @@ export function install(options = {}, deps = {}) {
 function setup(g, options, deps) {
   const metro = metroOrigin(deps);
   const metroHost = hostOf(metro);
-  const base = glintUrl(options, metroHost);
+  let base = glintUrl(options, metroHost);
+  // A phone on Wi-Fi: glintd's phones listener, with its token (asked of Metro).
+  const lan = !options.url && !loopback(metroHost) && !EMULATOR_HOSTS.includes(metroHost);
+  let auth = lan && options.token ? { token: String(options.token) } : null;
+  let asking = false;
   const dev = deviceInfo(deps.Platform, metroHost);
   const run = "rn-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const origin = { lang: "js", runtime: "react-native", sdk: SDK, host: dev.label };
@@ -67,6 +72,25 @@ function setup(g, options, deps) {
     if (!timer) timer = later(flush, 100);
   }
 
+  /** Asks Metro whether the phones listener is on, and for its port and token. */
+  function ask(fetch) {
+    if (asking || !metro) return;
+    asking = true;
+    fetch(metro + "glint/devices")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && d.enabled && d.token && d.port) {
+          auth = { token: String(d.token) };
+          base = `http://${metroHost.includes(":") ? `[${metroHost}]` : metroHost}:${d.port}`;
+          later(flush, 0);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        asking = false;
+      });
+  }
+
   function flush() {
     timer = null;
     if (!queue.length || failures > 20) return;
@@ -75,14 +99,27 @@ function setup(g, options, deps) {
       timer = later(flush, 500); // fetch arrives with InitializeCore
       return;
     }
+    if (lan && !auth) {
+      // Off for now: keep the newest events (bounded) and ask again in a while.
+      ask(fetch);
+      if (!timer) timer = later(flush, 5000);
+      return;
+    }
     const body = JSON.stringify(queue.splice(0));
+    const headers = { "content-type": "application/json" };
+    if (auth) {
+      headers["x-glint"] = "1";
+      headers["x-glint-token"] = auth.token;
+    }
     try {
-      fetch(base + "/v1/events", { method: "POST", headers: { "content-type": "application/json" }, body }).then(
-        () => {
+      fetch(base + "/v1/events", { method: "POST", headers, body }).then(
+        (r) => {
           failures = 0;
+          if (r && r.status === 401 && lan) auth = null; // turned off and on again: a new token
         },
         () => {
           failures++; // glintd is down or out of reach: drop
+          if (lan) auth = null;
         },
       );
     } catch {
@@ -401,7 +438,7 @@ function setup(g, options, deps) {
   };
   glint.flush = flush;
 
-  g.__glint = { rn: true, run, url: base, device: dev, glint, flush };
+  g.__glint = { rn: true, run, url: () => base, device: dev, glint, flush };
   if (typeof g.glint === "undefined") g.glint = glint;
   send("core.log", { message: `app started on ${dev.label}`, fields: { platform: dev.platform, os_version: dev.version, device: dev.model || null, emulator: dev.emulator, metro: metro || null, glint: base } }, { label: "app" }, undefined);
   return glint;

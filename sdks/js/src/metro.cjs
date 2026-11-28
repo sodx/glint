@@ -10,11 +10,13 @@
 //   from Metro itself, with the file and line.
 // - Android devices attached over adb get `adb reverse tcp:23600 tcp:23600`, as React Native
 //   does for Metro's port.
+// - A phone on Wi-Fi asks Metro (`GET /glint/devices`) whether glintd's phones listener is on
+//   (`glint devices on`), and for its port and this session's token. Metro asks glintd each time,
+//   so turning it on or off needs no restart.
 //
 // Options: project (default: the git repository of the files), url (glintd as Metro reaches it,
 // default GLINT_URL or http://127.0.0.1:23600), deviceUrl (glintd as the app reaches it, when the
-// automatic choice is wrong), lanPort (glintd's events-only listener for phones on Wi-Fi, default
-// the port of remote_addr, else 23601), adbReverse (default true), enabled (default true unless
+// automatic choice is wrong), adbReverse (default true), enabled (default true unless
 // GLINT_ENABLED=0).
 "use strict";
 
@@ -34,7 +36,7 @@ function withGlint(config = {}, options = {}) {
   const url = String(options.url || process.env.GLINT_URL || "http://127.0.0.1:23600").replace(/\/+$/, "");
   const project = options.project || process.env.GLINT_PROJECT || undefined;
   const port = Number((url.match(/:(\d+)$/) || [])[1]) || 23600;
-  const device = { cwd: projectRoot, port, lanPort: options.lanPort || remotePort() || 23601 };
+  const device = { cwd: projectRoot, port };
   if (project) device.project = project;
   if (options.deviceUrl) device.url = String(options.deviceUrl);
 
@@ -82,6 +84,7 @@ function withGlint(config = {}, options = {}) {
         : (middleware, metro) => {
             const inner = enhance ? enhance(middleware, metro) : middleware;
             return (req, res, next) => {
+              if (String(req.url || "").split("?")[0] === "/glint/devices") return phones(url, res);
               if (/\.bundle(\?|$)/.test(String(req.url || ""))) watchBundle(res, reportResolution);
               return inner(req, res, next);
             };
@@ -115,21 +118,19 @@ function defaultTransformer(root) {
   return undefined;
 }
 
-/** The port of glintd's events-only listener (remote_addr), read from its environment or
-    config file; undefined when it is off. Only reads. */
-function remotePort() {
-  let value = process.env.GLINT_REMOTE_ADDR;
-  if (!value) {
-    try {
-      const file = process.env.GLINT_CONFIG || path.join(os.homedir(), ".glint", "config.toml");
-      const m = fs.readFileSync(file, "utf8").match(/^\s*remote_addr\s*=\s*"([^"]*)"/m);
-      value = m && m[1];
-    } catch {
-      // no config file
-    }
-  }
-  const m = String(value || "").match(/:(\d+)$/);
-  return m ? Number(m[1]) : undefined;
+/** The phones listener's state for an app on Wi-Fi: port and token while it is on. glintd gives
+    the token to programs on this Mac only; Metro passes it on to the apps it serves, so anyone
+    who can reach Metro can read it while the listener is on (docs/capture.md). */
+function phones(url, res) {
+  const reply = (body) => {
+    res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+    res.end(JSON.stringify(body));
+  };
+  if (typeof fetch !== "function") return reply({ enabled: false });
+  fetch(url + "/v1/devices", { headers: { "x-glint": "1" }, signal: AbortSignal.timeout ? AbortSignal.timeout(2000) : undefined })
+    .then((r) => r.json())
+    .then((d) => reply(d && d.enabled ? { enabled: true, port: d.port, token: d.token } : { enabled: false }))
+    .catch(() => reply({ enabled: false }));
 }
 
 function adbReverse(port) {

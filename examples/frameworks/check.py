@@ -406,6 +406,22 @@ def react_native(c: Checker) -> Result:
     checks.append((len(syntax) == 1 and syntax[0]["origin"].get("file", "").endswith("/broken.js") and syntax[0]["origin"].get("line") == 2, "a syntax error arrives once from Metro, with file and line"))
     unres = [e for e in exc if "does-not-exist" in e["payload"].get("message", "")]
     checks.append((len(unres) == 1 and unres[0]["origin"].get("file", "").endswith("/unresolved.js") and unres[0]["origin"].get("line") == 1, "an import that does not resolve arrives with its line"))
+    # A phone on Wi-Fi asks Metro for glintd's phones listener: off, then on with a token, then off.
+    def phones() -> Dict[str, Any]:
+        st, body = get(metro + "/glint/devices", timeout=10)
+        try:
+            return json.loads(body) if st == 200 else {"status": st}
+        except ValueError:
+            return {"status": st}
+    before = phones()
+    phones_port = free_port(23822)
+    req = urllib.request.Request(c.glint + "/v1/devices", data=json.dumps({"enabled": True, "port": phones_port}).encode(), headers={"x-glint": "1", "content-type": "application/json"})
+    on_state = json.loads(urllib.request.urlopen(req, timeout=10).read())
+    during = phones()
+    req = urllib.request.Request(c.glint + "/v1/devices", data=b'{"enabled": false}', headers={"x-glint": "1", "content-type": "application/json"})
+    urllib.request.urlopen(req, timeout=10).read()
+    after = phones()
+    checks.append((before == {"enabled": False} and during.get("token") == on_state.get("token") and during.get("port") == phones_port and after == {"enabled": False}, "Metro tells a phone whether glintd's phones listener is on, with its port and token"))
     c.stop(p)
 
     # The device side, against the same glintd.
