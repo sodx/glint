@@ -188,10 +188,11 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     // Sharp: what failed and where, once per problem, then the one call that tells more. The
     // command's own output often hides it (a server's log, a bare 500, an exception caught and logged).
     let listed = grouped(&programs);
+    let n = programs.iter().filter(|e| !covered(e, &programs)).count();
     let text = format!(
         "Glint: a program in {project} failed while that command ran{}:\n{}{}\n\
          Its output may not show this. Call glint_last_error for the stack, the values and what ran before it.",
-        if programs.len() > 1 { format!(" ({}{} failures)", if capped { "at least " } else { "" }, programs.len()) } else { String::new() },
+        if n > 1 { format!(" ({}{n} failures)", if capped { "at least " } else { "" }) } else { String::new() },
         list(&listed),
         more_line(listed.len(), capped, &project, Some(&mark))
     );
@@ -315,7 +316,9 @@ fn stop_guard(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
         .and_then(|v| v["runs"].as_array().cloned())
         .unwrap_or_default();
     let fails: Vec<(&Envelope, Option<String>)> = programs
-        .into_iter()
+        .iter()
+        .copied()
+        .filter(|e| !covered(e, &programs))
         .filter_map(|e| {
             let Some(file) = edited_since(e) else { return Some((e, None)) };
             if passed_later(e, &runs) {
@@ -407,7 +410,7 @@ fn edited_since(e: &Envelope) -> Option<String> {
 /// identical errors are one line that says so.
 fn grouped<'a>(fails: &[&'a Envelope]) -> Vec<(&'a Envelope, Option<String>)> {
     let mut groups: Vec<(String, &Envelope, usize)> = Vec::new();
-    for e in fails {
+    for e in fails.iter().filter(|e| !covered(e, fails)) {
         let sig = glint_core::grouping::signature(e);
         match groups.iter().position(|(s, ..)| *s == sig) {
             Some(i) => {
@@ -418,6 +421,12 @@ fn grouped<'a>(fails: &[&'a Envelope]) -> Vec<(&'a Envelope, Option<String>)> {
         }
     }
     groups.into_iter().map(|(_, e, n)| (e, (n > 1).then(|| format!("{n} times")))).collect()
+}
+
+/// A request that answered 500 (its `core.measure`) whose run also recorded the exception behind
+/// it: one failure, told once, by the exception.
+fn covered(e: &Envelope, all: &[&Envelope]) -> bool {
+    e.kind == "core.measure" && all.iter().any(|o| o.run == e.run && o.kind != "core.measure")
 }
 
 /// The git checkout the agent works in, to leave out failures from another checkout of the same
@@ -468,12 +477,17 @@ fn list(fails: &[(&Envelope, Option<String>)]) -> String {
         .take(SHOWN)
         .map(|(e, note)| {
             let p = &e.payload;
-            let what = match (p["class"].as_str(), p["message"].as_str()) {
+            let mut what = match (p["class"].as_str(), p["message"].as_str()) {
                 (Some(c), Some(m)) => format!("{c}: {m}"),
                 (None, Some(m)) => m.to_owned(),
                 (Some(c), None) => c.to_owned(),
-                _ => e.kind.clone(),
+                // A request or job that failed: "GET /orders/o2/invoice → 500".
+                _ => p["name"].as_str().map_or_else(|| e.kind.clone(), str::to_owned),
             };
+            // Caught and logged by the program: how it described it often names the bad input.
+            if let Some(log) = p["context"]["log"].as_str() {
+                what = format!("{what}, logged as \"{}\"", log.chars().take(120).collect::<String>());
+            }
             let (file, line) = throw_site(e);
             let at = file.map(|f| format!(" at {f}{}", line.map(|l| format!(":{l}")).unwrap_or_default())).unwrap_or_default();
             let note = note.as_deref().map(|n| format!("; {n}")).unwrap_or_default();

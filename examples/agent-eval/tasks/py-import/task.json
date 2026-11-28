@@ -1,0 +1,6 @@
+{
+  "prompt": "The order import `python3 import_orders.py` ends with \"imported 1994 of 2000 orders\". Every order in data/orders.csv is valid and must be imported with the right amount. Find out why some are not and fix the importer. Do not edit data/orders.csv.",
+  "needs": ["python3"],
+  "check": ["python3", "check.py"],
+  "hard": true
+}

@@ -1,0 +1,6 @@
+{
+  "prompt": "`python3 run.py` allocates today's 12 orders to warehouses. CI says it sometimes reports \"allocated 11 of 12\" or fewer instead of \"allocated 12 of 12\", and nobody can reproduce it reliably. Find the cause and fix it, so every order is allocated every time, from the warehouse the routing table prefers. Do not edit the files in data/.",
+  "needs": ["python3"],
+  "check": ["python3", "check.py"],
+  "hard": true
+}

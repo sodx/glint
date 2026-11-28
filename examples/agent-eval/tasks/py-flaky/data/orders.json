@@ -1,0 +1,14 @@
+[
+  {"id": "A-101", "region": "de", "sku": "desk", "qty": 2},
+  {"id": "A-102", "region": "nl", "sku": "chair", "qty": 4},
+  {"id": "A-103", "region": "fr", "sku": "lamp", "qty": 1},
+  {"id": "A-104", "region": "uk", "sku": "desk", "qty": 1},
+  {"id": "A-105", "region": "de", "sku": "chair", "qty": 6},
+  {"id": "A-106", "region": "fr", "sku": "desk", "qty": 3},
+  {"id": "A-107", "region": "de", "sku": "desk", "qty": 1},
+  {"id": "A-108", "region": "nl", "sku": "lamp", "qty": 2},
+  {"id": "A-109", "region": "uk", "sku": "chair", "qty": 2},
+  {"id": "A-110", "region": "fr", "sku": "desk", "qty": 2},
+  {"id": "A-111", "region": "de", "sku": "lamp", "qty": 3},
+  {"id": "A-112", "region": "fr", "sku": "chair", "qty": 5}
+]

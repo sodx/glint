@@ -300,7 +300,8 @@ async fn a_shell_command_hears_what_failed_while_it_ran_and_the_stop_guard_still
         // Nothing failed: silent.
         assert!(glint_home(&url, &home, &[], &["hook"], bash).stdout.is_empty());
 
-        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "payload": {"class": "TypeError", "message": "discount(): Argument #1 must be of type array"}}));
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "run": "req1", "payload": {"class": "TypeError", "message": "discount(): Argument #1 must be of type array"}}));
+        post(addr, serde_json::json!({"kind": "core.measure", "project": "shop", "run": "req1", "meta": {"level": "error"}, "payload": {"name": "GET /cart → 500", "status": 500}}));
         post(addr, serde_json::json!({"kind": "core.exception", "project": "other", "payload": {"class": "E", "message": "elsewhere"}}));
         // Only shell commands run programs.
         assert!(glint_home(&url, &home, &[], &["hook"], read).stdout.is_empty());
@@ -310,6 +311,7 @@ async fn a_shell_command_hears_what_failed_while_it_ran_and_the_stop_guard_still
         let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
         assert!(text.contains("a program in shop failed while that command ran:") && text.contains("TypeError: discount()"), "{text}");
         assert!(!text.contains("elsewhere") && text.contains("glint_last_error"), "{text}");
+        assert!(!text.contains("GET /cart") && !text.contains("failures)"), "the 500 is the TypeError, told once: {text}");
         // Told once.
         assert!(glint_home(&url, &home, &[], &["hook"], bash).stdout.is_empty());
         // The Stop guard counts from the turn's start, not from the last command.
@@ -346,11 +348,11 @@ async fn hooks_leave_out_failures_from_another_checkout_of_the_same_repository()
         glint_home(&url, &home, &[], &["hook"], &start);
         post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "origin": {"file": format!("{other_s}/gallery.mjs"), "line": 39}, "payload": {"class": "Error", "message": "another agent's"}}));
         assert!(glint_home(&url, &home, &[], &["hook"], &bash).stdout.is_empty(), "a sibling worktree's failure is not this command's");
-        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "origin": {"file": format!("{main_s}/app.js"), "line": 7}, "payload": {"class": "TypeError", "message": "mine"}}));
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "origin": {"file": format!("{main_s}/app.js"), "line": 7}, "payload": {"class": "TypeError", "message": "mine", "context": {"log": "order 17 failed"}}}));
         let out = glint_home(&url, &home, &[], &["hook"], &bash);
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();
         let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
-        assert!(text.contains("TypeError: mine at ") && text.contains("app.js:7") && !text.contains("another agent"), "{text}");
+        assert!(text.contains("TypeError: mine, logged as \"order 17 failed\" at ") && text.contains("app.js:7") && !text.contains("another agent"), "{text}");
         let out = glint_home(&url, &home, &[], &["hook"], &stop);
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();
         let reason = v["reason"].as_str().unwrap();

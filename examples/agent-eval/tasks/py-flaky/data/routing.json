@@ -1,0 +1,10 @@
+{
+  "comment": "Warehouses per region, most preferred first. A region falls back to the next one only when the first is closed.",
+  "regions": {
+    "de": ["fra-1", "ams-2", "fra-1"],
+    "nl": ["ams-2", "fra-1"],
+    "fr": ["par-1", "fra-1", "par-1"],
+    "uk": ["lon-1", "lon-1"]
+  },
+  "closed": []
+}
