@@ -175,12 +175,18 @@ svg.i { width: var(--icon); height: var(--icon); flex: none; stroke: currentColo
 [aria-busy="true"] { cursor: progress; }
 
 /* ===================== layout and header ===================== */
-.wrap { max-width: 760px; margin: 0 auto; padding: 0 var(--sp-6); position: relative; }
+.wrap { --gutter: var(--sp-6); max-width: 760px; margin: 0 auto; padding: 0 var(--gutter); position: relative; }
 header { display: flex; align-items: center; gap: var(--sp-1); height: 56px; }
 .brand { display: flex; align-items: center; gap: var(--sp-2); font-variation-settings: "wdth" 125; font-weight: var(--fw-brand); letter-spacing: var(--tr-display); margin-right: var(--sp-1); }
 .mark { width: 18px; height: 18px; flex: none; }
 .mark path { fill: currentColor; }
 .proj-wrap { position: relative; min-width: 0; flex: 0 1 auto; }
+.more-wrap { position: relative; flex: none; }
+.menu.more-menu { left: auto; right: 0; width: 280px; }
+.menu.more-menu button { grid-template-columns: var(--icon) 1fr auto; }
+.menu.more-menu button .i { color: var(--faint); }
+.menu.more-menu kbd { justify-self: end; }
+.menu .sep { height: 1px; background: var(--line); margin: var(--sp-1) var(--sp-2); }
 .proj { display: flex; align-items: center; gap: var(--sp-0); color: var(--muted); height: var(--ctl-md); padding: 0 var(--sp-1) 0 var(--sp-2); border-radius: var(--r-md); max-width: 100%; min-width: 0;
   transition: color var(--d-fast) var(--ease-std), background-color var(--d-fast) var(--ease-std); }
 .proj:hover, .proj[aria-expanded="true"] { background: var(--hover); color: var(--text); }
@@ -381,7 +387,7 @@ body.stale .stale-note { display: inline-flex; }
 .in-proj b { font-weight: var(--fw-medium) !important; color: var(--text); }
 
 /* ===================== run head, menus ===================== */
-.run-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-4) 0 var(--sp-2); border-top: 1px solid var(--line); position: relative; }
+.run-head { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-md); padding: var(--sp-3) 0; position: relative; }
 .run-head[hidden] { display: none; }
 .run-switch { display: flex; align-items: baseline; gap: var(--sp-2); height: var(--ctl-md); padding: 0 var(--sp-2); margin-left: calc(-1 * var(--sp-2)); border-radius: var(--r-md); min-width: 0; max-width: 100%;
   align-items: center; transition: background-color var(--d-fast) var(--ease-std); }
@@ -420,7 +426,7 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 
 /* Menus: a popover card; items are rest, hover, keyboard focus (inset ring), current (selected:
    surface tint and a medium name). */
-.menu { position: absolute; top: 48px; left: calc(-1 * var(--sp-2)); z-index: 5; width: min(420px, calc(100vw - var(--sp-8))); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+.menu { position: absolute; top: 48px; left: calc(-1 * var(--sp-2)); z-index: 8; width: min(420px, calc(100vw - var(--sp-8))); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
   box-shadow: var(--e-2); padding: var(--sp-1); display: none; transform-origin: top left; }
 .menu.open { display: block; animation: pop var(--d-base) var(--ease-out); }
 #runMenu, #projMenu { max-height: min(60vh, 520px); overflow-y: auto; }
@@ -462,16 +468,37 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 .pm-fold svg { transition: transform var(--d-base) var(--ease-out); }
 .pm-fold[aria-expanded="true"] svg { transform: rotate(180deg); }
 /* Problems and Runs: two views of the open project. */
-.views { display: flex; gap: var(--sp-1); padding: var(--sp-3) 0 var(--sp-1); border-top: 1px solid var(--line); }
-.views[hidden] { display: none; }
-.views:not([hidden]) + .run-head { border-top: 0; padding-top: var(--sp-2); }
+/* The section bar: where you are in this project, one click from every other place. It sticks
+   to the top while a long page scrolls; Settings and Docs are named at its end, with a way back. */
+.sections { position: sticky; top: calc(var(--sp-0) / -2); z-index: 6; display: flex; align-items: flex-end; gap: var(--sp-2); margin: var(--sp-1) 0 0; border-bottom: 1px solid var(--line);
+  transition: background-color var(--d-fast) var(--ease-std), box-shadow var(--d-fast) var(--ease-std); }
+.sections.stuck { background: var(--bg); box-shadow: var(--e-1); margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
+.sections[hidden] { display: none; }
+.sec-tabs { display: flex; gap: var(--sp-1); min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.sec, .sec-name { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--ctl-lg); padding: 0 var(--sp-3); margin-bottom: -1px; border-bottom: 2px solid transparent;
+  font: var(--fw-medium) var(--fs-4) var(--sans); color: var(--muted); text-decoration: none; white-space: nowrap; transition: color var(--d-fast) var(--ease-std), border-color var(--d-fast) var(--ease-std); }
+.sec:hover { color: var(--text); border-bottom-color: var(--line-strong); }
+.sec[aria-current="page"], .sec-name { color: var(--text); border-bottom-color: var(--accent); }
+.sec:focus-visible { outline-offset: -2px; border-radius: var(--r-md) var(--r-md) 0 0; }
+.sec .n { font-variant-numeric: tabular-nums; color: var(--red); }
+.sections.on-page .sec[aria-current="page"] { border-bottom-color: transparent; }
+.sec-page { display: inline-flex; align-items: center; gap: var(--sp-0); margin-left: auto; flex: none; }
+.sec-page[hidden] { display: none; }
+.sec-page .sec-x { width: var(--ctl-sm); height: var(--ctl-sm); margin-bottom: var(--sp-1); }
+/* Every view shares one frame: a bar with its own controls, the body, a quiet foot that explains. */
+.view[hidden] { display: none !important; }
+.view-bar { display: flex; align-items: center; gap: var(--sp-2) var(--sp-4); flex-wrap: wrap; min-height: var(--ctl-md); padding: var(--sp-3) 0; }
+.view-sum { margin: 0; color: var(--muted); font-size: var(--fs-4); line-height: var(--lh-ui); }
+.view-sum b { color: var(--text); font-weight: var(--fw-medium); }
+.view-foot { color: var(--faint); font-size: var(--fs-3); line-height: var(--lh-ui); max-width: 68ch; margin: var(--sp-5) 0 var(--sp-16); }
+.view-foot code { font: var(--fs-2) var(--mono); background: var(--code); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 var(--sp-1); }
+.seg { display: flex; gap: var(--sp-1); }
 .vbtn { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--ctl-sm); padding: 0 var(--sp-3); border-radius: var(--r-full); color: var(--muted); font-size: var(--fs-4); font-weight: var(--fw-medium);
   transition: background-color var(--d-fast) var(--ease-std), color var(--d-fast) var(--ease-std); }
 .vbtn:hover { color: var(--text); background: var(--hover); }
 .vbtn[aria-pressed="true"] { color: var(--text); background: var(--hover); box-shadow: var(--hairline); }
 .vbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .vbtn .n { font-variant-numeric: tabular-nums; color: var(--red); }
-body.view-problems #runHead, body.view-problems #cap, body.view-problems #entries { display: none !important; }
 .problems { padding: var(--sp-1) 0 var(--sp-8); }
 .problems[hidden] { display: none; }
 .problems ol { list-style: none; margin: 0; padding: 0; }
@@ -483,8 +510,7 @@ body.view-problems #runHead, body.view-problems #cap, body.view-problems #entrie
 .prob .m .mono { font-family: var(--mono); font-size: var(--fs-2); color: var(--text); }
 .prob .cnt { color: var(--text); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
 .prob .btn { height: var(--ctl-sm); font-size: var(--fs-3); }
-.problems .none, .problems .foot { color: var(--muted); font-size: var(--fs-4); line-height: var(--lh-ui); padding: var(--sp-4) 0 0; margin: 0; }
-.problems .foot { color: var(--faint); font-size: var(--fs-3); }
+.problems .none { color: var(--muted); font-size: var(--fs-4); line-height: var(--lh-ui); padding: var(--sp-4) 0 0; margin: 0; }
 .ag-ses + .ag-ses { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
 .ag-ses .faint { color: var(--muted); font-size: var(--fs-3); }
 @keyframes pop { from { transform: translateY(-4px) scale(.985); opacity: 0; } }
@@ -741,18 +767,13 @@ dialog.confirm .row-btns { display: flex; justify-content: flex-end; gap: var(--
 @media (prefers-reduced-motion: reduce) { .palette .box, dialog.confirm[open] { animation: none; } ::view-transition-group(*) { animation: none !important; } }
 
 /* ===================== sheets: docs, settings, agents ===================== */
-.docs { position: fixed; inset: 0; z-index: 25; background: var(--bg); overflow: hidden; }
-.docs[hidden] { display: none; }
-.docs-shell { display: grid; grid-template-columns: 220px 1fr; height: 100%; }
-.docs-nav { display: flex; flex-direction: column; gap: var(--sp-0); padding: var(--sp-5) var(--sp-3); border-right: 1px solid var(--line); overflow-y: auto; }
-.docs-brand { display: flex; align-items: center; gap: var(--sp-2); font: var(--fw-semibold) var(--fs-5) var(--sans); margin: 0 var(--sp-2) var(--sp-3); }
-.docs-brand .mark { width: var(--icon); height: var(--icon); color: var(--accent); fill: currentColor; }
+.docs-shell { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: var(--sp-6); align-items: start; }
+.docs-nav { position: sticky; top: calc(var(--ctl-lg) + var(--sp-3)); max-height: calc(100vh - var(--ctl-lg) - var(--sp-6)); display: flex; flex-direction: column; gap: var(--sp-0); padding: var(--sp-4) 0 var(--sp-6); overflow-y: auto; scrollbar-width: thin; }
 .docs-nav a { color: var(--muted); text-decoration: none; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-md); font-size: var(--fs-4); transition: color var(--d-fast), background-color var(--d-fast); }
 .docs-nav a:hover { color: var(--text); background: var(--hover); }
-.docs-nav a.on { color: var(--text); background: var(--hover); font-weight: var(--fw-medium); }
-.docs-close { margin-top: auto; align-self: flex-start; }
-.docs-body { overflow-y: auto; padding: var(--sp-8) clamp(var(--sp-4), 5vw, var(--sp-16)) var(--sp-24); scroll-behavior: smooth; }
-.docs-body section { max-width: 720px; margin: 0 0 var(--sp-12); scroll-margin-top: var(--sp-5); }
+.docs-nav a[aria-current="true"] { color: var(--text); background: var(--hover); font-weight: var(--fw-medium); }
+.docs-body { min-width: 0; padding: var(--sp-4) 0 var(--sp-24); }
+.docs-body section { max-width: 720px; margin: 0 0 var(--sp-12); scroll-margin-top: calc(var(--ctl-lg) + var(--sp-5)); }
 .docs-body h1 { font: var(--fw-semibold) var(--fs-7)/var(--lh-tight) var(--sans); letter-spacing: var(--tr-display); font-variation-settings: "wdth" 108; margin: 0 0 var(--sp-3); text-wrap: balance; }
 .docs-body h2 { font: var(--fw-semibold) var(--fs-6)/var(--lh-tight) var(--sans); letter-spacing: var(--tr-tight); margin: 0 0 var(--sp-3); text-wrap: balance; }
 .docs-body h3 { font: var(--fw-semibold) var(--fs-5) var(--sans); margin: var(--sp-5) 0 var(--sp-2); }
@@ -760,7 +781,7 @@ dialog.confirm .row-btns { display: flex; justify-content: flex-end; gap: var(--
 .docs-body .lead { font-size: var(--fs-5); color: var(--muted); }
 .docs-body .aside { color: var(--muted); font-size: var(--fs-3); }
 .docs-body ul, .docs-body ol { padding-left: var(--sp-5); }
-.docs-body code, .sheet code { font: var(--fs-2) var(--mono); background: var(--code); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 var(--sp-1); }
+.docs-body code, .view-bar code { font: var(--fs-2) var(--mono); background: var(--code); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 var(--sp-1); }
 .docs-body pre { margin: var(--sp-2) 0 var(--sp-4); background: var(--code); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); overflow-x: auto; position: relative; }
 .docs-body pre code { border: 0; background: none; padding: 0; font-size: var(--fs-2); line-height: var(--lh-code); white-space: pre; }
 .docs-body pre.cmd { padding-right: var(--sp-12); }
@@ -782,22 +803,14 @@ dialog.confirm .row-btns { display: flex; justify-content: flex-end; gap: var(--
 .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .tabs button:focus-visible { outline-offset: -2px; }
 @media (max-width: 720px) {
-  .docs-shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; position: relative; }
-  .docs-nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 0; padding: var(--sp-2); white-space: nowrap; margin-right: var(--sp-24); scrollbar-width: none;
+  .docs-shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .docs-nav { position: static; max-height: none; flex-direction: row; overflow-x: auto; padding: var(--sp-3) 0; white-space: nowrap; scrollbar-width: none;
     mask-image: linear-gradient(to right, var(--mask) calc(100% - 28px), transparent); }
-  .docs-brand { display: none; }
-  /* The sections scroll sideways; Close keeps its own place at the right instead of covering them. */
-  .docs-body { border-top: 1px solid var(--line); }
-  .docs-close { position: absolute; top: var(--sp-2); right: var(--sp-2); margin: 0; white-space: nowrap; }
+  .docs-body { padding-top: var(--sp-2); border-top: 1px solid var(--line); }
 }
-.sheet { overflow-y: auto; }
-.sheet-body { max-width: 640px; margin: 0 auto; padding: var(--sp-6) var(--sp-5) var(--sp-16); }
-.sheet-head { display: flex; align-items: center; gap: var(--sp-3); height: 56px; position: sticky; top: 0; background: var(--bg); z-index: 1; }
-.sheet-head h1 { font: var(--fw-semibold) var(--fs-6) var(--sans); letter-spacing: var(--tr-tight); font-variation-settings: "wdth" 108; margin: 0; }
-.sheet-head .link { margin-left: auto; }
 .sheet-saved { font-size: var(--fs-3); color: var(--green); }
 .sheet-saved.err { color: var(--red); }
-.sheet-lead { color: var(--muted); font-size: var(--fs-4); margin: var(--sp-1) 0 var(--sp-5); max-width: 62ch; }
+.set-body { padding-bottom: var(--sp-16); }
 /* cards: the one container; never nested */
 .set-group, .ob-card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4) var(--sp-5) var(--sp-2); margin-bottom: var(--sp-4); background: var(--surface); }
 .set-group h2, .set-group h3, .ob-card h2 { font: var(--fw-semibold) var(--fs-5) var(--sans); margin: 0 0 var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); }
@@ -867,7 +880,7 @@ dialog.confirm .row-btns { display: flex; justify-content: flex-end; gap: var(--
 .fr-acts { display: flex; gap: var(--sp-1); align-items: center; justify-content: flex-end; }
 .fr-more { font-size: var(--fs-3); color: var(--muted); margin: var(--sp-2) 0; }
 /* code map: the checkout as a folder tree, fragile files marked by level (word + colour) */
-.fr-tabs { margin: 0 0 var(--sp-4); }
+
 .cm-tree, .cm-tree ul { list-style: none; margin: 0; padding: 0; }
 .cm-tree ul { padding-left: var(--sp-4); border-left: 1px solid var(--line); margin-left: var(--sp-2); }
 .cm-tree summary { list-style: none; }
@@ -967,6 +980,7 @@ details.ob-card[open] > summary { margin-bottom: var(--sp-2); }
 .gal-el { width: 100%; height: var(--sp-12); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); }
 .gal-mo { width: var(--sp-6); height: var(--sp-6); border-radius: var(--r-full); background: var(--accent); }
 .gal-cell:hover .gal-mo { transform: translateX(var(--sp-16)); }
+.gal-static .sections { position: static; }
 .gal-static .menu, .gal-static .palette, .gal-static .toast, .gal-static dialog { position: static; display: block; transform: none; opacity: 1; animation: none; }
 .gal-static .palette { display: flex; padding: var(--sp-4); background: var(--scrim); backdrop-filter: none; border-radius: var(--r-lg); }
 .gal-static dialog { margin: 0; }
@@ -976,7 +990,7 @@ ol.gal-list { margin: 0; }
 
 /* ===================== narrow and wide ===================== */
 @media (max-width: 560px) {
-  .wrap { padding: 0 var(--sp-4); }
+  .wrap { --gutter: var(--sp-4); }
   .status { padding: var(--sp-4) 0 var(--sp-3); }
   .say.down { flex-wrap: wrap; }
   .say.down .actions { width: 100%; padding-left: var(--sp-8); }
@@ -1036,6 +1050,7 @@ ol.gal-list { margin: 0; }
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7M12 16.9v.1"/></symbol>
   <symbol id="i-jump" viewBox="0 0 24 24"><path d="M5 6v5a3 3 0 0 0 3 3h11M15 10l4 4-4 4"/></symbol>
   <symbol id="i-crack" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM12 4l-2 5 4 3-3 4 1 4"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3" stroke-linecap="round"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M17 7l-2 2M9 15l-2 2"/></symbol>
 </svg>
 
@@ -1046,19 +1061,21 @@ ol.gal-list { margin: 0; }
       <div class="menu" id="projMenu" role="menu" aria-label="Projects"></div></div>
     <span class="spacer"></span>
     <span class="live" id="live" title="Connected to glintd"><svg class="mark" id="liveMark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg><span id="liveText">Live</span></span>
-    <button class="hbtn" id="fragileBtn" data-act="fragile" aria-label="Fragile code (f)" aria-keyshortcuts="f" title="Fragile code: where this project is likely to break next (f)"><svg class="i" aria-hidden="true"><use href="#i-crack"/></svg><span class="lbl" aria-hidden="true">Fragile</span></button>
-    <button class="hbtn" id="agentsBtn" data-act="agents" aria-label="Agents (g)" aria-keyshortcuts="g" title="Agents: what coding agents did with Glint (g)"><svg class="i" aria-hidden="true"><use href="#k-prompt"/></svg><span class="lbl" aria-hidden="true">Agents</span></button>
-    <button class="hbtn" id="settingsBtn" data-act="settings" aria-label="Settings (,)" aria-keyshortcuts="," title="Settings (,)"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span class="lbl" aria-hidden="true">Settings</span></button>
-    <button class="hbtn" id="docsBtn" data-act="docs" aria-label="Docs (?)" aria-keyshortcuts="?" title="Docs (?)"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg><span class="lbl" aria-hidden="true">Docs</span></button>
-    <button class="hbtn cmdk-btn" id="cmdkBtn" aria-label="Jump to a run or action (⌘K)" aria-keyshortcuts="Meta+K" title="Jump to a run or action (⌘K)"><span class="kk" aria-hidden="true">⌘K</span><svg class="i lbl" aria-hidden="true"><use href="#i-jump"/></svg><span class="lbl" aria-hidden="true">Jump to</span><kbd aria-hidden="true">⌘K</kbd></button>
+    <button class="hbtn cmdk-btn" id="cmdkBtn" aria-label="Jump to a run, section or action (⌘K)" aria-keyshortcuts="Meta+K" title="Jump to a run, section or action (⌘K)"><span class="kk" aria-hidden="true">⌘K</span><svg class="i lbl" aria-hidden="true"><use href="#i-jump"/></svg><span class="lbl" aria-hidden="true">Jump to</span><kbd aria-hidden="true">⌘K</kbd></button>
+    <div class="more-wrap"><button class="hbtn" id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu" aria-label="Settings, docs and more" title="Settings, docs and more"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
+      <div class="menu more-menu" id="moreMenu" role="menu" aria-label="Settings, docs and more"></div></div>
   </header>
 
   <main id="main">
-  <h1 class="vh">Glint</h1>
+  <h1 class="vh" id="pageTitle">Glint</h1>
   <section class="status" id="status" aria-label="Status"></section>
   <div class="vh" id="announce" aria-live="polite" aria-atomic="true"></div>
-  <div class="views" id="views" role="group" aria-label="Show in this project" hidden><button class="vbtn" data-view="problems" aria-pressed="false">Problems<span class="n" id="probN"></span></button><button class="vbtn" data-view="runs" aria-pressed="true">Runs</button></div>
+  <nav class="sections" id="sections" aria-label="Sections" hidden>
+    <div class="sec-tabs" id="secTabs"><a class="sec" data-sec="problems" href="#/" aria-keyshortcuts="p">Problems<span class="n" id="probN"></span></a><a class="sec" data-sec="runs" href="#/" aria-keyshortcuts="r">Runs</a><a class="sec" data-sec="code" href="#/" aria-keyshortcuts="f">Code</a><a class="sec" data-sec="agents" href="#/" aria-keyshortcuts="g">Agents</a></div>
+    <span class="sec-page" id="secPage" hidden><span class="sec-name" id="secPageName" aria-current="page"></span><button class="icon-btn sec-x" id="secClose" data-act="page-close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></span>
+  </nav>
 
+  <section class="view" id="runsView" aria-label="Runs" hidden>
   <div class="run-head" id="runHead">
     <button class="run-switch" id="runSwitch" aria-haspopup="menu" aria-expanded="false" aria-controls="runMenu"></button>
     <span class="sibs" id="runSibs"></span>
@@ -1069,18 +1086,23 @@ ol.gal-list { margin: 0; }
   </div>
   <p class="cap" id="cap" role="status" hidden></p>
   <ol class="entries" id="entries" aria-label="Events in this run"></ol>
-  <section class="problems" id="problemsView" aria-label="Problems in this project" hidden></section>
-  </main>
-</div>
-
-<footer class="keys" aria-label="Keyboard shortcuts"><span><kbd>⌘K</kbd>jump</span><span><kbd>/</kbd>search</span><span><kbd>j</kbd><kbd>k</kbd>move</span><span><kbd>o</kbd>open in editor</span><span><kbd>⌘C</kbd>copy row</span><span><kbd>m</kbd>mute</span><span><kbd>[</kbd><kbd>]</kbd>runs</span><span><kbd>?</kbd>docs</span><span><kbd>,</kbd>settings</span><span><kbd>f</kbd>fragile</span><span><kbd>g</kbd>agents</span></footer>
-<div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
-  <div class="box"><input id="pq" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-label="Jump to a run, or type an action" placeholder="Jump to a run, or type an action…" aria-controls="plist" autocomplete="off"><ul id="plist" role="listbox" aria-label="Runs and actions" tabindex="-1"></ul></div>
-</div>
-<div class="docs sheet" id="settings" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
-  <div class="sheet-body">
-    <div class="sheet-head"><h1 id="setTitle">Settings</h1><span class="sheet-saved" id="setSaved" aria-live="polite"></span><button class="link" data-act="settings-close">Close <kbd>esc</kbd></button></div>
-    <p class="sheet-lead">Changes apply right away and are saved to <code id="setPath">~/.glint/config.toml</code>.</p>
+  </section>
+  <section class="view problems" id="problemsView" aria-label="Problems" hidden></section>
+  <section class="view" id="fragile" aria-label="Code" hidden>
+    <div class="view-bar"><div class="seg" role="group" aria-label="Show"><button class="vbtn" data-frview="rank" aria-pressed="true">Fragile files</button><button class="vbtn" data-frview="map" aria-pressed="false">Code map</button></div></div>
+    <div id="frBody"></div>
+    <p class="view-foot">Fragile files ranks this project's files by what failed when they ran, how often they change, how many files use them and whether a test mentions them. Code map shows every file of the repository as a tree with the fragile ones marked; open a file for what it imports, what imports it and who calls each function. Coding agents read the same with <code>glint_fragile</code>, <code>glint_code_map</code> and <code>glint_callers</code>; <code>glint fragile</code> prints the ranking.</p>
+  </section>
+  <section class="view" id="agents" aria-label="Agents" hidden>
+    <div class="view-bar ag-ctl"><label>Show <span class="sel"><select id="agDays"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label>
+      <label>in <span class="sel"><select id="agProj"><option value="">every project</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label>
+      <label>Read in time within <span class="sel"><select id="agWithin"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="30">30 min</option><option value="60">60 min</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label></div>
+    <div id="agBody"></div>
+    <p class="view-foot">What coding agents did with Glint: which agents connected, what they asked for, and how soon they read a failure. Recorded on this machine only and kept as long as events. <code>glint stats</code> prints the same.</p>
+  </section>
+  <section class="view" id="settings" aria-label="Settings" hidden>
+    <div class="view-bar"><p class="view-sum">Changes apply right away and are saved to <code id="setPath">~/.glint/config.toml</code>.</p><span class="sheet-saved" id="setSaved" aria-live="polite"></span></div>
+    <div class="set-body">
     <p class="set-help" id="setLoading" role="status">Loading settings…</p>
     <section class="set-group">
       <h2>Editor</h2>
@@ -1122,34 +1144,20 @@ ol.gal-list { margin: 0; }
       <div class="set-row"><label for="s-remote_addr">Address for containers</label><div class="set-ctl"><input id="s-remote_addr" data-key="remote_addr" spellcheck="false"></div><p class="set-help">Docker on Linux: the bridge address, <code>172.17.0.1:23600</code>. Takes events only. <code>off</code> to turn it off.</p></div>
       <div class="set-row"><label for="s-db">Database file</label><div class="set-ctl"><input id="s-db" data-key="db" spellcheck="false"></div></div>
     </section>
-  </div>
+    </div>
+  </section>
+  </main>
 </div>
-<div class="docs sheet" id="agents" role="dialog" aria-modal="true" aria-labelledby="agTitle" hidden>
-  <div class="sheet-body">
-    <div class="sheet-head"><h1 id="agTitle">Agents</h1><button class="link" data-act="agents-close">Close <kbd>esc</kbd></button></div>
-    <p class="sheet-lead">What coding agents did with Glint: which agents connected, what they asked for, and how soon they read a failure. Recorded on this machine only and kept as long as events. <code>glint stats</code> prints the same.</p>
-    <div class="ag-ctl"><label>Show <span class="sel"><select id="agDays"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label>
-      <label>in <span class="sel"><select id="agProj"><option value="">every project</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label>
-      <label>A failure counts as read in time within <span class="sel"><select id="agWithin"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="30">30 min</option><option value="60">60 min</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label></div>
-    <div id="agBody">…</div>
-  </div>
-</div>
-<div class="docs sheet" id="fragile" role="dialog" aria-modal="true" aria-labelledby="frTitle" hidden>
-  <div class="sheet-body">
-    <div class="sheet-head"><h1 id="frTitle">Fragile code</h1><button class="link" data-act="fragile-close">Close <kbd>esc</kbd></button></div>
-    <p class="sheet-lead">Where this project is most likely to break next: its files ranked by what failed when they ran, how often they change, how many files use them and whether a test mentions them. <b>Code map</b> shows every file of the repository as a tree with the fragile ones marked; open a file for what it imports, what imports it and who calls each function. Coding agents read the same with <code>glint_fragile</code>, <code>glint_code_map</code> and <code>glint_callers</code>; <code>glint fragile</code> prints the ranking.</p>
-    <div class="ag-ctl"><label>Project <span class="sel"><select id="frProj"></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label></div>
-    <div class="tabs fr-tabs" role="tablist" aria-label="View"><button role="tab" data-frview="rank" aria-selected="true">Ranking</button><button role="tab" data-frview="map" aria-selected="false">Code map</button></div>
-    <div id="frBody">…</div>
-  </div>
+
+<footer class="keys" aria-label="Keyboard shortcuts"><span><kbd>⌘K</kbd>jump</span><span><kbd>p</kbd><kbd>r</kbd><kbd>f</kbd><kbd>g</kbd>sections</span><span><kbd>/</kbd>search</span><span><kbd>j</kbd><kbd>k</kbd>move</span><span><kbd>o</kbd>open in editor</span><span><kbd>m</kbd>mute</span><span><kbd>[</kbd><kbd>]</kbd>runs</span><span><kbd>,</kbd>settings</span><span><kbd>?</kbd>docs</span><span><kbd>esc</kbd>back</span></footer>
+<div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+  <div class="box"><input id="pq" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-label="Jump to a run, or type an action" placeholder="Jump to a run, or type an action…" aria-controls="plist" autocomplete="off"><ul id="plist" role="listbox" aria-label="Runs and actions" tabindex="-1"></ul></div>
 </div>
 <!-- docs:start (generated by ui/docs/build.py; edit there) -->
-<div class="docs" id="docs" role="dialog" aria-modal="true" aria-labelledby="docsTitle" hidden>
+<section class="view docs" id="docs" aria-label="Docs" hidden>
   <div class="docs-shell">
     <nav class="docs-nav" aria-label="Documentation">
-      <div class="docs-brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg><span id="docsTitle">Glint docs</span></div>
       <a href="#d-start">Start</a><a href="#d-api">Methods</a><a href="#d-nocode">With no code</a><a href="#d-wp">WordPress</a><a href="#d-docker">Docker and remote</a><a href="#d-laravel">Laravel</a><a href="#d-django">Django</a><a href="#d-flask">Flask and FastAPI</a><a href="#d-express">Express</a><a href="#d-next">Next.js</a><a href="#d-vite">Vite</a><a href="#d-tree">Call tree</a><a href="#d-expect">glint expect</a><a href="#d-agents">Coding agents</a><a href="#d-cli">Command line</a><a href="#d-app">This window</a><a href="#d-config">Settings and data</a><a href="#d-secrets">Secrets</a><a href="#d-langs">Other languages</a><a href="#d-help">When something is off</a>
-      <button class="link docs-close" data-act="docs-close">Close <kbd>esc</kbd></button>
     </nav>
     <article class="docs-body"><section id="d-start">
 <h1>Glint shows what your programs did</h1>
@@ -1413,11 +1421,11 @@ export default { plugins: [glint()] };</code></pre>
 <tr><td><code>glint_fragile</code>, <code>glint_code_map</code>, <code>glint_callers</code></td><td>the project's files most likely to break next, and why; the folder tree with them marked; who calls a function and what it calls</td></tr>
 </table>
 <h3>Fragile code</h3>
-<p>Press <kbd>F</kbd> for the files of this project most likely to break next. Glint ranks them by what failed when they ran (where a failure broke counts most, then the files on its stack, recent ones more than old ones), slow queries, how often git says they changed in 90 days, how many other files use them, and whether any test mentions them. Each row says why in words; <b>Last failure</b> opens the newest failure, the arrow opens the file in your editor. <b>Code map</b> shows the same evidence as a tree of every file in the repository: <i>high</i> where something broke, <i>medium</i> on a failing stack, with slow queries or a very high score, <i>low</i> for files that change a lot, are used widely or have no test. Click a file for its reasons, what it imports, what imports it and each function's callers and callees; every name is a link. Glint parses with tree-sitter (Rust, Python, JavaScript, TypeScript, PHP, Go, Java, Kotlin, Scala, C#, C, C++, Ruby, Swift, Elixir, Lua, Bash), re-reads only files that changed, and keeps the index in <code>~/.glint/index</code>. Glint reads the git checkout that your events point into, only on this machine; nothing is sent anywhere. Agents ask with <code>glint_fragile</code>, and when a session starts Claude Code hears the top files if one of them failed.</p>
+<p>Press <kbd>F</kbd> (or open <b>Code</b> in the section bar) for the files of this project most likely to break next. Glint ranks them by what failed when they ran (where a failure broke counts most, then the files on its stack, recent ones more than old ones), slow queries, how often git says they changed in 90 days, how many other files use them, and whether any test mentions them. Each row says why in words; <b>Last failure</b> opens the newest failure, the arrow opens the file in your editor. <b>Code map</b> shows the same evidence as a tree of every file in the repository: <i>high</i> where something broke, <i>medium</i> on a failing stack, with slow queries or a very high score, <i>low</i> for files that change a lot, are used widely or have no test. Click a file for its reasons, what it imports, what imports it and each function's callers and callees; every name is a link. Glint parses with tree-sitter (Rust, Python, JavaScript, TypeScript, PHP, Go, Java, Kotlin, Scala, C#, C, C++, Ruby, Swift, Elixir, Lua, Bash), re-reads only files that changed, and keeps the index in <code>~/.glint/index</code>. Glint reads the git checkout that your events point into, only on this machine; nothing is sent anywhere. Agents ask with <code>glint_fragile</code>, and when a session starts Claude Code hears the top files if one of them failed.</p>
 <pre class="code cmd"><code data-lang="bash">glint fragile</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <pre class="code cmd"><code data-lang="bash">glint fragile app/services/pricing.py</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <h3>Does the agent use it?</h3>
-<p>Glint keeps a log of what agents do with it: each MCP tool call (which agent, which tool, how long, how big the answer, whether it showed a failure) and each hook action (context given, stop guard fired, then fixed or explained). The log stays in Glint's database on this machine and is deleted with the events. Press <kbd>G</kbd> for the Agents view: per day and project, which agents connected, their calls by tool, how many failures an agent read and how soon; then the sessions by project, each with the events it was shown and a way to open it. In a run, a failure an agent read says <code>read by Claude Code 14:02</code>; other rows say it when you open them.</p>
+<p>Glint keeps a log of what agents do with it: each MCP tool call (which agent, which tool, how long, how big the answer, whether it showed a failure) and each hook action (context given, stop guard fired, then fixed or explained). The log stays in Glint's database on this machine and is deleted with the events. Press <kbd>G</kbd> (or open <b>Agents</b> in the section bar): per day and project, which agents connected, their calls by tool, how many failures an agent read and how soon; then the sessions by project, each with the events it was shown and a way to open it. In a run, a failure an agent read says <code>read by Claude Code 14:02</code>; other rows say it when you open them.</p>
 <pre class="code cmd"><code data-lang="bash">glint stats --days 7</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <p>prints the same numbers. <code>examples/agent-eval</code> has a small experiment that has Claude Code fix seeded bugs with and without Glint and compares turns, time and success.</p>
 <p>To set it up by hand:</p>
@@ -1439,23 +1447,22 @@ export default { plugins: [glint()] };</code></pre>
 </table>
 </section><section id="d-app">
 <h2>Using this window</h2>
-<p>The top line covers every project: it says what failed and where, which program waits for you, or that all is quiet everywhere. When more than one thing needs you, it says how many and lists the rest under it; the open run's own failure always comes first. Show opens a failure in its run, Dismiss marks it seen without opening it, and a failure in another project opens there with a way back. A paused program waits until you answer: Answer shows what it asks and what it sent, then Continue, or Stop, which asks first. Twelve identical failures are one line that says "12 times"; a coding agent's own failed tool calls never show up there. Below it, a project has two views. <b>Problems</b> groups its failures by signature (an exception's class and the line of your code it came from, else the message with its numbers left out), each with how often, in how many runs, when first and last seen, and Open latest. <b>Runs</b> shows one run at a time, the newest by when its last event happened, named by what it did (<code>POST /checkout</code>); the run menu groups them into requests, jobs and workers, scripts and tests, and browser pages.</p>
-<p>A project is a git repository, with all its worktrees. The project menu lists projects active this week, then older ones, each with its open problems and last activity; pin one to keep it on top, hide it, or clear it to delete its events. Folders outside any repository are under Elsewhere at the bottom, folded; a web server that served a site and its subfolder (WordPress and its <code>wp-admin</code>) is one project. Projects with only agent sessions are in the Agents view.</p><p> Switch runs and projects with the menus at the top or with <kbd>⌘K</kbd>; next to the run's name, Previous opens the run before it of the same request or script, to compare a failing run with one that passed.</p>
+<p>The top line covers every project: it says what failed and where, which program waits for you, or that all is quiet everywhere. When more than one thing needs you, it says how many and lists the rest under it; the open run's own failure always comes first. Show opens a failure in its run, Dismiss marks it seen without opening it, and a failure in another project opens there with a way back. A paused program waits until you answer: Answer shows what it asks and what it sent, then Continue, or Stop, which asks first. Twelve identical failures are one line that says "12 times"; a coding agent's own failed tool calls never show up there, and neither do failures of folders under Elsewhere unless you are looking at one. Below it, the section bar holds the project's four views. <b>Problems</b> groups its failures by signature (an exception's class and the line of your code it came from, else the message with its numbers left out), each with how often, in how many runs, when first and last seen, and Open latest. <b>Runs</b> shows one run at a time, the newest by when its last event happened, named by what it did (<code>POST /checkout</code>); the run menu groups them into requests, jobs and workers, scripts and tests, and browser pages. <b>Code</b> ranks the files most likely to break next and shows the repository as a code map. <b>Agents</b> shows what coding agents did with Glint. Settings and these docs open from the menu at the top right (or <kbd>,</kbd> and <kbd>?</kbd>) in the same frame, named at the end of the section bar; <kbd>esc</kbd> or its close button goes back to where you were. Every place has its own address, such as <code>#/project/shop/problems</code>, so the browser's back and forward buttons and bookmarks work.</p>
+<p>A project is a git repository, with all its worktrees. The project menu lists projects active this week, then older ones, each with its open problems and last activity; pin one to keep it on top, hide it, or clear it to delete its events. Folders outside any repository are under Elsewhere at the bottom, folded. Throwaway inline code run inside a repository (a heredoc piped into <code>python3 -</code>, <code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is not that repository's program: its events go to <b>inline code</b> under Elsewhere; a web server that served a site and its subfolder (WordPress and its <code>wp-admin</code>) is one project. Projects with only agent sessions are in the Agents view.</p><p> Switch runs and projects with the menus at the top or with <kbd>⌘K</kbd>; next to the run's name, Previous opens the run before it of the same request or script, to compare a failing run with one that passed.</p>
 <table class="ref">
 <tr><td><kbd>⌘K</kbd></td><td>jump to a run, project or action; it also finds what events say, in every project, and opens a match in its run</td></tr>
 <tr><td><kbd>E</kbd>, <kbd>C</kbd></td><td>show the failure on top; answer the paused program on top</td></tr>
-<tr><td><kbd>F</kbd></td><td>fragile code: where this project is likely to break next</td></tr>
-<tr><td><kbd>G</kbd></td><td>what coding agents did with Glint</td></tr>
+<tr><td><kbd>P</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>G</kbd></td><td>Problems, Runs, Code (fragile files and the code map), Agents</td></tr>
 <tr><td><kbd>/</kbd></td><td>search this run, this project or every project (the menu in the search field): words, <code>kind:sql</code>, <code>level:warn</code>. Words also match inside values: opening a match unfolds the value to it. A big value has a path field: type <code>orders[3].sku</code> to go there</td></tr>
 <tr><td><kbd>j</kbd> <kbd>k</kbd>, <kbd>[</kbd> <kbd>]</kbd></td><td>move between events (the arrow keys do too), between runs</td></tr>
 <tr><td><kbd>o</kbd>, <kbd>⌘C</kbd></td><td>open the focused event's file in your editor; copy the event as text</td></tr>
 <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>fold or unfold what happened inside the focused event</td></tr>
-<tr><td><kbd>?</kbd>, <kbd>,</kbd></td><td>these docs, Settings</td></tr>
+<tr><td><kbd>?</kbd>, <kbd>,</kbd>, <kbd>esc</kbd></td><td>these docs, Settings, and back to the section you came from</td></tr>
 </table>
 <p>Click an event to open it: values as foldable JSON, the code around a failing line, the stack. Click a <code>file:line</code> to open it in your editor. In the desktop app, <kbd>⌥⌘G</kbd> shows and hides the window from anywhere, and the menu-bar spark turns red on a failure of a program, never on an agent's own tool error (its menu names the run and counts today's failures), amber when a program waits, and is struck through when glintd is not running. If glintd stops, this window says so, marks what it shows as out of date, and picks up again when glintd is back.</p>
 </section><section id="d-config">
 <h2>Settings and data</h2>
-<p>Open Settings with <kbd>,</kbd> or the gear at the top. There you choose how long events are kept and how many, which editor files open in, and whether coding agents hear about failures. Changes apply right away and are saved to <code>~/.glint/config.toml</code>, which you can also edit by hand. An environment variable with the same name (<code>GLINT_KEEP_DAYS</code>, <code>GLINT_EDITOR</code>, …) wins over both, and Settings shows which ones are set that way.</p>
+<p>Open Settings with <kbd>,</kbd> or the menu at the top right. There you choose how long events are kept and how many, which editor files open in, and whether coding agents hear about failures. Changes apply right away and are saved to <code>~/.glint/config.toml</code>, which you can also edit by hand. An environment variable with the same name (<code>GLINT_KEEP_DAYS</code>, <code>GLINT_EDITOR</code>, …) wins over both, and Settings shows which ones are set that way.</p>
 <p>By default Glint keeps 7 days and at most 100,000 events. Every 10 minutes it deletes older ones and the database file shrinks with them. The database also stays under 500 MB: glintd checks every 10 seconds and deletes the oldest events when it is crossed. <span id="docsData"></span></p>
 <p>Crashes of system tools are left out: an exception whose every frame is system code (Homebrew, <code>/usr</code>, <code>/System</code>, <code>/Library</code>, interpreter installations) is a tool crashing on its own. Turn on <b>Record crashes of system tools</b> to keep them (<code>system_crashes</code>, <code>GLINT_SYSTEM_CRASHES</code>). A script of yours that fails inside the standard library is always recorded, in your project.</p>
 <p>Everything lives in <code>~/.glint</code>: the database, the settings, the SDK copies and <code>glintd.log</code>.</p>
@@ -1503,7 +1510,7 @@ export default { plugins: [glint()] };</code></pre>
 </table>
 </section></article>
   </div>
-</div>
+</section>
 <!-- docs:end -->
 <div class="toast" id="toast" role="status"></div>
 <dialog class="confirm" id="confirm" aria-labelledby="confirmTitle" aria-describedby="confirmText">
@@ -2145,9 +2152,16 @@ const failSig = e => [canon(e.project), e.kind, e.kind === "core.exception" ? e.
 /* Failures not seen yet, one per problem (its newest) and per run. The open run's own comes first,
    so the status never talks about another run while this one failed; then this project's; then the
    newest. Twelve identical failures are one line that says "12 times". */
+/* A folder elsewhere (inline code, a scratch folder, a system tool): its failures do not take the
+   status line, unless it is the project you are looking at. */
+function quietProject(p) {
+  const c = canon(p); if (c === S.project) return false;
+  const k = S.projectInfo.find(x => x.project === c)?.kind;
+  return k === "elsewhere" || k === "system" || c === "inline code";
+}
 function failItems() {
   const runs = new Set(), sigs = new Set(), out = [];
-  for (let i = S.fails.length - 1; i >= 0; i--) { const f = S.fails[i], k = failSig(f); if (S.ack.has(f.id) || runs.has(f.run) || sigs.has(k)) continue; runs.add(f.run); sigs.add(k); out.push(f); }
+  for (let i = S.fails.length - 1; i >= 0; i--) { const f = S.fails[i], k = failSig(f); if (S.ack.has(f.id) || runs.has(f.run) || sigs.has(k) || quietProject(f.project)) continue; runs.add(f.run); sigs.add(k); out.push(f); }
   const rank = f => f.run === S.run ? 0 : canon(f.project) === S.project ? 1 : 2;
   return out.sort((a, b) => rank(a) - rank(b) || (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
 }
@@ -2358,18 +2372,138 @@ async function loadProblems() {
   try { const r = await api(`/v1/problems?project=${encodeURIComponent(p)}&limit=100`); if (p === S.project) S.problems = r.problems; }
   catch (err) { if (/not found/i.test(err.message)) S.problems = null; else throw err; } // an older glintd
 }
-function setView(v) { S.view = v === "problems" ? "problems" : "runs"; store.set("view", S.view); render(); }
-function views() {
-  const ok = S.problems !== null && S.loaded && !!S.project && !S.offline;
-  $("views").hidden = !ok;
-  const v = ok ? S.view : "runs";
-  document.body.classList.toggle("view-problems", v === "problems");
-  $("problemsView").hidden = v !== "problems";
-  $("views").querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+/* ---------------- navigation ----------------
+   One frame for every place: the project's four sections in the section bar (Problems, Runs, Code,
+   Agents) and the app's two pages (Settings, Docs), shown in the same frame and named at the end
+   of the bar with a way back. Every place has an address (#/project/shop/problems,
+   #/project/shop/runs/<run>, #/project/shop/code/map, #/settings, #/docs/d-secrets), so back and
+   forward, reloads and links work. Going to another place adds a history entry; switching runs,
+   or the code view's tab, replaces it. */
+const SECTIONS = ["problems", "runs", "code", "agents"], PAGES = { settings: "Settings", docs: "Docs" };
+const SEC_NAME = { problems: "Problems", runs: "Runs", code: "Code", agents: "Agents" };
+const VIEW_EL = { problems: "problemsView", runs: "runsView", code: "fragile", agents: "agents", settings: "settings", docs: "docs" };
+if (!SECTIONS.includes(S.view)) S.view = "runs";
+S.page = null; S.pageArg = "";
+const here = () => S.page || S.view;
+const CUR_TAB = '.sec[aria-current="page"]';
+const safeDecode = x => { try { return decodeURIComponent(x); } catch { return x; } };
+function routeOf() {
+  if (S.page) return `#/${S.page}${S.pageArg ? "/" + S.pageArg : ""}`;
+  if (!S.project) return "#/";
+  const sub = S.view === "runs" && S.run ? "/" + encodeURIComponent(S.run) : S.view === "code" && frView === "map" ? "/map" : "";
+  return `#/project/${encodeURIComponent(S.project)}/${S.view}${sub}`;
+}
+function parseRoute(h) {
+  let m = /^#\/project\/([^/]+)(?:\/([a-z]+))?(?:\/(.+))?$/.exec(h || "");
+  if (m) return { project: safeDecode(m[1]), section: SECTIONS.includes(m[2]) ? m[2] : null, arg: m[3] ? safeDecode(m[3]) : "" };
+  m = /^#\/(settings|docs)(?:\/([\w-]+))?$/.exec(h || "");
+  return m ? { page: m[1], arg: m[2] || "" } : null;
+}
+let lastHash = "";
+const curHash = () => location.hash || "#/";
+function writeHash(push) {
+  const h = routeOf(); if (h === curHash()) { lastHash = h; return; }
+  const url = h === "#/" ? location.pathname + location.search : h;
+  if (push) history.pushState({ glint: 1 }, "", url); else history.replaceState(history.state, "", url);
+  lastHash = h;
+}
+/* Kept current after every draw: a run opened, a project picked for you, the code view's tab. */
+function syncHash() { if ((S.loaded || S.page) && !S.switching) writeHash(false); }
+/* A section of this project; from a page it closes the page. */
+function goSection(sec) {
+  if (!SECTIONS.includes(sec) || !S.project) return;
+  if (!S.page && S.view === sec) return;
+  S.page = null; S.view = sec; store.set("view", sec);
+  writeHash(true); render();
+}
+/* Settings or Docs, in the same frame. Opening the one already shown draws it again. */
+function openPage(page, arg = "") {
+  arg = String(arg || "").replace(/^#/, "");
+  if (S.page === page) { S.pageArg = arg || S.pageArg; enterView(page, true); writeHash(false); return; }
+  // From one page to the other replaces it: closing either goes back to the section.
+  const fromPage = !!S.page;
+  if (!fromPage) rememberOpener(page); else opener.set(page, opener.get(S.page));
+  S.page = page; S.pageArg = arg; enteredKey = "";
+  writeHash(!fromPage); draw(); enterView(page, true);
+}
+/* Back to the section you came from: the browser's back when this page was opened here. */
+function closePage() {
+  if (!S.page) return;
+  const page = S.page;
+  if (history.state?.glint && parseRoute(curHash())?.page === page && lastBack()) { history.back(); return; }
+  S.page = null; S.pageArg = ""; writeHash(false); draw(); restoreFocus(page, CUR_TAB);
+}
+// Only step back when the entry before is one of ours (it is, when this page was pushed here).
+const lastBack = () => history.length > 1;
+/* What the address says, applied: on load, back and forward, a typed or followed link. */
+function applyRoute() {
+  const h = curHash(); if (h === lastHash) return; lastHash = h;
+  const r = parseRoute(h); if (!r) return;
+  if (r.page) {
+    const was = S.page; S.page = r.page; S.pageArg = r.arg;
+    if (was !== r.page) { enteredKey = ""; draw(); } else enterView(r.page, false);
+    return;
+  }
+  const closing = S.page; S.page = null; S.pageArg = "";
+  if (r.section) { S.view = r.section; store.set("view", r.section); }
+  if (r.section === "code") frView = r.arg === "map" ? "map" : "rank";
+  const run = r.section === "runs" && r.arg ? r.arg : null;
+  if (canon(r.project) !== S.project) return goProject(canon(r.project), run, false, true);
+  if (run && run !== S.run && S.runs.some(x => x.run === run)) return goRun(run);
+  render();
+  if (closing) requestAnimationFrame(() => restoreFocus(closing, CUR_TAB));
+}
+addEventListener("popstate", applyRoute);
+addEventListener("hashchange", applyRoute);
+/* Opening an event, a run or a problem shows Runs. */
+function toRuns() { if (S.page || S.view !== "runs") { S.page = null; S.view = "runs"; store.set("view", "runs"); writeHash(true); } }
+let enteredKey = "";
+/* The section bar and which view shows; a view that loads its own data does so when it is entered
+   or its project changes. */
+function sections(empty) {
+  const v = empty && !S.page ? "runs" : here();
+  for (const [k, id] of Object.entries(VIEW_EL)) $(id).hidden = k !== v;
+  document.body.dataset.view = v;
+  const bar = $("sections"), proj = !!S.project && !empty && !S.offline;
+  bar.hidden = !proj && !S.page; $("secTabs").hidden = !proj;
+  bar.classList.toggle("on-page", !!S.page);
+  bar.querySelectorAll("[data-sec]").forEach(a => {
+    const sec = a.dataset.sec;
+    a.href = `#/project/${encodeURIComponent(S.project || "")}/${sec}`;
+    if (sec === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
   const n = S.problems?.length || 0;
   $("probN").textContent = n ? n.toLocaleString() : "";
-  $("views").querySelector('[data-view="problems"]').setAttribute("aria-label", n ? `Problems, ${n}` : "Problems");
+  bar.querySelector('[data-sec="problems"]').setAttribute("aria-label", n ? `Problems, ${n}` : "Problems");
+  $("secPage").hidden = !S.page;
+  if (S.page) {
+    const back = S.project && !empty ? SEC_NAME[S.view] : "Glint";
+    $("secPageName").textContent = PAGES[S.page];
+    $("secClose").setAttribute("aria-label", `Close ${PAGES[S.page]}, back to ${back}`); $("secClose").title = `Back to ${back} (esc)`;
+  }
+  $("pageTitle").textContent = S.page ? `Glint ${PAGES[S.page].toLowerCase()}` : `${SEC_NAME[v]}${S.project ? " in " + S.project : ""}`;
   if (v === "problems") drawProblems();
+  const key = `${v}|${PAGES[v] ? "" : S.project}|${S.loaded}`;
+  if (key !== enteredKey && (S.loaded || PAGES[v])) { enteredKey = key; enterView(v, false); }
+}
+function enterView(v, focus) {
+  if (v === "code") drawFragile();
+  else if (v === "agents") showAgents();
+  else if (v === "settings") showSettings(focus);
+  else if (v === "docs") showDocs(S.pageArg, focus);
+}
+/* Sticks to the top while a long page scrolls: then it gets a background of its own. */
+new IntersectionObserver(([en]) => $("sections").classList.toggle("stuck", en.intersectionRatio < 1 && en.boundingClientRect.top < 1), { threshold: [1] }).observe($("sections"));
+$("sections").addEventListener("click", ev => {
+  const a = ev.target.closest("[data-sec]");
+  if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return;
+  ev.preventDefault(); goSection(a.dataset.sec);
+});
+/* The menu at the top right: the app's pages and the things you do once in a while. */
+function moreMenu() {
+  const it = (act, ico, label, key, cur) => `<button role="menuitem" tabindex="-1" data-act="${act}"${cur ? ' aria-current="true"' : ""}><svg class="i" aria-hidden="true"><use href="#${ico}"/></svg><span>${label}</span>${key ? `<kbd aria-hidden="true">${key}</kbd>` : "<span></span>"}</button>`;
+  $("moreMenu").innerHTML = it("settings", "i-gear", "Settings", ",", S.page === "settings") + it("docs", "i-help", "Docs", "?", S.page === "docs")
+    + `<div class="sep" role="separator"></div>` + it("setup", "i-spark", "Set up this Mac") + it("report", "i-copy", "Save diagnostics report") + it("sample", "i-run", "Show me an example run");
 }
 function probRow(p) {
   const at = p.file ? `<span class="mono">${esc(base(p.file))}${p.line ? ":" + p.line : ""}</span> · ` : "";
@@ -2384,9 +2518,9 @@ function drawProblems() {
   const key = JSON.stringify([S.project, list.map(p => [p.signature, p.count, p.last])]);
   if (key === probKey && el.children.length) return;
   probKey = key;
-  el.innerHTML = list.length
-    ? `<ol>${list.map(probRow).join("")}</ol><p class="foot">Failures with the same signature are one problem: an exception's class and the line of your code it came from, or a message with its numbers left out, and where it was reported. Last 7 days; agents' own tool errors are not counted.</p>`
-    : `<p class="none">No problems in ${esc(S.project)} in the last 7 days. Failures of its runs are grouped here by what failed and where.</p>`;
+  const sum = `<div class="view-bar"><p class="view-sum">${list.length ? `<b>${plural(list.length, "problem")}</b> in ${esc(S.project)}` : `No problems in ${esc(S.project)}`} · last 7 days</p></div>`;
+  el.innerHTML = sum + (list.length ? `<ol>${list.map(probRow).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`)
+    + `<p class="view-foot">Failures with the same signature are one problem: an exception's class and the line of your code it came from, or a message with its numbers left out, and where it was reported. Agents' own tool errors are not counted, and inline code run here (a heredoc, <code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is under Elsewhere, in inline code.</p>`;
 }
 
 /* ---------------- the list ---------------- */
@@ -2442,7 +2576,7 @@ function entries() {
   const searching = tokens.length > 0;
   if (searching) list.forEach(e => { e.depth = 0; e.kidCount = 0; }); else list = treeOrder(list);
   if (!list.length) return setList(S.q ? `<li class="empty">Nothing in ${esc(runTitle(S.run))} matches “${esc(S.q)}”. <button class="link" data-act="clearq">Clear search</button> <button class="link" data-act="scope" data-scope="project">Search all of ${esc(S.project)}</button></li>`
-    : rb ? `<li class="empty">${esc(agentName(rb.agent))} has not read anything in this run.</li>` : mutedN ? `<li class="empty">Every event in this run is muted.</li>` : `<li class="empty">This run has no events yet.</li>`, chip);
+    : rb ? `<li class="empty">${esc(agentName(rb.agent))} has not read anything in this run.</li>` : mutedN ? `<li class="empty">Every event in this run is muted.</li>` : S.runs.some(r => r.run === S.run) ? `<li class="empty">This run has no events left: they were deleted. <button class="link" data-act="newest-run">Open the newest run</button></li>` : `<li class="empty">No run is open. <button class="link" data-act="newest-run">Open the newest run</button></li>`, chip);
   // The bars measure from the start of the loaded run. The span grows in steps of a quarter, so a
   // live event that ends a little later does not move every bar.
   let t0 = Infinity, t1 = -Infinity;
@@ -2784,15 +2918,19 @@ let raf = 0;
 function render() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); }); }
 function draw() {
   projMenu();
-  if (S.loaded && !S.runs.length && !S.offline && !S.switching && !S.problems?.length) { $("runHead").hidden = true; $("views").hidden = true; $("problemsView").hidden = true; document.body.classList.remove("view-problems"); onboarding(); chrome(); return; }
+  const empty = S.loaded && !S.runs.length && !S.offline && !S.switching && !S.problems?.length;
+  sections(empty);
+  if (empty) { $("runHead").hidden = true; onboarding(); chrome(); syncHash(); return; }
+  // Never an empty selection: a run that is not listed and has nothing loaded (an address to a run
+  // that is gone, a run of another project) gives way to the newest run.
+  if (S.loaded && !S.switching && !S.offline && S.runs.length && !S.raw.length && (!S.run || S.run !== S.wantRun) && !S.runs.some(r => r.run === S.run)) { goRun(S.runs[0].run); return; }
   status(); runHead(); if (S.switchSlow) $("runHead").hidden = true;
-  views();
   // The list is the costly part (a few hundred rows): draw it only when something it shows changed,
   // not for every event of another run.
   const key = JSON.stringify([S.run, S.ver, S.entries.length, S.q, S.rowCap, [...S.open], [...S.collapsed], S.full.size, [...S.tableRows], S.loadingEarlier, S.moreEvents, S.pauses.map(p => p.id), S.editor, S.loaded, S.switchSlow, S.scope, S.hits && [S.hits.key, S.hits.loading, S.hits.events.length], S.reads.size, S.runInfo.size]);
   if (key !== listKey || !$("entries").children.length) { listKey = key; entries(); }
   revealInPanes();
-  chrome();
+  chrome(); syncHash();
 }
 let listKey = "";
 const FAV = { fail: "#e5484d", pause: "#e0a23c", calm: "#a8d63a", idle: "#8a8f9c", down: "#8a8f9c" };
@@ -2839,7 +2977,9 @@ async function loadRuns() {
   S.runs = keep && canon(keep.project) === p ? [...runs, keep] : runs;
   // An agent session opened from Agents is not a program run: it is listed while it is open.
   if (S.extraRun && S.extraRun.run === S.run && !S.runs.some(r => r.run === S.run)) S.runs = [...S.runs, S.extraRun];
-  if (!S.runs.some(r => r.run === S.run) && S.run !== S.wantRun) S.run = S.runs[0]?.run || null;
+  // The run asked for stays (an address, a status line: loadRun checks it has events); with none
+  // asked for, the newest. (A null wantRun is "none", not a run to keep.)
+  if (!S.runs.some(r => r.run === S.run) && (!S.run || S.run !== S.wantRun)) S.run = S.runs[0]?.run || null;
 }
 /* Names for runs of other projects (the status line and search results talk about them). */
 const knownAt = new Map();
@@ -2857,6 +2997,10 @@ async function loadRun() {
   if (!run) { S.entries = []; S.raw = []; S.moreEvents = false; rowCache.clear(); return; }
   const { events } = await api(`/v1/events?run=${encodeURIComponent(run)}&limit=${EVENTS_PAGE}`);
   if (run !== S.run || g !== S.gen) throw new Stale();
+  // A run asked for by an address or a status line that has no events here (deleted, another
+  // project's, never stored): open the newest run instead of an empty one.
+  const elsewhere = events.length && canon(events[0].project) !== S.project && !S.runs.some(r => r.run === run);
+  if ((!events.length || elsewhere) && S.runs.length && !S.runs.some(r => r.run === run)) { S.run = S.runs[0].run; S.wantRun = null; return loadRun(); }
   S.raw = events; S.moreEvents = events.length >= EVENTS_PAGE;
   foldAll(events);
   // A run opened from search may be older than the newest runs listed: list it too.
@@ -2944,7 +3088,7 @@ function onEvent(e) {
   if (e.project && !S.projectInfo.some(p => p.project === e.project || p.includes?.includes(e.project)) && !projTimer) projTimer = setTimeout(() => { projTimer = null; loadProjects().then(render).catch(() => {}); }, 2000);
   if (e.kind === "ctl.pause" || e.kind === "ctl.resume") api("/v1/ctl").then(r => { S.pauses = r.pauses; knowRuns([S.pauses[0]?.project]).then(n => n && render()); render(); }).catch(() => {});
   // Failures of every project reach the status line.
-  if (isFail(e)) { S.fails.push(e); pickFail(); announceFailure(e); if (!inProject) knowRuns([e.project]).then(n => n && render()); }
+  if (isFail(e)) { S.fails.push(e); pickFail(); if (!quietProject(e.project)) announceFailure(e); if (!inProject) knowRuns([e.project]).then(n => n && render()); }
   // The run list is refreshed at most once a second, however busy the stream (an agent's hooks
   // alone send several events a second).
   if (inProject && !runsTimer && (e.origin?.lang !== "agent" || e.run === S.run)) runsTimer = setTimeout(() => { runsTimer = null; const prev = S.run; Promise.all([loadRuns().then(() => prev !== S.run ? loadRun() : null), loadProblems()]).then(render).catch(() => {}); }, 1000);
@@ -2997,6 +3141,7 @@ function openAnswer(id, focus) {
 async function openEvent(e, q) {
   if (!e) return;
   closeSearch(true);
+  if (!e.project || canon(e.project) === S.project) toRuns();
   if (e.project && canon(e.project) !== S.project) await goProject(canon(e.project), e.run, true);
   else if (S.run !== e.run) await goRun(e.run);
   if (S.run !== e.run) return; // the user went elsewhere meanwhile
@@ -3057,10 +3202,15 @@ async function goRun(id) {
 function stepRun(d) { const o = S.runs.map(r => r.run), i = o.indexOf(S.run); if (o.length) goRun(o[(i + d + o.length) % o.length]); }
 /* `away`: opened from the status line (a failure or a pause in another project). The status line
    then offers the way back to where you were. */
-async function goProject(p, run, away) {
+async function goProject(p, run, away, fromRoute) {
   S.cameFrom = away && S.project && S.project !== p ? { project: S.project, run: S.run, to: p } : null;
+  const left = S.page;
+  if (!fromRoute) S.page = null;
   S.gen++; S.project = p; store.set("project", p); S.runLimit = RUNS_PAGE;
   S.run = S.wantRun = run || attentionRun(p); S.q = ""; S.hits = null; document.body.classList.remove("searching"); $("q").value = "";
+  if (run) { S.view = "runs"; store.set("view", "runs"); }
+  if (!fromRoute) writeHash(true);
+  if (left && !S.page) requestAnimationFrame(() => restoreFocus(left, "projBtn"));
   const g = busy(p); draw();
   await loadAll();
   if (g === S.gen) S.wantRun = null;
@@ -3087,8 +3237,11 @@ document.addEventListener("click", ev => {
   const fold = ev.target.closest(".tree .fold"); // a folded node's preview unfolds it, like its brace
   if (fold) { fold.previousElementSibling.click(); return; }
   if (ev.target.closest('a[data-act="start-glintd"]')) { toast("Starting glintd…"); return; } // the app handles the link
+  const dl = ev.target.closest('a[href^="#d-"]'); // a link inside the docs
+  if (dl) { ev.preventDefault(); return openPage("docs", dl.getAttribute("href")); }
   const b = ev.target.closest("button"); if (!b) return;
   const act = b.dataset.act;
+  if (b.closest("#moreMenu")) closeMenu($("moreMenu"), ["report", "sample", "setup"].includes(act));
   if (act === "show") return showFailure(b.dataset.again ? S.seen : b.dataset.id ? S.fails.find(f => f.id === b.dataset.id) : null);
   if (act === "dismiss") return dismissFailure(S.fails.find(f => f.id === b.dataset.id));
   if (act === "dismiss-all") { failItems().forEach(ackFail); S.moreOpen = false; S.seen = null; toast("Dismissed. The failures stay in their runs."); render(); return; }
@@ -3109,14 +3262,10 @@ document.addEventListener("click", ev => {
   if (act === "setup-check") { S.setup = null; render(); return loadSetup().then(drawSetMac); }
   if (act === "sample") return working(b, sendSample());
   if (act === "settings") return openSettings();
-  if (act === "fragile") return openFragile();
-  if (act === "fragile-close") return closeFragile();
-  if (act === "agents") return openAgents();
-  if (act === "agents-close") return closeAgents();
-  if (act === "settings-close") return closeSettings();
+  if (act === "page-close") return closePage();
+  if (act === "newest-run") return S.runs[0] && goRun(S.runs[0].run);
   if (act === "data-prune") return working(b, api("/v1/data/prune", { method: "POST" }).then(r => { toast(r.removed ? `Removed ${r.removed} old events` : "Nothing old enough to remove"); return openSettings(); }).catch(e => toast(e.message)));
   if (act === "data-clear") return clearData();
-  if (act === "docs-close") return closeDocs();
   if (act === "jtoggle") {
     const j = b.parentElement, shut = j.classList.toggle("shut");
     if (!shut) jfill(j);
@@ -3153,8 +3302,7 @@ document.addEventListener("click", ev => {
     S.open.has(id) ? S.open.delete(id) : S.open.add(id); draw();
     document.querySelector(`[data-id="${CSS.escape(id)}"] .row`)?.focus(); return;
   }
-  if (b.dataset.view) return setView(b.dataset.view);
-  if (act === "prob-open") { setView("runs"); return api(`/v1/events/${encodeURIComponent(b.dataset.id)}`).then(e => openEvent(e)).catch(err => toast(`Could not open it: ${err.message}`)); }
+  if (act === "prob-open") { toRuns(); return api(`/v1/events/${encodeURIComponent(b.dataset.id)}`).then(e => openEvent(e)).catch(err => toast(`Could not open it: ${err.message}`)); }
   if (b.dataset.pact) return projAction(b);
   if (b.dataset.pfold) { const m = $("projMenu"), k = b.dataset.pfold; S.pmOpen[k] = b.getAttribute("aria-expanded") !== "true"; m.innerHTML = ""; projMenu(); return m.querySelector(`[data-pfold="${k}"]`)?.focus(); }
   if (b.id === "runSwitch") return toggleMenu(b, $("runMenu"));
@@ -3162,16 +3310,18 @@ document.addEventListener("click", ev => {
   if (b.id === "projBtn") { toggleMenu(b, $("projMenu")); return loadProjects().then(() => { if (!$("projMenu").contains(document.activeElement)) return; $("projMenu").innerHTML = ""; projMenu(); focusItem($("projMenu")); }).catch(() => {}); }
   if (b.dataset.proj) { closeMenu($("projMenu"), true); return goProject(b.dataset.proj); }
   if (b.id === "cmdkBtn") return openPalette();
+  if (b.id === "moreBtn") return toggleMenu(b, $("moreMenu"));
 });
 document.addEventListener("click", ev => {
   if (!ev.target.closest(".run-head")) closeMenu($("runMenu"));
   if (!ev.target.closest(".proj-wrap")) closeMenu($("projMenu"));
+  if (!ev.target.closest(".more-wrap")) closeMenu($("moreMenu"));
 }, true);
 
 /* ---------------- menus ----------------
    The project and run menus follow the WAI menu button pattern: opening focuses the current item,
    arrows move (wrapping), Home and End jump, Escape closes and returns to the button, Tab closes. */
-const menuButton = m => $(m.id === "runMenu" ? "runSwitch" : "projBtn");
+const menuButton = m => $({ runMenu: "runSwitch", projMenu: "projBtn", moreMenu: "moreBtn" }[m.id]);
 const menuItems = m => [...m.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"]')];
 function focusItem(m, i) {
   const items = menuItems(m); if (!items.length) return;
@@ -3179,14 +3329,14 @@ function focusItem(m, i) {
   const at = i == null ? Math.max(0, cur) : (i + items.length) % items.length;
   items[at].focus(); items[at].scrollIntoView({ block: "nearest" });
 }
-function openMenu(btn, m) { m.innerHTML = ""; (m.id === "runMenu" ? runHead : projMenu)(); m.classList.add("open"); btn.setAttribute("aria-expanded", "true"); focusItem(m); }
+function openMenu(btn, m) { m.innerHTML = ""; (m.id === "runMenu" ? runHead : m.id === "moreMenu" ? moreMenu : projMenu)(); m.classList.add("open"); btn.setAttribute("aria-expanded", "true"); focusItem(m); }
 function closeMenu(m, refocus) {
   if (!m.classList.contains("open")) return;
   m.classList.remove("open"); const btn = menuButton(m); btn.setAttribute("aria-expanded", "false");
   if (refocus) btn.focus();
 }
 function toggleMenu(btn, m) { m.classList.contains("open") ? closeMenu(m) : openMenu(btn, m); }
-["runMenu", "projMenu"].forEach(id => $(id).addEventListener("keydown", e => {
+["runMenu", "projMenu", "moreMenu"].forEach(id => $(id).addEventListener("keydown", e => {
   const m = $(id), items = menuItems(m), i = items.indexOf(document.activeElement);
   const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
   if (go !== undefined) { e.preventDefault(); focusItem(m, go); }
@@ -3194,9 +3344,9 @@ function toggleMenu(btn, m) { m.classList.contains("open") ? closeMenu(m) : open
   else if (e.key === "Tab") { closeMenu(m); return; }
   if (!e.metaKey && !e.ctrlKey) e.stopPropagation(); // j, k, [, ] and the rest act on the page, not here
 }));
-["runSwitch", "projBtn"].forEach(id => $(id).addEventListener("keydown", e => {
+["runSwitch", "projBtn", "moreBtn"].forEach(id => $(id).addEventListener("keydown", e => {
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-  e.preventDefault(); const m = $(id === "runSwitch" ? "runMenu" : "projMenu");
+  e.preventDefault(); const m = $({ runSwitch: "runMenu", projBtn: "projMenu", moreBtn: "moreMenu" }[id]);
   openMenu($(id), m); if (e.key === "ArrowUp") focusItem(m, -1);
 }));
 
@@ -3212,7 +3362,7 @@ function restoreFocus(id, fallback) {
   const o = opener.get(id); opener.delete(id);
   // A row may have been drawn again while the sheet was open: find it by its event.
   const el = o?.el?.isConnected ? o.el : o?.row ? document.querySelector(`.entry[data-id="${CSS.escape(o.row)}"] > .row`) : null;
-  (el || $(fallback))?.focus({ preventScroll: true });
+  (el || $(fallback) || document.querySelector(fallback))?.focus({ preventScroll: true });
 }
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 function trapTab(e, root) {
@@ -3280,14 +3430,14 @@ function readBy(e) {
   const quiet = rowLevel(e) !== "error" ? " quiet" : "";
   return `<span class="read-by${mcp.length ? " mcp" : ""}${quiet}" title="${esc(title)}">${mcp.length ? `read by ${esc(who)} ${clock(first.ts).slice(0, 5)}` : `told ${esc(who)}`}</span>`;
 }
-async function openAgents() {
-  rememberOpener("agents"); $("agents").hidden = false;
-  const sel = $("agProj"), cur = sel.value;
+const openAgents = () => goSection("agents");
+/* Agents opens on the project you are in; "every project" stays picked once you pick it. */
+async function showAgents() {
+  const sel = $("agProj"), cur = S.agAll ? "" : S.project || "";
   sel.innerHTML = `<option value="">every project</option>` + S.projectInfo.map(p => p.project).map(p => `<option${p === cur ? " selected" : ""}>${esc(p)}</option>`).join("");
+  sel.value = cur;
   await drawAgents();
-  $("agDays").focus();
 }
-function closeAgents() { if ($("agents").hidden) return; $("agents").hidden = true; restoreFocus("agents", "agentsBtn"); }
 /* Plain sentences with their sample sizes: "1 failure, read by Claude Code after 3 min", never a
    percentage of one. Counts link to the events behind them. */
 const failBtn = (f, text, cls = "ag-open") => `<button class="${cls}" data-act="ag-open" data-id="${esc(f.id)}" data-run="${esc(f.run || "")}" data-agent="${esc(f.read_by || "")}">${text}</button>`;
@@ -3358,17 +3508,15 @@ function agSessions(ses) {
   }).join("")}${list.length > 12 ? `<p class="ag-line">${plural(list.length - 12, "more session")}</p>` : ""}</section>`).join("");
 }
 async function openSession(run, project) {
-  closeAgents();
   try { S.extraRun = (await api(`/v1/runs?project=${encodeURIComponent(project)}&agents=only&limit=200`)).runs.find(r => r.run === run) || null; } catch { S.extraRun = null; }
   if (S.extraRun) remember([S.extraRun]);
-  setView("runs");
-  return goProject(project, run);
+  S.view = "runs"; store.set("view", "runs");
+  return project === S.project ? (writeHash(true), goRun(run)) : goProject(project, run);
 }
 /* A count opens the failure in its run; with the rows' "read by" view (openReadBy), the run opens
    showing what that agent read. */
 async function agOpen(b) {
   const { id, run, agent } = b.dataset;
-  closeAgents();
   if (agent && run && typeof openReadBy === "function") return openReadBy(run, agent);
   try { return await openEvent(await api(`/v1/events/${encodeURIComponent(id)}`)); }
   catch { if (run) return goRun(run); }
@@ -3379,21 +3527,14 @@ $("agBody").addEventListener("click", ev => {
   if (b.dataset.act === "ag-all") { ev.stopPropagation(); $("agProj").value = ""; drawAgents(); }
   if (b.dataset.act === "ag-session") { ev.stopPropagation(); openSession(b.dataset.run, b.dataset.project); }
 });
-["agDays", "agProj", "agWithin"].forEach(id => $(id).addEventListener("change", drawAgents));
+["agDays", "agProj", "agWithin"].forEach(id => $(id).addEventListener("change", () => { S.agAll = $("agProj").value === ""; drawAgents(); }));
 
 /* ---------------- fragile code ----------------
    GET /v1/fragile: the project's files ranked by runtime failures, churn, use and tests
    (glint-index, docs/design/fragile-map.md). Answer first: glintd's headline, then one row per
    file. The bar splits the score: red is what failed at runtime, grey the static part. */
 let frSeq = 0;
-async function openFragile() {
-  rememberOpener("fragile"); $("fragile").hidden = false;
-  const sel = $("frProj"), cur = sel.value || S.project;
-  sel.innerHTML = S.projects.map(p => `<option${p === cur ? " selected" : ""}>${esc(p)}</option>`).join("") || `<option>${esc(cur || "")}</option>`;
-  await drawFragile();
-  $("frProj").focus();
-}
-function closeFragile() { if ($("fragile").hidden) return; $("fragile").hidden = true; restoreFocus("fragile", "fragileBtn"); }
+const openFragile = (view) => { if (view) frView = view; if (here() === "code") { drawFragile(); syncHash(); } else goSection("code"); };
 function frPath(p) {
   const i = p.lastIndexOf("/") + 1;
   return `${i ? `<span class="pdir">${esc(p.slice(0, i))}</span>` : ""}${esc(p.slice(i))}`;
@@ -3490,9 +3631,9 @@ async function cmToggle(b, fn) {
   if (!d) {
     li.insertAdjacentHTML("beforeend", `<div class="cm-detail">${spot ? `<ol class="fr-rows">${frRow(spot, Math.max(10, spot.score))}</ol>` : ""}<div class="cg-slot"><p class="cg-meta"><span class="spin"></span>Reading the call graph…</p></div></div>`);
     d = li.querySelector(".cm-detail");
-    const key = $("frProj").value + "\n" + path;
+    const key = (S.project || "") + "\n" + path;
     try {
-      const g = cgCache.get(key) || await api(`/v1/graph?project=${encodeURIComponent($("frProj").value)}&file=${encodeURIComponent(path)}`);
+      const g = cgCache.get(key) || await api(`/v1/graph?project=${encodeURIComponent((S.project || ""))}&file=${encodeURIComponent(path)}`);
       cgCache.set(key, g);
       d.querySelector(".cg-slot").innerHTML = g.file ? cgHtml(g.file) : `<p class="cg-meta">${esc(g.note || "No graph")}</p>`;
     } catch (err) { d.querySelector(".cg-slot").innerHTML = `<p class="cg-meta">Could not load: ${esc(err.message)}</p>`; }
@@ -3514,8 +3655,8 @@ async function cmReveal(path, fn) {
 }
 
 async function drawFragile() {
-  const proj = $("frProj").value, seq = ++frSeq;
-  document.querySelectorAll("[data-frview]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.frview === frView)));
+  const proj = (S.project || ""), seq = ++frSeq;
+  $("fragile").querySelectorAll("[data-frview]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.frview === frView)));
   if (!proj) { $("frBody").innerHTML = `<section class="set-group ag-empty"><p>No project has events yet.</p></section>`; return; }
   $("frBody").innerHTML = `<p class="fr-answer wait"><span class="spin glyph"></span><span>Mapping ${esc(proj)}…</span></p>`;
   let r;
@@ -3523,9 +3664,9 @@ async function drawFragile() {
   catch (err) { if (seq === frSeq) $("frBody").innerHTML = `<p class="set-help">Could not load: ${esc(err.message)}</p>`; return; }
   if (seq === frSeq) { cgCache.clear(); $("frBody").innerHTML = frView === "map" ? cmHtml(r) : frHtml(r); }
 }
-document.querySelector(".fr-tabs").addEventListener("click", ev => {
+$("fragile").querySelector(".seg").addEventListener("click", ev => {
   const b = ev.target.closest("[data-frview]"); if (!b || b.dataset.frview === frView) return;
-  frView = b.dataset.frview; drawFragile();
+  frView = b.dataset.frview; drawFragile(); syncHash();
 });
 $("frBody").addEventListener("click", async ev => {
   const b = ev.target.closest("button"); if (!b) return;
@@ -3534,38 +3675,35 @@ $("frBody").addEventListener("click", async ev => {
   if (b.dataset.act === "cg-fn") { const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", String(!open)); b.nextElementSibling.hidden = open; return; }
   if (b.dataset.act === "cg-goto") return cmReveal(b.dataset.file, b.dataset.fn);
   if (b.dataset.act === "cg-open") {
-    const q = new URLSearchParams({ project: $("frProj").value, file: b.dataset.file }); if (b.dataset.line) q.set("line", b.dataset.line);
+    const q = new URLSearchParams({ project: (S.project || ""), file: b.dataset.file }); if (b.dataset.line) q.set("line", b.dataset.line);
     try { const r = await api("/v1/open?" + q, { method: "POST" }); return toast(`Opened in ${EDITORS[r.editor] || r.editor}`); } catch (err) { return toast(`Could not open: ${err.message}`); }
   }
   if (b.dataset.act === "fr-event") {
-    closeFragile();
     try { return await openEvent(await api(`/v1/events/${encodeURIComponent(b.dataset.id)}`)); } catch (err) { return toast(`Could not open: ${err.message}`); }
   }
   if (b.dataset.act === "fr-open") {
     // This checkout's copy, at the newest failure's line; else the place the failure names.
     if (!b.dataset.indexed) return openInEditor(b.dataset.id, b.dataset.frame);
-    const q = new URLSearchParams({ project: $("frProj").value, file: b.dataset.path }); if (b.dataset.line) q.set("line", b.dataset.line);
+    const q = new URLSearchParams({ project: (S.project || ""), file: b.dataset.path }); if (b.dataset.line) q.set("line", b.dataset.line);
     try { const r = await api("/v1/open?" + q, { method: "POST" }); toast(`Opened in ${EDITORS[r.editor] || r.editor}`); }
     catch (err) { toast(`Could not open: ${err.message}`); }
   }
 });
-$("frProj").addEventListener("change", drawFragile);
 
 /* ---------------- settings ---------------- */
 let setInfo = null, setTimer = null;
-async function openSettings() {
-  rememberOpener("settings"); const d = $("settings"); d.hidden = false;
+const openSettings = () => openPage("settings");
+async function showSettings(focus) {
+  const d = $("settings");
   // Until glintd answers, the controls show "Loading…" and take no input: a blank field read as empty.
-  const body = d.querySelector(".sheet-body"), busy = !setInfo;
+  const body = d.querySelector(".set-body"), busy = !setInfo;
   if (busy) { body.classList.add("set-loading"); body.setAttribute("aria-busy", "true"); $("setLoading").hidden = false; $("setLoading").textContent = "Loading settings…"; d.querySelectorAll("[data-key]").forEach(el => { el.disabled = true; }); }
-  d.querySelector(".sheet-head .link")?.focus();
   try { setInfo = await api("/v1/settings"); } catch (err) { $("setLoading").hidden = false; $("setLoading").textContent = `Settings are not available: ${err.message}`; $("setData").textContent = ""; body.removeAttribute("aria-busy"); return; }
   body.classList.remove("set-loading"); body.removeAttribute("aria-busy"); $("setLoading").hidden = true;
-  drawSettings(); if (busy || !d.contains(document.activeElement) || document.activeElement.matches(".sheet-head .link")) d.querySelector("[data-key]:not(:disabled)")?.focus();
+  drawSettings(); if (focus && !d.contains(document.activeElement)) d.querySelector("[data-key]:not(:disabled)")?.focus({ preventScroll: true });
   drawSetMac(); if (!S.setup || S.setup.error) loadSetup().then(drawSetMac);
 }
 function drawSetMac() { const el = $("setMac"); if (el && !$("settings").hidden) el.innerHTML = setupCard(true); }
-function closeSettings() { if ($("settings").hidden) return; $("settings").hidden = true; restoreFocus("settings", "settingsBtn"); }
 function drawSettings() {
   const i = setInfo, st = i.settings, d = i.data;
   $("setPath").textContent = i.path || "~/.glint/config.toml";
@@ -3628,17 +3766,19 @@ function highlight(src, lang) {
   }
   return out + esc(src.slice(last));
 }
-function openDocs(hash) {
-  rememberOpener("docs"); const d = $("docs"); d.hidden = false; document.body.classList.add("docs-open");
+const openDocs = hash => openPage("docs", hash);
+function showDocs(id, focus) {
+  const d = $("docs");
   d.querySelectorAll("code[data-lang]:not([data-hl])").forEach(c => { c.innerHTML = highlight(c.textContent, c.dataset.lang); c.dataset.hl = "1"; });
   const lang = store.get("lang", null); if (lang) d.querySelectorAll(`[data-tab="${lang}"]`).forEach(b => selectTab(b, false));
   else d.querySelectorAll(".tabbed").forEach(t => selectTab(t.querySelector("[data-tab]"), false));
   api("/v1/info").then(i => { const x = i.data; if (x) $("docsData").textContent = `Right now: ${x.events} events, ${(x.bytes / 1048576).toFixed(1)} MB, kept ${x.keep_days} days / at most ${x.max_events} events.`; }).catch(() => {});
-  d.querySelector(".docs-nav a")?.focus({ preventScroll: true });
-  if (hash) d.querySelector(hash)?.scrollIntoView({ behavior: "instant", block: "start" });
+  const at = id && d.querySelector("#" + CSS.escape(id));
+  d.querySelectorAll(".docs-nav a").forEach(a => a.setAttribute("aria-current", String(!!at && a.getAttribute("href") === "#" + id)));
+  if (at) at.scrollIntoView({ behavior: "instant", block: "start" }); else if (focus) scrollTo({ top: 0, behavior: "instant" });
+  if (focus) (d.querySelector('.docs-nav a[aria-current="true"]') || d.querySelector(".docs-nav a"))?.focus({ preventScroll: true });
   markScrollers(d);
 }
-function closeDocs() { if ($("docs").hidden) return; $("docs").hidden = true; document.body.classList.remove("docs-open"); restoreFocus("docs", "docsBtn"); }
 /* Code that scrolls sideways gets a tab stop and a name (its language and where it sits), so the
    keyboard can scroll it too. */
 const LANG_NAME = { php: "PHP", python: "Python", js: "JavaScript", bash: "Shell", html: "HTML" };
@@ -3666,30 +3806,37 @@ function selectTab(b, remember = true) {
     box.querySelectorAll("[data-pane]").forEach(p => (p.hidden = p.dataset.pane !== id));
     markScrollers(box);
   }
-  if (remember) { store.set("lang", id); const y = b.getBoundingClientRect().top; requestAnimationFrame(() => { const body = $("docs").hidden ? document.scrollingElement : $("docs").querySelector(".docs-body"); body.scrollTop += b.getBoundingClientRect().top - y; }); }
+  if (remember) { store.set("lang", id); const y = b.getBoundingClientRect().top; requestAnimationFrame(() => { const body = document.scrollingElement; body.scrollTop += b.getBoundingClientRect().top - y; }); }
 }
 $("docs").addEventListener("click", ev => {
   const t = ev.target.closest("[data-tab]"); if (t) return selectTab(t);
-  const a = ev.target.closest(".docs-nav a"); if (a) { ev.preventDefault(); $("docs").querySelector(a.getAttribute("href"))?.scrollIntoView(); }
+  const a = ev.target.closest(".docs-nav a"); if (a) { ev.preventDefault(); ev.stopPropagation(); S.pageArg = a.getAttribute("href").slice(1); showDocs(S.pageArg, false); writeHash(false); }
 });
 /* ---------------- command palette ---------------- */
 let pSel = 0, pItems = [];
 function commands() {
   const c = [];
-  if (S.fail && !S.ack.has(S.fail.id)) c.push({ g: "Needs you", label: `Show the failure in ${runTitle(S.fail.run)}`, key: "e", word: "show", ico: "x", run: showFailure });
+  const uf = unseenFail(); // the status line's failure: never one from a folder elsewhere
+  if (uf) c.push({ g: "Needs you", label: `Show the failure in ${runTitle(uf.run)}`, key: "e", word: "show", ico: "x", run: () => showFailure(uf) });
   S.pauses.forEach((p, i) => {
     c.push({ g: "Needs you", label: `Continue ${runTitle(p.run)}`, ...(i === 0 ? { key: "c", word: "continue" } : {}), ico: "play", run: () => answer(p.id, "continue") });
     c.push({ g: "Needs you", label: `Stop ${runTitle(p.run)}`, ico: "pause", run: () => answer(p.id, "stop") });
   });
-  S.runs.slice(0, 30).forEach(r => c.push({ g: "Runs", label: runTitle(r.run) + (runTitle(r.run) !== r.run ? ` (${r.run})` : ""), hint: rel(r.last), ico: "run", run: () => goRun(r.run) }));
+  S.runs.slice(0, 30).forEach(r => c.push({ g: "Runs", label: runTitle(r.run) + (runTitle(r.run) !== r.run ? ` (${r.run})` : ""), hint: rel(r.last), ico: "run", run: () => { toRuns(); goRun(r.run); } }));
   S.projects.filter(p => p !== S.project).forEach(p => c.push({ g: "Projects", label: `Switch to ${p}`, ico: "run", run: () => goProject(p) }));
   c.push({ g: "Actions", label: "Search this run", key: "/", word: "search", ico: "search", run: () => openSearch("run") });
   if (S.project) c.push({ g: "Actions", label: `Search all of ${S.project}`, ico: "search", run: () => openSearch("project") });
   c.push({ g: "Actions", label: "Search every project", ico: "search", run: () => openSearch("all") });
-  c.push({ g: "Actions", label: "Docs: how Glint works, commands, languages", key: "?", word: "docs", ico: "run", run: () => openDocs() });
-  c.push({ g: "Actions", label: "Settings: editor, stored events, agents", key: ",", word: "settings", ico: "run", run: () => openSettings() });
-  c.push({ g: "Actions", label: "Agents: what coding agents did with Glint", key: "g", word: "agents", ico: "run", run: () => openAgents() });
-  c.push({ g: "Actions", label: "Fragile code: where this project is likely to break next", key: "f", word: "fragile", ico: "run", run: () => openFragile() });
+  if (S.project) {
+    c.push({ g: "Go to", label: `Problems in ${S.project}`, key: "p", word: "problems", ico: "x", run: () => goSection("problems") });
+    c.push({ g: "Go to", label: `Runs in ${S.project}`, key: "r", word: "runs", ico: "run", run: () => goSection("runs") });
+    c.push({ g: "Go to", label: "Code: fragile files, where this project is likely to break next", key: "f", word: "code", ico: "crack", run: () => openFragile("rank") });
+    c.push({ g: "Go to", label: "Code map: every file, what it imports and who calls it", ico: "crack", run: () => openFragile("map") });
+    c.push({ g: "Go to", label: "Agents: what coding agents did with Glint", key: "g", word: "agents", ico: "run", run: () => openAgents() });
+  }
+  c.push({ g: "Go to", label: "Settings: editor, stored events, agents", key: ",", word: "settings", ico: "gear", run: () => openSettings() });
+  c.push({ g: "Go to", label: "Docs: how Glint works, commands, languages", key: "?", word: "docs", ico: "help", run: () => openDocs() });
+  c.push({ g: "Actions", label: "Save diagnostics report", ico: "copy", run: () => sendReport() });
   c.push({ g: "Actions", label: "Set up this Mac: glint() in PHP, Python, Node and coding agents", ico: "run", run: () => runSetup() });
   c.push({ g: "Actions", label: "Show me an example run", ico: "run", run: () => sendSample() });
   if (S.fail) c.push({ g: "Actions", label: "Copy the last failure for your agent", ico: "copy", run: () => copyException(S.fail.id) });
@@ -3744,9 +3891,6 @@ document.addEventListener("keydown", e => {
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("palette").classList.contains("open") ? closePalette() : openPalette(); return; }
   if ($("palette").classList.contains("open")) { if (e.key === "Escape") closePalette(); else trapTab(e, $("palette")); return; }
-  for (const [id, close] of [["docs", closeDocs], ["settings", closeSettings], ["agents", closeAgents], ["fragile", closeFragile]]) {
-    if (!$(id).hidden) { if (e.key === "Escape") close(); else trapTab(e, $(id)); return; }
-  }
   // A focused row: o opens its file, ⌘C copies it (unless text is selected), arrows move and fold.
   const row = document.activeElement?.classList.contains("row") ? document.activeElement.closest(".entry") : null;
   if (row && !e.altKey) {
@@ -3766,16 +3910,23 @@ document.addEventListener("keydown", e => {
   if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
     if (e.key === "e" && unseenFail()) return showFailure();
     if (e.key === "c" && S.pauses.length) { e.preventDefault(); return openAnswer((needs().find(x => x.t === "pause") || {}).e?.id, true); }
-    if (e.key === "[") return stepRun(-1);
-    if (e.key === "]") return stepRun(1);
-    if (e.key === "/") { e.preventDefault(); return openSearch(); }
+    const sec = { p: "problems", r: "runs", f: "code", g: "agents" }[e.key];
+    if (sec && S.project) { e.preventDefault(); return goSection(sec); }
     if (e.key === "?") { e.preventDefault(); return openDocs(); }
     if (e.key === ",") { e.preventDefault(); return openSettings(); }
-    if (e.key === "g") { e.preventDefault(); return openAgents(); }
-    if (e.key === "f") { e.preventDefault(); return openFragile(); }
-    if (e.key === "j" || e.key === "k") moveRow(e.key === "j" ? 1 : -1);
+    if (here() === "runs") {
+      if (e.key === "[") return stepRun(-1);
+      if (e.key === "]") return stepRun(1);
+      if (e.key === "/") { e.preventDefault(); return openSearch(); }
+      if (e.key === "j" || e.key === "k") moveRow(e.key === "j" ? 1 : -1);
+    } else if (e.key === "/") { e.preventDefault(); toRuns(); render(); return requestAnimationFrame(() => openSearch()); }
   }
-  if (e.key === "Escape") { closeSearch(); closeMenu($("runMenu")); closeMenu($("projMenu")); }
+  if (e.key === "Escape") {
+    // Escape closes what is open first (search, a menu); with nothing open, it leaves a page.
+    const open = document.body.classList.contains("searching") || ["runMenu", "projMenu", "moreMenu"].some(id => $(id).classList.contains("open"));
+    closeSearch(); closeMenu($("runMenu")); closeMenu($("projMenu")); closeMenu($("moreMenu"));
+    if (!open && S.page && !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) { e.preventDefault(); closePage(); }
+  }
 });
 
 function moveRow(d) {
@@ -3922,6 +4073,18 @@ function gallery() {
     list([kinds[4], kinds[3], kinds[5], kinds[6], kinds[8], kinds[10], kinds[11]], true));
 
   /* menus and overlays */
+  // The frame every place shares: the header, the section bar (a section, or a page named at its
+  // end), and a view's bar, body and foot.
+  const secBar = (cur, page, cls = "") => `<nav class="sections ${page ? "on-page" : ""}" aria-label="Sections, sample"><div class="sec-tabs">${["problems", "runs", "code", "agents"].map(k => `<a class="sec ${k === cls.split(":")[0] ? cls.split(":")[1] : ""}" href="#g-navigation"${k === cur && !page ? ' aria-current="page"' : ""}>${SEC_NAME[k]}${k === "problems" ? '<span class="n">2</span>' : ""}</a>`).join("")}</div>${page ? `<span class="sec-page"><span class="sec-name" aria-current="page">${page}</span><button class="icon-btn sec-x" aria-label="Close ${page}, back to ${SEC_NAME[cur]}">${ico("i-close")}</button></span>` : ""}</nav>`;
+  const navigation = sec("navigation", "Navigation", "One frame for every place. The header holds the project menu (the anchor), Live, the jump palette and one menu for Settings, Docs and diagnostics. The section bar names where you are and moves between the project's views; Settings and Docs open in the same frame, named at its end, and esc or the close button goes back. Each view has a bar with its own controls, then its body, then a quiet foot that explains it.",
+    `<div class="gal-static gal-grid" style="grid-template-columns:repeat(auto-fill,minmax(480px,1fr))">
+      ${cell("header · calm: project, Live, jump, more", `<header><span class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg>Glint</span><button class="proj" aria-label="Project shop-api, sample"><span>shop-api</span><svg class="i"><use href="#i-down"/></svg></button><span class="spacer"></span><span class="live"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg><span>Live</span></span><button class="hbtn cmdk-btn" aria-label="Jump to, sample"><span class="kk" aria-hidden="true">⌘K</span>${ico("i-jump").replace('class="i"', 'class="i lbl"')}<span class="lbl" aria-hidden="true">Jump to</span><kbd aria-hidden="true">⌘K</kbd></button><button class="hbtn" aria-label="Settings, docs and more, sample">${ico("i-more")}</button></header>`)}
+      ${cell("section bar · Problems current", secBar("problems"))}
+      ${cell("section bar · hover, focus", secBar("runs", "", "code:is-hover") + secBar("runs", "", "agents:is-focus"))}
+      ${cell("section bar · Settings page, back to Runs", secBar("runs", "Settings"))}
+      ${cell("view frame · bar, body, foot", `<section class="problems" aria-label="Problems, sample"><div class="view-bar"><p class="view-sum"><b>2 problems</b> in shop-api · last 7 days</p></div><ol>${galProblems.map(probRow).join("")}</ol><p class="view-foot">Failures with the same signature are one problem. Inline code run here is under Elsewhere.</p></section>`)}
+      ${cell("view bar · segmented (Code)", `<div class="view-bar"><div class="seg" role="group" aria-label="Show, sample"><button class="vbtn" aria-pressed="true">Fragile files</button><button class="vbtn" aria-pressed="false">Code map</button></div></div>`)}
+    </div>`);
   const menus = sec("menus", "Menus, palette, dialog, toast", "Popovers lift off the page with the second shadow step; the palette and dialogs with the third.",
     `<div class="gal-static gal-grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">
       ${cell("run menu · current, hover, focus", `<div class="menu runs" role="menu" aria-label="Runs" style="width:100%">
@@ -3930,7 +4093,7 @@ function gallery() {
         <button role="menuitem" class="lv-pause is-focus" aria-current="false">${icon("pause")}<span class="t">14:02</span><span class="name"><b class="w-medium">POST /checkout</b></span><span class="state">waiting</span></button>
         <div class="more" role="none"><span>Showing the newest 100 of 412 runs</span><button role="menuitem">Load 200 more</button></div></div>`)}
       ${cell("project menu · pinned, this week, Elsewhere unfolded", `<div class="menu" role="menu" aria-label="Projects" style="width:100%">${projGroups(galProjects, "shop-api")}</div>`)}
-      ${cell("project views · problems", `<div class="views" role="group" aria-label="Show in this project, sample"><button class="vbtn" aria-pressed="true">Problems<span class="n">2</span></button><button class="vbtn" aria-pressed="false">Runs</button></div><section class="problems" aria-label="Problems, sample"><ol>${galProblems.map(probRow).join("")}</ol></section>`)}
+      ${cell("more menu · Settings current", (moreMenu(), `<div class="menu more-menu" role="menu" aria-label="Settings, docs and more, sample" style="width:100%">${$("moreMenu").innerHTML.replace('data-act="settings"', 'data-act="settings" aria-current="true"')}</div>`))}
       ${cell("palette", `<div class="palette" style="width:100%"><div class="box"><input role="combobox" aria-expanded="true" aria-controls="galPl" aria-label="Jump to a run, or type an action" placeholder="Jump to a run, or type an action…"><ul id="galPl" role="listbox" aria-label="Runs and actions">
         <li class="grp" role="presentation">Runs</li><li role="option" aria-selected="true">${icon("x")}POST /checkout<span class="hint">failed · 2 min</span></li><li role="option" aria-selected="false" class="is-hover">${icon("check")}GET /orders<span class="hint">14:07</span></li>
         <li class="grp" role="presentation">Actions</li><li role="option" aria-selected="false">${ico("i-gear")}Settings<span class="hint"><kbd>,</kbd></span></li></ul></div></div>`)}
@@ -3990,11 +4153,11 @@ function gallery() {
 
   const root = document.createElement("div");
   root.className = "wrap gal"; root.id = "gallery";
-  const nav = ["tokens", "buttons", "inputs", "pills", "status", "rows", "panes", "menus", "cards", "fragile", "keys"];
+  const nav = ["tokens", "buttons", "inputs", "pills", "navigation", "status", "rows", "panes", "menus", "cards", "fragile", "keys"];
   root.innerHTML = `<header class="gal-head"><span class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg>Glint</span><h1>Design gallery</h1><span class="spacer"></span>
     <span role="group" aria-label="Theme" style="display:flex;gap:var(--sp-1)">${["system", "light", "dark"].map(t => `<button class="link" data-theme-pick="${t}" aria-pressed="false">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</span><a class="link" href="/">Back to Glint</a></header>
     <main><nav aria-label="Sections" style="display:flex;flex-wrap:wrap;gap:var(--sp-1);margin:0 0 var(--sp-6)">${nav.map(s => `<a class="link" href="#g-${s}">${s[0].toUpperCase() + s.slice(1)}</a>`).join("")}</nav>
-    ${tokens}${buttons}${inputs}${pills}${status}${rows}${panes}${menus}${cards}${fragile}${keys}</main>`;
+    ${tokens}${buttons}${inputs}${pills}${navigation}${status}${rows}${panes}${menus}${cards}${fragile}${keys}</main>`;
   document.body.prepend(root);
   // forced row states: the row (and its entry, for the quick actions) carries the class
   root.querySelectorAll("ol[data-state]").forEach(ol => { const c = ol.dataset.state, li = ol.querySelector(".entry"), row = li?.querySelector(".row"); if (!c || !li) return;
@@ -4009,7 +4172,19 @@ function gallery() {
     glintTheme(); pick(); });
   pick();
 }
-if (location.pathname === "/gallery") gallery(); else loadAll().then(connect);
+/* The address decides where the window opens: a project's section, a run, or a page. */
+function bootRoute() {
+  const r = parseRoute(curHash());
+  if (r?.page) { S.page = r.page; S.pageArg = r.arg; }
+  else if (r?.project) {
+    S.project = r.project; if (r.section) S.view = r.section;
+    if (r.section === "code" && r.arg === "map") frView = "map";
+    if (r.section === "runs" && r.arg) S.run = S.wantRun = r.arg;
+  }
+  lastHash = curHash();
+  if (r?.page) { draw(); }
+}
+if (location.pathname === "/gallery") gallery(); else { $("main").append($("docs")); bootRoute(); loadAll().then(() => { S.wantRun = null; render(); }).then(connect); }
 // Which editors glintd found; the first is the default until you pick one (⌘K → "Open files in").
 // The editor is glintd's setting (Settings, or ⌘K → "Open files in …"), the same in every window.
 api("/v1/settings").then(r => { S.editors = r.editors || []; S.editor = r.settings.editor || S.editors[0] || "vscode"; })

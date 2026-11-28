@@ -315,7 +315,7 @@ Every interactive component has one set of states. Where a state does not apply 
   first) and `.btn.danger-fill` (inside the confirm dialog only), `.link` (text button, 28 px),
   `.icon-btn` (32 px square), `.hbtn` (header and run head controls: ghost, icon first, label
   from 800 px), `.cmdk-btn` and `.search-btn` (the two hairline exceptions: jump and search read
-  as fields), `.cc` (copy inside code), `.twig` (call tree chevron), `.qa` (row quick actions).
+  as fields), `.sec` (a section tab), `.cc` (copy inside code), `.twig` (call tree chevron), `.qa` (row quick actions).
   Async actions set `aria-busy` through `working(button, promise)`.
 - **Fields.** Inputs, selects (`.sel`), textareas, the search box (`.search` with its scope
   select and esc key cap) and the path bar over big values (`.jpath`) share one edge: rest
@@ -346,9 +346,20 @@ Every interactive component has one set of states. Where a state does not apply 
   notes from agents (`.note`), and the origin line.
 - **Overlays.** The palette (`.palette`, `--e-3`, groups in caps, the selected option tinted), the
   confirm dialog (`dialog.confirm`), toasts (`.toast`, ink; `.toast.err` red for "Could not ...").
-- **Sheets and cards.** Settings, Agents and Docs are full-window sheets with a sticky head.
-  `.set-group` and `.ob-card` are the one card style (surface, `--r-lg`, hairline rows inside);
-  cards never nest.
+- **Navigation.** One frame for every place. The header is calm: brand, the project menu (the
+  anchor), Live, the jump button (`.cmdk-btn`, ⌘K) and one `.more-menu` (Settings, Docs, Set up
+  this Mac, Save diagnostics report, example run). Under the status line, the section bar
+  (`.sections`, underline tabs `.sec` with `aria-current="page"`, sticky with a surface of its own
+  once it sticks) moves between the project's views: Problems, Runs, Code, Agents. Settings and
+  Docs open in the same frame, named at the bar's end (`.sec-page`, `.sec-name`) with a close
+  button; esc or close goes back to the section you came from. Every place has a hash route
+  (`#/project/<p>/<section>[/<run> | /map]`, `#/settings`, `#/docs/<id>`): back and forward work.
+- **Views.** Every view (`.view`) has the same three parts: a `.view-bar` with its own controls or a
+  `.view-sum` sentence (the run head, the Code view's `.seg` of `.vbtn` toggles, Agents' selects),
+  its body, and a `.view-foot` that explains it in faint 13 px. Secondary toggles are pills
+  (`.vbtn`); underline tabs belong to the section bar and to language tabs in the docs.
+- **Cards.** `.set-group` and `.ob-card` are the one card style (surface, `--r-lg`, hairline rows
+  inside); cards never nest.
 - **Key hints.** `.keys`: a translucent strip at the foot of wide windows.
 - **Empty and loading.** `.empty` says what is missing and offers the way out; `.empty.loading`
   and `#setLoading` lead with the spinner.

@@ -14,7 +14,8 @@ Read before non-trivial work:
 M0 done: `glintd` ingests the native protocol, stores in SQLite + FTS5, streams over WebSocket and
 serves the UI. The UI (`ui/index.html`, single file, no build step; design system in DESIGN.md, tokens enforced by `ui/check_tokens.py`, every component at `/gallery`) follows PRODUCT.md principle 0
 "answer first": one status line (newest unseen failure, waiting pause, or All quiet), then the
-current run as one line per event.
+section bar (Problems, Runs, Code, Agents; Settings and Docs open in the same frame, named at its
+end) with a hash route per place (`#/project/<p>/<section>`, `#/settings`, `#/docs/<id>`).
 Next: M1 in `docs/ROADMAP.md`.
 
 M1 in progress: the `glint` CLI
@@ -43,7 +44,7 @@ from `app/icons/make.py`. The CLI lives in `Contents/Resources/bin` because `gli
 collide on case-insensitive file systems.
 
 Agent activity log (`glint-core::agents`): every MCP tool call and hook action is recorded in the
-store next to events (same retention); `GET /v1/agents/stats`, `glint stats`, the Agents view (g)
+store next to events (same retention); `GET /v1/agents/stats`, `glint stats`, the Agents section (g)
 and "read by" marks in a run. `examples/agent-eval/` is an opt-in A/B experiment (costs money,
 never run by tests).
 
@@ -69,12 +70,15 @@ agent (`origin.lang = "agent"`); failures group by signature (`events.sig`, fill
 migration for old rows) into problems (`/v1/problems`, MCP `glint_problems`, the Problems view).
 Runs carry a kind (request, job, script, browser, agent); agent sessions are listed only in Agents
 (`/v1/agents/sessions`). System tools' own crashes are dropped unless `system_crashes` is on.
+Inline code run inside a repository (`<stdin>`, `<string>`, `[eval]`, `Command line code`) goes to
+the project `inline code` (Elsewhere; `grouping::INLINE_PROJECT`, schema v2 moves stored rows), and
+Elsewhere failures stay out of the UI's status line unless that folder is the one shown.
 
 Fragile code map (`crates/glint-index`, ADR 0006, `docs/design/fragile-map.md`): ranks a project's
 files by runtime failures (where they broke, stacks, recency), slow queries, git churn, fan-in and
 test mentions. Lexical index (regex per language family, no tree-sitter) of the git checkout an
 event points into, cached in memory by checkout and HEAD, built on blocking threads. Served as
-`GET /v1/fragile`, MCP `glint_fragile`, `glint fragile`, the Fragile view (`f`, with a Code map
+`GET /v1/fragile`, MCP `glint_fragile`, `glint fragile`, the Code section (`f`, with a Code map
 tab: every file as a tree, levels in `glint-index::map`, `GET /v1/codemap`, MCP `glint_code_map`), and one quiet line
 in `glint hook`'s session start (`cached=1`, never waits). `/v1/source` and `/v1/open` also take
 `project` + `file` for indexed files only. Since ADR 0007 the index is a tree-sitter call and import
