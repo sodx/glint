@@ -180,6 +180,9 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     let here = Checkouts::new(cwd);
     let programs: Vec<&Envelope> = events.iter().filter(|e| e.origin.lang.as_deref() != Some("agent") && here.owns(e)).collect();
     if programs.is_empty() {
+        // A command that ran clean: the Stop guard's evidence that an earlier failure is fixed
+        // even when the passing run recorded nothing (a script that prints and exits).
+        write_mark(&turn.with_extension("clean"), &chrono::Utc::now().to_rfc3339());
         return None;
     }
     let capped = events.len() >= FETCH;
@@ -301,7 +304,15 @@ fn stop_guard(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
         write_mark(&seen, &newest.id); // reported once
     }
     let here = Checkouts::new(cwd);
-    let programs: Vec<&Envelope> = events.iter().filter(|e| e.origin.lang.as_deref() != Some("agent") && here.owns(e)).collect();
+    let mut programs: Vec<&Envelope> = events.iter().filter(|e| e.origin.lang.as_deref() != Some("agent") && here.owns(e)).collect();
+    // The agent changed the code after these failures and then ran a command that recorded no
+    // failure: most likely the rerun that shows the fix. Only failures after the last edit count.
+    let clean = read_mark(&seen.with_extension("clean")).and_then(|t| chrono::DateTime::parse_from_rfc3339(&t).ok()).map(|t| t.with_timezone(&chrono::Utc));
+    if let (Some(clean), Some(edit)) = (clean, here.last_edit())
+        && clean > edit
+    {
+        programs.retain(|e| e.ts > edit);
+    }
     if programs.is_empty() {
         return None;
     }
@@ -457,6 +468,24 @@ impl Checkouts {
         let r = p.ancestors().find(|d| d.join(".git").exists()).map(std::path::Path::to_path_buf);
         self.seen.borrow_mut().insert(dir, r.clone());
         r
+    }
+
+    /// When the working tree last changed: the newest modification time of the files git reports
+    /// as changed or new. None outside a checkout or when nothing changed.
+    fn last_edit(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        let root = self.root.as_ref()?;
+        let out = std::process::Command::new("git")
+            .args(["status", "--porcelain", "-z", "--untracked-files=all"])
+            .current_dir(root)
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        String::from_utf8_lossy(&out.stdout)
+            .split('\0')
+            .filter_map(|l| l.get(3..))
+            .filter_map(|f| std::fs::metadata(root.join(f)).and_then(|m| m.modified()).ok())
+            .max()
+            .map(chrono::DateTime::<chrono::Utc>::from)
     }
 
     /// False only for a failure that happened in another checkout: where it was thrown, else the

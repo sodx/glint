@@ -369,3 +369,38 @@ async fn hooks_leave_out_failures_from_another_checkout_of_the_same_repository()
     .await;
     let _ = std::fs::remove_dir_all(sandbox_home("worktrees"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clean_command_after_the_last_edit_clears_earlier_failures_for_the_stop_guard() {
+    let addr = start().await;
+    let url = format!("http://{addr}");
+    let home = sandbox_home("clean-rerun");
+    let repo = home.join("src/billing");
+    std::fs::create_dir_all(&repo).unwrap();
+    let git = |a: &[&str]| assert!(Command::new("git").args(a).current_dir(&repo).output().unwrap().status.success());
+    git(&["init", "-q"]);
+    std::fs::write(repo.join("run.py"), "print(1)").unwrap();
+    git(&["add", "-A"]);
+    git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]);
+    let repo_s = repo.display().to_string();
+    blocking(move || {
+        let cwd = serde_json::to_string(&repo_s).unwrap();
+        let start = format!(r#"{{"hook_event_name":"SessionStart","session_id":"c1","cwd":{cwd}}}"#);
+        let bash = format!(r#"{{"hook_event_name":"PostToolUse","session_id":"c1","cwd":{cwd},"tool_name":"Bash","tool_input":{{"command":"python3 run.py"}}}}"#);
+        let stop = format!(r#"{{"hook_event_name":"Stop","session_id":"c1","cwd":{cwd}}}"#);
+        post(addr, serde_json::json!({"kind": "core.log", "project": "billing", "payload": {"message": "before"}}));
+        glint_home(&url, &home, &[], &["hook"], &start);
+        // The job fails (the error is in a file the fix never touches)...
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "billing", "origin": {"file": format!("{repo_s}/fees.py")}, "payload": {"class": "KeyError", "message": "eur"}}));
+        assert!(!glint_home(&url, &home, &[], &["hook"], &bash).stdout.is_empty());
+        // ...the agent edits the caller, then reruns: nothing fails, nothing is recorded.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(repo.join("run.py"), "print(2)").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert!(glint_home(&url, &home, &[], &["hook"], &bash).stdout.is_empty());
+        let out = glint_home(&url, &home, &[], &["hook"], &stop);
+        assert!(out.stdout.is_empty(), "fixed and rerun clean: {}", String::from_utf8_lossy(&out.stdout));
+    })
+    .await;
+    let _ = std::fs::remove_dir_all(sandbox_home("clean-rerun"));
+}
