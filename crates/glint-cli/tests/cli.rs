@@ -331,6 +331,62 @@ async fn a_shell_command_hears_what_failed_while_it_ran_and_the_stop_guard_still
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn failures_inside_a_passing_test_run_are_expected_and_only_new_ones_are_told() {
+    let addr = start().await;
+    let url = format!("http://{addr}");
+    let home = sandbox_home("green");
+    blocking(move || {
+        let hook = |event: &str, id: &str, cmd: &str| {
+            let body = serde_json::json!({"hook_event_name": event, "session_id": "t9", "cwd": "/a/shop", "tool_name": "Bash", "tool_use_id": id, "tool_input": {"command": cmd}, "tool_response": {"stdout": "ok", "interrupted": false}});
+            let out = glint_home(&url, &home, &[], &["hook"], &body.to_string());
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        let text = |out: &str| serde_json::from_str::<Value>(out).map(|v| v["hookSpecificOutput"]["additionalContext"].as_str().unwrap_or("").to_owned()).unwrap_or_default();
+        post(addr, serde_json::json!({"kind": "core.log", "project": "shop", "payload": {"message": "before"}}));
+        glint_home(&url, &home, &[], &["hook"], r#"{"hook_event_name":"SessionStart","session_id":"t9","cwd":"/a/shop"}"#);
+        assert!(hook("PostToolUse", "tu0", "ls").is_empty());
+
+        // A mock answering 500 inside a passing test run: one short line, as it is new.
+        hook("PreToolUse", "tu1", "npm test");
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "run": "w1", "payload": {"class": "Error", "message": "mock upstream answered 500"}}));
+        let out = text(&hook("PostToolUse", "tu1", "npm test"));
+        assert!(out.starts_with("Tests passed, but 1 new failure inside: Error: mock upstream answered 500") && out.len() < 200, "{out}");
+        assert!(!out.contains("a program failed"), "{out}");
+        // Out of the status line and Problems, listed on the test run.
+        assert!(events(addr, "level=error&failures=true").is_empty());
+        let probs: Value = ureq::get(&format!("{url}/v1/problems?project=shop")).set("X-Glint", "1").call().unwrap().into_json().unwrap();
+        assert_eq!(probs["problems"].as_array().unwrap().len(), 0);
+        let tests: Value = ureq::get(&format!("{url}/v1/tests?project=shop")).set("X-Glint", "1").call().unwrap().into_json().unwrap();
+        assert_eq!(tests["tests"][0]["command"], "npm test");
+        assert_eq!(tests["tests"][0]["failures"][0]["new"], true);
+        assert_eq!(tests["tests"][0]["runs"], serde_json::json!(["w1"]));
+        let runs: Value = ureq::get(&format!("{url}/v1/runs?project=shop")).set("X-Glint", "1").call().unwrap().into_json().unwrap();
+        let w1 = runs["runs"].as_array().unwrap().iter().find(|r| r["run"] == "w1").unwrap().clone();
+        assert_eq!((w1["errors"].as_u64(), w1["expected"].as_u64()), (Some(0), Some(1)));
+
+        // The same failure in the next passing run is not new: nothing to say.
+        hook("PreToolUse", "tu2", "npm test");
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "run": "w2", "payload": {"class": "Error", "message": "mock upstream answered 500"}}));
+        assert!(hook("PostToolUse", "tu2", "npm test").is_empty());
+        let t2: Value = ureq::get(&format!("{url}/v1/tests?id=cc-t9-tu2")).set("X-Glint", "1").call().unwrap().into_json().unwrap();
+        assert_eq!(t2["tests"][0]["failures"][0]["new"], false);
+
+        // A failing test run keeps its failures as they are.
+        hook("PreToolUse", "tu3", "npm test");
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "run": "w3", "payload": {"class": "Error", "message": "real bug"}}));
+        let out = text(&hook("PostToolUseFailure", "tu3", "npm test"));
+        assert!(out.contains("a program failed") && out.contains("real bug"), "{out}");
+        assert_eq!(events(addr, "level=error&failures=true").len(), 1);
+        // The Stop guard is about the real one only.
+        let out = glint_home(&url, &home, &[], &["hook"], r#"{"hook_event_name":"Stop","session_id":"t9","cwd":"/a/shop"}"#);
+        let reason = serde_json::from_slice::<Value>(&out.stdout).unwrap()["reason"].as_str().unwrap().to_owned();
+        assert!(reason.contains("real bug") && !reason.contains("mock upstream"), "{reason}");
+    })
+    .await;
+    let _ = std::fs::remove_dir_all(sandbox_home("green"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn hooks_leave_out_failures_from_another_checkout_of_the_same_repository() {
     let addr = start().await;
     let url = format!("http://{addr}");

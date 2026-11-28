@@ -21,6 +21,11 @@ pub struct Query {
     /// bookkeeping.
     #[serde(default, deserialize_with = "flag")]
     pub failures: bool,
+    /// Failures expected in a passing test run (`meta.expected`, see [`crate::TestRun`]):
+    /// `false` leaves them out, `true` keeps only them. With `failures` and no `expected`, they
+    /// are left out: they need no one's attention.
+    #[serde(default, deserialize_with = "opt_flag")]
+    pub expected: Option<bool>,
     /// More project names that count as `project` (folded into it, see
     /// [`crate::grouping::Catalog`]). Filled in by the hub, never by clients.
     #[serde(skip)]
@@ -42,7 +47,27 @@ fn flag<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
     })
 }
 
+fn opt_flag<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum F {
+        B(bool),
+        S(String),
+    }
+    Ok(match Option::<F>::deserialize(d)? {
+        None => None,
+        Some(F::B(b)) => Some(b),
+        Some(F::S(s)) => Some(matches!(s.as_str(), "" | "1" | "true" | "yes")),
+    })
+}
+
 impl Query {
+    /// Whether failures expected in a passing test run are left out (`Some(false)`), kept alone
+    /// (`Some(true)`) or both kept (`None`).
+    pub fn expected_filter(&self) -> Option<bool> {
+        self.expected.or(if self.failures { Some(false) } else { None })
+    }
+
     pub const DEFAULT_LIMIT: usize = 200;
     pub const MAX_LIMIT: usize = 5000;
 
@@ -57,6 +82,11 @@ impl Query {
             return false;
         }
         if self.failures && !crate::grouping::is_failure(e) {
+            return false;
+        }
+        if let Some(want) = self.expected_filter()
+            && e.meta.extra.contains_key("expected") != want
+        {
             return false;
         }
         if self.run.as_ref().is_some_and(|r| *r != e.run) {

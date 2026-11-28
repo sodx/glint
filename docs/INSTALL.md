@@ -74,7 +74,10 @@ run `glint docker` in the project folder and add what it prints to your compose 
 
 Glint updates itself: when a new version is out, the spark's menu shows **Update to x.y.z…** and
 the window shows a banner with **Update and restart**; one click installs it, glintd and the `glint` command included, and
-restarts Glint. The version you have is in the window title and in About Glint.
+restarts Glint. The version you have is in the window title, in About Glint and at the bottom of
+the window's ⋯ menu, where **Check for updates** looks right away and answers in the menu: "Up to
+date", **Update to x.y.z and restart**, or why it could not check. Glint opened in a browser tab
+shows the version there and links to the releases page instead.
 
 ## What setup changes on your Mac
 

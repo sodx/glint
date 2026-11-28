@@ -45,8 +45,16 @@ came in as a parameter, which caller passed it. When it opens or edits a file th
 last 7 days, it gets one line saying so ("this file failed 3 times, last KeyError: 'gbp' at line
 12, 2 h ago"), once per file per session; files that never failed get nothing.
 
+A test command that exits 0 with failures inside (a mock answering 500, a stub that throws on
+purpose) is a different case: those failures are expected in tests and the agent hears about them
+only when a signature is new, that is when no earlier passing test run of the project had it. Then
+it gets one short line, at most once per signature per session: "Tests passed, but 1 new failure
+inside: TypeError: bad port at check-ai.js:1019. glint_events id=… has it." Nothing is said when
+nothing is new. `glint_problems` lists them after the real problems, under "Expected in passing
+test runs".
+
 When it wants to finish a turn during which your programs failed, the Stop guard sends it back once
-to fix them or say why they are expected. A failure in a file it edited afterwards is left out only
+to fix them or say why they are expected (failures expected in a passing test run are not counted). A failure in a file it edited afterwards is left out only
 when a later run of the same program passed; otherwise it is listed as possibly fixed. If the
 session's start was never marked (Glint was down then), the guard starts counting from that point
 on instead of staying off. Both behaviours can be turned off in Settings. The hook command quotes

@@ -405,6 +405,25 @@ impl Hub {
         self.blocking(move |s| s.eval_remove(&dataset, &ids)).await
     }
 
+    /// A test command passed: the failures its processes recorded become expected in it
+    /// ([`crate::TestRun`]) and leave the status line and Problems. Returns how many.
+    pub async fn passed_test(&self, t: crate::TestRun) -> Result<u64, StoreError> {
+        let projects = self.members(&t.project).await?;
+        let n = self.blocking(move |s| s.mark_test_run(&t, &projects)).await?;
+        if n > 0 {
+            self.forget_catalog();
+        }
+        Ok(n)
+    }
+
+    /// Passing test runs with failures inside (of `project`, or all), newest first.
+    pub async fn test_runs(&self, project: Option<String>, mut f: crate::TestRunFilter) -> Result<Vec<crate::TestRun>, StoreError> {
+        if let Some(p) = project {
+            f.projects = self.members(&p).await?;
+        }
+        self.blocking(move |s| s.test_runs(&f)).await
+    }
+
     /// Live events, after they are stored.
     pub fn subscribe(&self) -> broadcast::Receiver<Arc<Envelope>> {
         self.inner.bus.subscribe()

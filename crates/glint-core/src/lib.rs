@@ -95,6 +95,72 @@ pub trait Store: Send + Sync + 'static {
     fn eval_remove(&self, _dataset: &str, _ids: &[String]) -> Result<usize, StoreError> {
         Ok(0)
     }
+
+    /// Saves a test command that passed and marks the failures recorded while it ran, in
+    /// `projects`, as expected in it (see [`TestRun`]). Returns how many were marked.
+    fn mark_test_run(&self, _t: &TestRun, _projects: &[String]) -> Result<u64, StoreError> {
+        Ok(0)
+    }
+    /// Passing test runs with the failures inside them, newest first.
+    fn test_runs(&self, _f: &TestRunFilter) -> Result<Vec<TestRun>, StoreError> {
+        Ok(Vec::new())
+    }
+}
+
+/// A test command that passed (it exited 0) while programs recorded failures: a mock server
+/// answering 500, a stub that throws on purpose. Those failures are expected in tests: they stay
+/// out of the status line and Problems and are listed on the test run instead. A signature never
+/// seen in an earlier passing test run of the project is marked [`TestFailure::new`]: a test may
+/// pass while checking the wrong thing.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct TestRun {
+    /// The id of the event that started it (an agent's tool call).
+    pub id: String,
+    pub project: String,
+    pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    pub started: String,
+    pub ended: String,
+    /// Who ran it (`claude-code`).
+    pub source: String,
+    /// The coding agent's session, when an agent ran it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// One entry per signature, newest first.
+    #[serde(default)]
+    pub failures: Vec<TestFailure>,
+    /// The runs those failures came from.
+    #[serde(default)]
+    pub runs: Vec<String>,
+}
+
+/// Failures with one signature inside a passing test run.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct TestFailure {
+    pub signature: String,
+    pub title: String,
+    pub kind: String,
+    pub count: u64,
+    pub last_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u32>,
+    /// Never seen in an earlier passing test run of this project.
+    pub new: bool,
+}
+
+/// Which test runs [`Store::test_runs`] lists.
+#[derive(Debug, Clone, Default)]
+pub struct TestRunFilter {
+    /// Test runs of these projects; all when empty.
+    pub projects: Vec<String>,
+    /// Only this one.
+    pub id: Option<String>,
+    /// Only those with a failure from this run.
+    pub run: Option<String>,
+    pub limit: usize,
 }
 
 /// Which runs [`Store::runs`] lists.
@@ -122,6 +188,9 @@ pub struct ProblemFilter {
     pub since: Option<chrono::DateTime<chrono::Utc>>,
     /// Only this signature.
     pub signature: Option<String>,
+    /// `false` (the default): leave out failures expected in passing test runs ([`TestRun`]);
+    /// `true`: only those.
+    pub expected: bool,
     pub limit: usize,
 }
 
@@ -158,8 +227,12 @@ pub struct RunSummary {
     pub first: String,
     pub last: String,
     pub events: u64,
-    /// Program failures in it (not an agent's failed tool calls).
+    /// Program failures in it (not an agent's failed tool calls), without those expected in a
+    /// passing test run.
     pub errors: u64,
+    /// Failures in it that a passing test run expected ([`TestRun`]).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub expected: u64,
     /// `request`, `job`, `script`, `browser` or `agent` ([`grouping::run_kind`]).
     pub kind: String,
     /// Every event in it came from a coding agent: an agent session.
@@ -188,6 +261,11 @@ pub struct RunSummary {
     /// with one, e.g. `POST /checkout`), else the label of its first event.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, thiserror::Error)]

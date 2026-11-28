@@ -72,6 +72,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/projects/{name}", post(project_prefs))
         .route("/v1/projects/{name}/clear", post(project_clear))
         .route("/v1/problems", get(problems))
+        .route("/v1/tests", get(test_runs))
         .route("/v1/events/{id}", get(one))
         .route("/v1/evals", get(eval_datasets))
         .route("/v1/evals/{dataset}", get(eval_cases).post(eval_add).delete(eval_remove))
@@ -346,6 +347,9 @@ struct ProblemsParams {
     days: Option<i64>,
     signature: Option<String>,
     limit: Option<usize>,
+    /// `true`: only failures expected in passing test runs, which are otherwise left out.
+    #[serde(default)]
+    expected: Option<String>,
 }
 
 /// Failures grouped by signature, most recently seen first (`docs/PROTOCOL.md` §7).
@@ -355,10 +359,35 @@ async fn problems(State(hub): State<Hub>, QueryParams(p): QueryParams<ProblemsPa
         projects: Vec::new(),
         since: (days > 0).then(|| chrono::Utc::now() - chrono::Duration::days(days)),
         signature: p.signature.filter(|s| !s.is_empty()),
+        expected: matches!(p.expected.as_deref(), Some("" | "1" | "true" | "yes")),
         limit: p.limit.unwrap_or(100).clamp(1, 1000),
     };
     match hub.problems(p.project.filter(|s| !s.is_empty()), f).await {
         Ok(list) => Json(json!({ "problems": list })).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct TestRunsParams {
+    project: Option<String>,
+    id: Option<String>,
+    run: Option<String>,
+    limit: Option<usize>,
+}
+
+/// Test commands that passed while programs recorded failures, newest first, each with those
+/// failures by signature (`new` when no earlier passing test run had it). `id`: one test run;
+/// `run`: those with a failure from that run.
+async fn test_runs(State(hub): State<Hub>, QueryParams(p): QueryParams<TestRunsParams>) -> Response {
+    let f = glint_core::TestRunFilter {
+        projects: Vec::new(),
+        id: p.id.filter(|s| !s.is_empty()),
+        run: p.run.filter(|s| !s.is_empty()),
+        limit: p.limit.unwrap_or(20).clamp(1, 500),
+    };
+    match hub.test_runs(p.project.filter(|s| !s.is_empty()), f).await {
+        Ok(list) => Json(json!({ "tests": list })).into_response(),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
 }
@@ -483,11 +512,39 @@ async fn hook(State(hub): State<Hub>, Path(agent): Path<String>, body: Bytes) ->
         Ok(v) => v,
         Err(e) => return error(StatusCode::BAD_REQUEST, e),
     };
+    let passed = if agent == "claude-code" { glint_ingest::agent::claude_code::passed_test(&body) } else { None };
     let events = hub.normalise(incoming);
     let n = events.len();
+    // Before the result is stored and streamed: a window that reloads on it already sees the
+    // failures of a passing test run as expected.
+    if let Some(t) = passed {
+        passed_test(&hub, t).await;
+    }
     match hub.submit(events).await {
         Ok(()) => Json(json!({ "accepted": n })).into_response(),
         Err(e) => submit_error(&e),
+    }
+}
+
+/// A test command passed: what its processes recorded from its start (the stored PreToolUse)
+/// until now is expected in tests. Best effort; the hook's answer never waits on an error here.
+async fn passed_test(hub: &Hub, t: glint_ingest::agent::claude_code::PassedTest) {
+    let Ok(Some(call)) = hub.get(t.call_id.clone()).await else { return };
+    let at = |d: chrono::DateTime<chrono::Utc>| d.to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+    // A second of slack for an event a process stamped just before it exited.
+    let run = glint_core::TestRun {
+        id: t.call_id,
+        project: call.project.clone(),
+        command: t.command,
+        cwd: t.cwd,
+        started: at(call.ts),
+        ended: at(chrono::Utc::now() + chrono::Duration::seconds(1)),
+        source: "claude-code".into(),
+        session: Some(t.session),
+        ..glint_core::TestRun::default()
+    };
+    if let Err(e) = hub.passed_test(run).await {
+        tracing::warn!(%e, "a passing test run was not recorded");
     }
 }
 

@@ -38,6 +38,7 @@ covered by tests, but have not yet been seen from a live session.
 | `SubagentStart` | `agent.step` | labelled "<agent_type> started" |
 | `PreToolUse` | `agent.tool_call` | id `cc-<session>-<tool_use_id>`, `tool`, `args` (strings ≤ 4 KB) |
 | `PostToolUse` / `PostToolUseFailure` | `agent.tool_result` + `core.update` | `parent` = the call; `ok`, `result`, `error`; the call turns green or red |
+| `PostToolUse` of a `Bash` test command (exit 0, not interrupted) | a test run (`GET /v1/tests`) | failures recorded from its `PreToolUse` until now, in runs that started after it, get `meta.expected`; test commands: a runner by name (`pytest`, `vitest`, `phpunit`, …), a `test` script or subcommand (`npm test`, `cargo test`, `go test`), or a test file (`tests/…`, `test_x.py`, `x.test.js`, `XTest.php`) |
 | `PermissionRequest` | `agent.permission` | level warn, orange: the agent is waiting for the human |
 | `Notification` | `core.log` | |
 | `PreCompact` / `PostCompact` | `core.log` | labelled "compact" |
@@ -54,6 +55,6 @@ Agents view can say whether Glint reached the agent:
 
 | Action | When | `detail` |
 |---|---|---|
-| `hook.context` | SessionStart when the checkout failed in the last 24 h, UserPromptSubmit with new failures, PostToolUse of Bash when programs failed while the command ran, or PostToolUse of Read/Edit/Write on a file that failed in the last 7 days | `{event, failures, file?}`; `events` lists the failures shown |
+| `hook.context` | SessionStart when the checkout failed in the last 24 h, UserPromptSubmit with new failures, PostToolUse of Bash when programs failed while the command ran, PostToolUse of Bash after a passing test command with a failure inside whose signature is new (one line, once per signature per session), or PostToolUse of Read/Edit/Write on a file that failed in the last 7 days | `{event, failures, file?, new_in_tests?}`; `events` lists the failures shown |
 | `hook.stop_guard` | Stop sent the agent back | `{failures}`; `events` lists them |
 | `hook.stop_outcome` | the next Stop after a guard | `{outcome: fixed}` when a file a failure came from changed since, else `explained` |
