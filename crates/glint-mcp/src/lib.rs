@@ -39,15 +39,13 @@ without `glint docker`, NODE_OPTIONS cleared).\n\
 What to do:\n\
 - A program failed and Glint has it: glint_last_error (stack, values, what ran before); \
 glint_problems for what keeps failing; glint_callers when the cause may be in a caller.\n\
-- The output shows a failure but Glint has nothing: say so to the user and propose one \
-integration point (the app's error logger calling glint(), or the command piped through \
-`glint pipe`). Never scatter glint() calls.\n\
-- To see a value: one temporary glint(value), run the program, read it with glint_wait_for, \
-remove the call.\n\
-Do not: call Glint's tools before anything ran; add Glint to production code; change the user's \
-project to make Glint work without asking.\n\
-Tools read this agent's project. Ids are opaque; glint_events id=<id> \
-gives one event in full.";
+- Glint can't see a failure (the app catches it, a test prints it): add temporary glint() calls \
+where it matters (the catch block, the error logger, the failing assertion or its inputs), run, \
+read them with glint_wait_for or glint_problems, then remove every one and tell the user. Same for \
+a value: one temporary glint(value).\n\
+Do not: call the tools before anything ran; add Glint to production code; keep a glint() call or \
+wire Glint in for good (a logger hook, `glint pipe`) without the user's OK.\n\
+Tools read this agent's project; glint_events id=<id> gives one event in full.";
 
 #[derive(Clone)]
 pub struct McpServer {

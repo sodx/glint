@@ -29,14 +29,15 @@ on another machine, a container without `glint docker`, or a shell where NODE_OP
 
 What to do: when a program failed and Glint has it, `glint_last_error` gives the stack, the values
 and what ran before it, `glint_problems` what keeps failing, and `glint_callers` the callers when
-the cause may sit in one. When the output shows a failure but Glint has nothing, the agent says so
-to the user and proposes one integration point, such as the app's error logger calling `glint()`
-or the command piped through `glint pipe`, instead of scattering `glint()` calls. To see a value,
-it adds one temporary `glint(value)`, runs the program, reads it with `glint_wait_for` and removes
-the call.
+the cause may sit in one. When Glint cannot see a failure (the app catches it, a test prints it as
+text), the agent may add temporary `glint()` calls where it matters: the catch block, the app's
+error logger, the failing assertion or its inputs. It runs the program, reads them back with
+`glint_wait_for` or `glint_problems`, and removes every one of them once the test or the fix is
+done, saying so to the user. To see a value, it does the same with one `glint(value)`.
 
-What not to do: call Glint's tools before anything ran; add Glint to production code; change the
-user's project to make Glint work without asking.
+What not to do: call Glint's tools before anything ran; add Glint to production code; keep a
+`glint()` call, or wire Glint in for good (a hook in the app's logger, `glint pipe` in a script),
+without the user's OK.
 
 ## Which project the tools read
 
