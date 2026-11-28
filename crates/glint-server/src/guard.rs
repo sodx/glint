@@ -97,7 +97,7 @@ fn open_route(method: &axum::http::Method, path: &str) -> bool {
     let own_pause = path.strip_prefix("/v1/ctl/").is_some_and(|id| !id.is_empty() && !id.contains('/'));
     match *method {
         Method::POST => matches!(path, "/v1/events" | "/v1/traces" | "/v1/logs" | "/mcp"),
-        Method::GET | Method::HEAD => own_pause || matches!(path, "/" | "/v1/browser.js" | "/mcp"),
+        Method::GET | Method::HEAD => own_pause || matches!(path, "/" | "/gallery" | "/v1/browser.js" | "/mcp"),
         Method::DELETE => path == "/mcp",
         _ => false,
     }
@@ -226,9 +226,9 @@ mod tests {
         let mut forged = img.clone();
         forged.insert(HEADER, HeaderValue::from_static("1"));
 
-        // Open to every program: events, the own pause, the page, the browser script, MCP, OTLP.
+        // Open to every program: events, the own pause, the page (and its gallery), the browser script, MCP, OTLP.
         for (m, p) in [
-            (Method::POST, "/v1/events"), (Method::GET, "/v1/ctl/p-42"), (Method::GET, "/"), (Method::POST, "/mcp"),
+            (Method::POST, "/v1/events"), (Method::GET, "/v1/ctl/p-42"), (Method::GET, "/"), (Method::GET, "/gallery"), (Method::POST, "/mcp"),
             (Method::POST, "/v1/traces"), (Method::POST, "/v1/logs"), (Method::GET, "/v1/browser.js"),
         ] {
             assert_eq!(without_origin(&m, p, &none), NoOrigin::Serve, "{m} {p}");

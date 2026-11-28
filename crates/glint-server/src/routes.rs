@@ -63,6 +63,8 @@ impl axum::extract::FromRef<AppState> for Hub {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(index))
+        // The design gallery: the same page, which draws every component in every state.
+        .route("/gallery", get(index))
         .route("/v1/info", get(info))
         .route("/v1/events", post(ingest).get(list))
         .route("/v1/runs", get(runs))
