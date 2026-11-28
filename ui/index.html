@@ -1137,6 +1137,11 @@ ol.gal-list { margin: 0; }
     </section>
 
     <section class="set-group">
+      <h2>Phones on Wi-Fi</h2>
+      <div class="set-row"><label for="devicesBtn">Listen for phones</label><div class="set-ctl"><button class="btn" id="devicesBtn" data-act="devices-on">Turn on</button></div><p class="set-help"><span id="devicesState">Off. glintd listens on this Mac only.</span> <span id="devicesHelp">For React Native apps on a physical device: a listener on every network of this Mac, now, with a new token that Metro hands to the app. It takes events only. Anyone on the network who gets the token can add events, and agents read them, so turn it off when you are done. Simulators, emulators and USB Android phones (<code>adb reverse</code>) need none of this.</span></p></div>
+    </section>
+
+    <section class="set-group">
       <h2>Addresses <span class="set-badge">after a restart</span></h2>
       <p class="set-help">These take effect when glintd restarts: run <code>glint install --only service</code>.</p>
       <div class="set-row"><label for="s-addr">This window and the API</label><div class="set-ctl"><input id="s-addr" data-key="addr" spellcheck="false"></div></div>
@@ -2254,6 +2259,9 @@ function status() {
     const last = S.runs[0];
     out.push(`<div class="say ok top">${icon("check")}<div class="text"><span class="line">All quiet</span><span class="sub">${last ? `Last run in ${esc(S.project)}: ${esc(runTitle(last.run))} · ${last.events} event${last.events === 1 ? "" : "s"} · ${last.errors ? last.errors + " error" + (last.errors > 1 ? "s" : "") : "no errors"} · ${rel(last.last)}` : "No runs yet"}</span></div></div>`);
   }
+  // The phones listener listens beyond this Mac: say so for as long as it is on.
+  const dv = S.devices;
+  if (dv && dv.enabled) out.push(`<div class="say back">${icon("open")}<div class="text">Phones on Wi-Fi can send events to <span class="mono">${esc(dv.address || "this Mac")}:${esc(dv.port)}</span> with this session's token · ${plural(dv.accepted || 0, "event")} so far</div><div class="actions"><button class="btn" data-act="devices-off">Turn off</button></div></div>`);
   const seen = seenLine();
   if (seen) out.push(`<div class="say quiet">${icon("x")}<div class="text">${esc(runTitle(seen.run))} failed ${rel(seen.ts)}${inProj(seen.project)}. ${S.seenHow === "dismissed" ? "Dismissed." : "You have seen it."} <button class="link" data-act="show" data-again="1">${S.seenHow === "dismissed" ? "Show it" : "Show again"}</button></div></div>`);
   S.answered = S.answered.filter(a => Date.now() - a.at < ANSWERED_MS);
@@ -3268,6 +3276,7 @@ document.addEventListener("click", ev => {
   if (act === "answer") return openAnswer(b.dataset.id);
   if (act === "go-back") { const c = S.cameFrom; if (!c) return; S.cameFrom = null; return goProject(c.project, c.run); }
   if (act === "back-hide") { S.cameFrom = null; render(); return; }
+  if (act === "devices-off" || act === "devices-on") { api("/v1/devices", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: act === "devices-on" }) }).then(d => { S.devices = d; status(); devicesSetting(); }).catch(e => { const h = $("devicesHelp"); if (h) h.textContent = String(e.message || e); }); return; }
   if (act === "goto-pause") { const pz = S.pauses.find(p => p.id === b.dataset.id); if (!pz) return; return pz.project !== S.project ? goProject(pz.project, pz.run, true) : goRun(pz.run); }
   if (act === "scope") return openSearch(b.dataset.scope);
   if (act === "search-open") return openSearch();
@@ -3957,6 +3966,20 @@ function moveRow(d) {
 
 // Agents read events without the stream saying so: look again every few seconds.
 setInterval(() => { if (!document.hidden && S.run) loadReads(); }, 4000);
+/* The phones listener (glint devices): on or off, and how many events came through it. */
+function devicesSetting() {
+  const b = $("devicesBtn"), t = $("devicesState"); if (!b || !t) return;
+  const d = S.devices || {};
+  b.dataset.act = d.enabled ? "devices-off" : "devices-on";
+  b.textContent = d.enabled ? "Turn off" : "Turn on";
+  t.textContent = d.enabled ? `On at ${d.address || "this Mac"}:${d.port} since ${clock(d.since)}, ${plural(d.accepted || 0, "event")} so far.` : "Off. glintd listens on this Mac only.";
+}
+function loadDevices() {
+  if (document.hidden || S.offline) return;
+  api("/v1/devices").then(d => { const was = JSON.stringify(S.devices || {}); S.devices = d; if (JSON.stringify(d) !== was) { status(); devicesSetting(); } }).catch(() => {});
+}
+setInterval(loadDevices, 5000);
+loadDevices();
 setInterval(() => document.querySelectorAll(".ago").forEach(a => (a.textContent = rel(a.dataset.t))), 1000);
 setInterval(() => { if (S.seen && Date.now() - S.seenAt > SEEN_MS && !S.offline && S.runs.length) { S.seen = null; status(); } }, 15000);
 /* ---------------- design gallery (/gallery) ----------------
