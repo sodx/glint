@@ -5,21 +5,27 @@ Measured 2026-11-28 against glintd 0.1.9 (this branch for the "after" numbers), 
 
 ## Round 4: values at the failure, silence otherwise
 
-Same day, branch `claude/mcp-round4` (from the 0.1.10 release), 10 runs.
+Same day, branch `claude/mcp-round4` (from the 0.1.10 release), 20 runs.
 
 ### Answers first
 
-- **Does Glint help now? Yes, on four of five pairs, and it never cost a run.** All 10 runs
-  passed. With round 4's Glint the agents took:
-  - **time:** 87 s in all, against 126 s without Glint;
-  - **tool calls:** 26 against 31;
-  - **output tokens:** 6.4k against 8.5k;
-  - **cache reads:** 2.28M input tokens against 2.93M.
+- **Does Glint help now? Yes, modestly, and it never cost a run.** All 20 runs passed. Over the
+  8 pairs of round 4 against no Glint (four tasks, Sonnet and Haiku), round 4's agents took:
+  - **time:** 186 s against 226 s;
+  - **tool calls:** 46 against 54;
+  - **output tokens:** 14.8k against 18.0k;
+  - **cache reads:** 4.32M input tokens against 5.35M.
 
-  The clearest case is py-ledger-xl, a 545-file repository: 22 s and 9 tool calls with Glint,
-  against 43 s and 13 without. The agent without Glint had to write its own script to rerun
-  the import and print the swallowed exceptions. One run per cell, so treat the size of the gain
-  as a hint, not a measurement.
+  It was faster in 6 of 8 pairs. The two exceptions were Haiku runs that read everything anyway
+  (py-race 48 s against 44 s, web-coupon 25 s against 20 s). The clearest case is py-ledger-xl, a
+  545-file repository: 22 s and 9 tool calls with Glint against 43 s and 13 without on Sonnet,
+  26 s and 9 against 36 s and 13 on Haiku. One run per cell, so treat the size of the gain as a
+  hint, not a measurement.
+- **Round 4 against the 0.1.10 release (Sonnet):** 70 s and 20 tool calls against 125 s and 24.
+  The release was slower than no Glint at all (100 s). Its session start tells the agent to call
+  `glint_last_error` "before reading the code", adds the old introduction and a fragile-files
+  line, and its failure report has no values. Three of its four agents called `glint_last_error`
+  first and then read the code anyway.
 - **What changed behaviour:**
   - **The one-line session start.** When a failure was recorded before the session, the agent's
     first command went straight to the named file (`cat shop/handlers/payments.py`,
@@ -33,17 +39,15 @@ Same day, branch `claude/mcp-round4` (from the 0.1.10 release), 10 runs.
   - **The file line.** It never arrived when it could help, because agents read files with
     `cat` in Bash, not with the Read tool. It only appeared after an edit, when the agent already
     knew.
-  - **py-race.** Both agents read all six files in one command and fixed the lost update without
-    running anything (12 s against 20 s, two tool calls each).
+  - **py-race.** Both Sonnet agents read all six files in one command and fixed the lost update
+    without running anything. The Haiku agents ran the check first, in both arms.
 - **Is the silence real?** Partly. Round 4's own hook adds nothing when no failure is recorded,
   and its session line asks for `glint_last_error` only when there is a failure for it to return.
-  Two agents called `glint_last_error` first; both calls returned the seeded failure, not "No
-  program failures". But the installed 0.1.9 hook still adds its old introduction in every arm,
-  including off, because it ignores the setting meant to silence it (round 2 found the same).
-  Users who install 0.1.11 lose that line.
-- **Not run:** the 0.1.10 arm, and Haiku on web-coupon, py-race and py-ledger-xl, 14 runs. The
-  app starts at most 10 sessions per request; the folders are prepared, and `desktop.py prep`
-  recreates them.
+  Every `glint_last_error` call in these runs returned the seeded failure, not "No program
+  failures". But the installed 0.1.9 hook still adds its old introduction in every arm, including
+  off, because it ignores the setting meant to silence it (round 2 found the same). Users who
+  install 0.1.11 lose that line.
+- **Not run:** the 0.1.10 arm on Haiku, 4 runs. The app starts at most 10 sessions per request.
 
 ### What changed
 
@@ -90,28 +94,43 @@ the git history hold it. Every check reports counts only.
 | `py-race` | trust a rerun: about one run in five fails; the check wants 40 clean runs | `Inventory.take` reads, calls the slow ledger, then writes a stale level |
 | `py-ledger-xl` | read the repository: 545 files with look-alike helpers | round 3's bank C mapping, buried deeper |
 
-Arms: `off` (no Glint) and `round4` (this branch, sandbox glintd on 23764). The `v0110` arm
-(sandbox on 23763) was prepared but not run. Rows:
-[`data/agent-runs-round4.jsonl`](data/agent-runs-round4.jsonl).
+Arms:
+- **`off`:** no Glint.
+- **`v0110`:** the 0.1.10 release, sandbox glintd on 23763.
+- **`round4`:** this branch, sandbox glintd on 23764.
+
+Rows: [`data/agent-runs-round4.jsonl`](data/agent-runs-round4.jsonl).
 
 ### Results
 
-| Task | Model | off: tools, s, out, cache read | round4 | glint calls (round4) | Glint text that changed what the agent did |
-|---|---|---|---|---|---|
-| py-ledger-xl | Sonnet | 13, 43 s, 2.8k, 1.27M | 9, 22 s, 1.6k, 0.72M | `glint_last_error` | the session line (it called `glint_last_error`, then read `fx/convert.py` first); the report's `txn=Txn(…, source='bank_c')` |
-| py-webhook | Sonnet | 4, 13 s, 0.9k, 0.32M | 3, 11 s, 0.7k, 0.23M | none | the session line (first command read `payments.py`); the values line (next call was the edit) |
-| py-webhook | Haiku | 7, 26 s, 3.1k, 0.70M | 6, 17 s, 2.3k, 0.51M | `glint_last_error` | the session line; it still read the docs before editing |
-| web-coupon | Sonnet | 5, 24 s, 0.9k, 0.41M | 6, 25 s, 1.1k, 0.59M | none | the session line (first command read `rules.js`); no gain in the end |
-| py-race | Sonnet | 2, 20 s, 0.8k, 0.23M | 2, 12 s, 0.7k, 0.23M | none | none: both read all the code at once |
-| **total** | | **31, 126 s, 8.5k, 2.93M** | **26, 87 s, 6.4k, 2.28M** | | |
+Tool calls, seconds and output tokens per run; all 20 passed.
 
-Cache writes were the same in both arms (about 47k per session), so the fixed prompt cost of
-round 4's Glint is close to zero. Input tokens outside the cache were under 30 per run.
+| Task | Model | off | v0110 | round4 | glint calls (round4) |
+|---|---|---|---|---|---|
+| py-ledger-xl | Sonnet | 13, 43 s, 2.8k | 9, 23 s, 1.6k | 9, 22 s, 1.6k | `glint_last_error` |
+| py-ledger-xl | Haiku | 13, 36 s, 4.7k | not run | 9, 26 s, 3.5k | `glint_last_error` |
+| py-webhook | Sonnet | 4, 13 s, 0.9k | 6, 36 s, 1.1k | 3, 11 s, 0.7k | none |
+| py-webhook | Haiku | 7, 26 s, 3.1k | not run | 6, 17 s, 2.3k | `glint_last_error` |
+| web-coupon | Sonnet | 5, 24 s, 0.9k | 6, 31 s, 1.1k | 6, 25 s, 1.1k | none |
+| web-coupon | Haiku | 4, 20 s, 2.0k | not run | 4, 25 s, 1.8k | none |
+| py-race | Sonnet | 2, 20 s, 0.8k | 3, 35 s, 1.3k | 2, 12 s, 0.7k | none |
+| py-race | Haiku | 6, 44 s, 2.9k | not run | 7, 48 s, 3.1k | none |
+| **Sonnet total** | | **24, 100 s, 5.4k** | **24, 125 s, 5.0k** | **20, 70 s, 4.1k** | |
+| **Haiku total** | | **30, 126 s, 12.6k** | | **26, 116 s, 10.7k** | |
+
+Cache reads: off 5.35M, round4 4.32M (8 runs each); v0110 2.04M against round4's 1.76M on the
+four Sonnet runs. Cache writes were the same in every arm (about 46k per Sonnet session, 50k per
+Haiku one), so the fixed prompt cost of round 4's Glint is close to zero. Input tokens outside
+the cache were under 30 per run.
 
 ### Caveats
 
-- **One run per cell, five pairs, one Haiku pair.** The direction is consistent, but a
+- **One run per cell.** The direction is consistent on Sonnet, mixed on Haiku, and a
   difference of a few seconds is within run to run noise.
+- **The Mac restarted twice between the first 10 runs and the rest.** That wiped `/private/tmp`,
+  so the sandboxes and folders were rebuilt and reseeded; the seeds and binaries are the same.
+  After the restart this shell's `python3` was the system 3.9, with which the Python seeds
+  recorded nothing, so they were rerun with Homebrew's Python before any agent started.
 - **The installed 0.1.9 hook** added its old introduction in every arm. That costs both arms the
   same few hundred tokens, but it means "silent when nothing failed" was not observed end to end.
 - **Leaks into the real glintd.** The web tasks' dev server falls back to the real glintd's
@@ -131,8 +150,7 @@ open files with `cat`.
 Next:
 - **The file line:** match `cat`, `sed -n` and `head` of a file in Bash commands (PostToolUse
   of Bash with the file path in the command), or drop it.
-- **The remaining 14 runs:** the 0.1.10 arm and Haiku on three tasks, then two more runs per
-  cell.
+- **More runs:** the 0.1.10 arm on Haiku, then two more runs per cell.
 
 Cleanup:
 - **Sandboxes:** both were cleared of their `glint-eval-*` projects and stopped.
@@ -140,6 +158,8 @@ Cleanup:
   `glint-eval-web-coupon-off-2`, `glint-eval-web-coupon-round4-1`, `glint-eval-web-cart-off-1`,
   `glint-eval-web-cart-new-1` and `glint-eval-web-cart-graph-1`. The web-cart ones came back
   when round 3's folders were rechecked.
+- **Second pass (the last 10 runs):** both sandboxes were cleared again and stopped. The real
+  glintd held no `glint-eval-*` project this time, with the harness fix in place.
 - `~/.glint` and `~/.claude` were not edited.
 
 ## Round 3: runtime-only evidence, and the code graph at the moment of failure
