@@ -4,6 +4,7 @@
 //! listener are served (stops DNS rebinding), and requests carrying a foreign `Origin` are
 //! refused (stops random web pages from writing or reading).
 
+pub mod devices;
 mod file_failures;
 mod guard;
 mod otlp;
@@ -76,7 +77,7 @@ pub fn router(hub: Hub, addr: SocketAddr, stop: watch::Receiver<bool>, opts: Opt
     router_for(hub, Allowlist::for_addr(addr), stop, opts)
 }
 
-fn router_for(hub: Hub, allow: Allowlist, stop: watch::Receiver<bool>, opts: Options) -> Router {
+pub(crate) fn router_for(hub: Hub, allow: Allowlist, stop: watch::Receiver<bool>, opts: Options) -> Router {
     source::set_default_editor(opts.editor.clone());
     let state = routes::AppState {
         mcp: glint_mcp::McpServer::new(hub.clone()),
@@ -119,7 +120,7 @@ pub async fn serve_remote(
     let addr = listener.local_addr()?;
     let (stop_tx, stop_rx) = watch::channel(false);
     let opts = Options { adapters: vec!["native".to_owned()], admin: None, editor: None };
-    let app = router_for(hub, Allowlist::for_remote(addr), stop_rx, opts).layer(axum::middleware::from_fn(guard::ingest_only));
+    let app = router(hub, addr, stop_rx, opts).layer(axum::middleware::from_fn(guard::ingest_only));
     axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             shutdown.await;

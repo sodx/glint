@@ -8,7 +8,7 @@
 //! | `addr` | `GLINT_ADDR` | `127.0.0.1:23600` |
 //! | `db` | `GLINT_DB` | `~/.glint/glint.db` |
 //! | `otlp_addr` | `GLINT_OTLP_ADDR` | `127.0.0.1:4318`; `off` disables; skipped if taken (a collector) |
-//! | `remote_addr` | `GLINT_REMOTE_ADDR` | `off`; e.g. the Docker bridge `172.17.0.1:23600`, or `0.0.0.0:23601` for phones on Wi-Fi: events in, nothing out. Retried until the address exists |
+//! | `remote_addr` | `GLINT_REMOTE_ADDR` | `off`; e.g. the Docker bridge `172.17.0.1:23600`: events in, nothing out. Retried until the address exists |
 //! | `keep_days` | `GLINT_KEEP_DAYS` | `7`: older events are deleted (`0` keeps them) |
 //! | `max_events` | `GLINT_MAX_EVENTS` | `100000`: the oldest beyond this are deleted (`0`: no cap) |
 //! | `editor` | `GLINT_EDITOR` | the first installed of vscode, cursor, phpstorm, zed, … |
@@ -219,7 +219,7 @@ fn remote_listener(
     }
     let addr: SocketAddr = value.parse().context("remote_addr (GLINT_REMOTE_ADDR) must be host:port or `off`")?;
     if addr.ip().is_unspecified() {
-        tracing::warn!(%addr, "remote_addr takes events from every network this machine is on (a phone on Wi-Fi needs that; containers only need the Docker bridge address); anyone there can add events, nobody can read them; set it to off when done");
+        tracing::warn!(%addr, "remote_addr takes events from every network this machine is on; prefer the Docker bridge address");
     }
     Ok(Some(tokio::spawn(async move {
         let mut shutdown = Box::pin(shutdown);

@@ -80,6 +80,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/browser.js", get(browser_js))
         .route("/v1/expect", post(expect))
         .route("/v1/settings", get(settings_get).put(settings_put))
+        .route("/v1/devices", get(devices_get).post(devices_post))
         .route("/v1/setup", get(crate::setup::status).post(crate::setup::install))
         .route("/v1/report", post(crate::setup::report))
         .route("/v1/data/prune", post(data_prune))
@@ -200,6 +201,29 @@ async fn settings_get(State(s): State<AppState>) -> Response {
     }
 }
 
+/// The phones listener (`devices.rs`): its state, with the token, for programs on this machine.
+async fn devices_get() -> Json<crate::devices::Status> {
+    Json(crate::devices::status())
+}
+
+#[derive(serde::Deserialize)]
+struct DevicesChange {
+    enabled: bool,
+    port: Option<u16>,
+}
+
+/// `{"enabled": true, "port": 23601}` starts it with a new token; `{"enabled": false}` stops it.
+async fn devices_post(State(s): State<AppState>, Json(c): Json<DevicesChange>) -> Response {
+    if !c.enabled {
+        crate::devices::disable();
+        return Json(crate::devices::status()).into_response();
+    }
+    match crate::devices::enable(s.hub.clone(), c.port.unwrap_or(crate::devices::DEFAULT_PORT)).await {
+        Ok(st) => Json(st).into_response(),
+        Err(e) => error(StatusCode::CONFLICT, e),
+    }
+}
+
 async fn settings_put(State(s): State<AppState>, Json(changes): Json<serde_json::Map<String, serde_json::Value>>) -> Response {
     let Some(a) = s.admin.clone() else { return no_admin() };
     match tokio::task::spawn_blocking(move || a.update(&changes)).await {
@@ -247,6 +271,8 @@ async fn index() -> Html<&'static str> {
 }
 
 async fn info(State(s): State<AppState>) -> Json<serde_json::Value> {
+    let d = crate::devices::status();
+    let devices = json!({ "enabled": d.enabled, "port": d.port, "address": d.address, "since": d.since, "accepted": d.accepted });
     Json(json!({
         "name": "glint",
         "version": env!("CARGO_PKG_VERSION"),
@@ -257,6 +283,8 @@ async fn info(State(s): State<AppState>) -> Json<serde_json::Value> {
         "data": s.admin.as_ref().map(|a| a.settings()["data"].clone()),
         "settings": s.admin.as_ref().map(|a| a.settings()["settings"].clone()),
         "kinds": KNOWN_KINDS,
+        // The phones listener, without its token: the window and `glint doctor` show it while on.
+        "devices": devices,
     }))
 }
 

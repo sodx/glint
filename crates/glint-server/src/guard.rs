@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 pub struct Allowlist {
     hosts: Arc<Vec<String>>,
     origins: Arc<Vec<String>>,
-    /// The events-only listener on every interface (`remote_addr = "0.0.0.0:…"`): a phone names
+    /// The phones listener on every interface (`devices.rs`): a phone names
     /// this machine by whatever address its network gives it, so any IP literal or `*.local`
     /// name with this port is accepted as Host. Never set for the main listener.
     any_ip_port: Option<u16>,
@@ -55,9 +55,9 @@ impl Allowlist {
         }
     }
 
-    /// For the events-only listener (`remote_addr`). Bound to every interface, it also answers
-    /// to any IP literal or `*.local` name with its port: phones on the same Wi-Fi reach this
-    /// machine by its LAN address, which changes from network to network.
+    /// For the phones listener (`devices`, opt-in, token required). Bound to every interface, it
+    /// also answers to any IP literal or `*.local` name with its port: phones on the same Wi-Fi
+    /// reach this machine by its LAN address, which changes from network to network.
     pub fn for_remote(addr: SocketAddr) -> Self {
         let mut a = Self::for_addr(addr);
         if addr.ip().is_unspecified() {
@@ -315,7 +315,7 @@ mod tests {
         for no in ["192.168.1.20:23600", "evil.example:23601", "192.168.1.20", ".local:23601", "rebind.example.local.evil.com:23601", "a@b.local:23601"] {
             assert!(!any.host_ok(no), "{no}");
         }
-        // A remote listener on one address, and the main listener, stay as strict as before.
+        // On one address, and the main listener, stay as strict as before.
         let one = Allowlist::for_remote("192.168.1.20:23601".parse().unwrap());
         assert!(one.host_ok("192.168.1.20:23601") && !one.host_ok("192.168.1.21:23601"));
         let main = Allowlist::for_addr("127.0.0.1:23600".parse().unwrap());
