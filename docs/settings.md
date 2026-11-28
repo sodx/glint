@@ -19,7 +19,10 @@ yours that fails inside the standard library is always recorded, in your project
 
 A project is a git repository: every linked worktree of a repository is the same project. Events
 from a folder outside any repository go to a project named after the folder, listed under
-**Elsewhere** at the bottom of the project menu, folded. A web server process that served a folder
+**Elsewhere** at the bottom of the project menu, folded. Throwaway inline code run inside a
+repository (a heredoc piped into `python3 -`, `python -c`, `node -e`, `php -r`) is not the
+repository's program: it goes to **inline code** under Elsewhere. Failures of folders under
+Elsewhere never take the status line unless you are looking at that folder. A web server process that served a folder
 and a subfolder of it (a WordPress site and its `wp-admin`) is one project. Projects with only
 coding-agent sessions in them are not in the menu: agent sessions live in the Agents view. The menu
 lists projects active this week first, then older ones, each with its open problems and last

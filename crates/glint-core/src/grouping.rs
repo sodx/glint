@@ -61,6 +61,23 @@ pub fn is_runtime_internal(p: &str) -> bool {
     p.starts_with("node:") || p.starts_with("internal/") || p.starts_with("<frozen ")
 }
 
+/// The project throwaway inline code lands in: a heredoc piped into an interpreter, a one-liner
+/// passed with `-c`, `-e` or `-r`, a REPL. It is not the program of the folder it ran in, so its
+/// failures are not that repository's problems; the project is a folder elsewhere.
+pub const INLINE_PROJECT: &str = "inline code";
+
+/// A file name runtimes give code that has no file: `<stdin>`, `<string>`, `<console>`,
+/// `[eval]`, `[stdin]`, `Command line code`, `Standard input code`, `-` (with or without the
+/// working directory in front).
+pub fn is_inline_code(file: &str) -> bool {
+    let name = file.rsplit(['/', '\\']).next().unwrap_or(file).trim();
+    let name = name.split_once(':').map_or(name, |(n, _)| n); // `<stdin>:3` from a joined location
+    matches!(
+        name,
+        "<stdin>" | "<string>" | "<console>" | "<input>" | "[eval]" | "[eval]-wrapper" | "[stdin]" | "Command line code" | "Standard input code" | "-"
+    ) || name.starts_with("<ipython-input-")
+}
+
 /// Glint's own SDK files, where its global handlers report from.
 pub fn is_glint_path(f: &str) -> bool {
     f.contains("/.glint/sdk/") || f.contains("\\.glint\\sdk\\")
@@ -421,6 +438,16 @@ mod tests {
         assert_eq!(signature(&l1), signature(&l2));
         assert_ne!(signature(&l1), signature(&l3));
         assert_eq!(template("Table 'wp.wp_x1' doesn't exist (id 0xdeadbeef42, 17 rows)"), "Table ? doesn't exist (id #, # rows)");
+    }
+
+    #[test]
+    fn inline_code_markers() {
+        for f in ["<stdin>", "/Users/me/shop/<stdin>", "/repo/<string>", "[eval]", "[eval]-wrapper", "C:\\code\\[stdin]", "Command line code", "Standard input code", "-", "<ipython-input-3-abc>"] {
+            assert!(is_inline_code(f), "{f}");
+        }
+        for f in ["/Users/me/shop/app.py", "stdin.py", "/srv/eval.js", "node:internal/x", "<frozen runpy>"] {
+            assert!(!is_inline_code(f), "{f}");
+        }
     }
 
     #[test]

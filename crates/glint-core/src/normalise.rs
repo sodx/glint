@@ -5,7 +5,7 @@ use glint_protocol::{Envelope, IncomingEnvelope, PROTOCOL_VERSION};
 use serde_json::Value;
 use ulid::Generator;
 
-use crate::grouping::{is_glint_path, is_runtime_internal, is_system_crash, is_system_path};
+use crate::grouping::{INLINE_PROJECT, is_glint_path, is_inline_code, is_runtime_internal, is_system_crash, is_system_path};
 use crate::project::{ProjectResolver, folder_name};
 use crate::redact::Redactor;
 
@@ -85,10 +85,15 @@ impl Normaliser {
                 }
             }
         }
+        // Inline code (a heredoc, `-c`, `-e`, `-r`) run inside a repository is not its program:
+        // it goes to a project of its own, under Elsewhere, unless the client named one. Outside
+        // a repository it keeps its folder's name, which is a folder elsewhere already.
+        let inline = (resolved.is_some() && e.origin.file.as_deref().is_some_and(is_inline_code)).then(|| INLINE_PROJECT.to_owned());
         let project = e
             .project
             .take()
             .filter(|s| !s.is_empty())
+            .or(inline)
             .or_else(|| resolved.map(|r| r.project))
             .or_else(|| e.origin.cwd.as_deref().and_then(folder_name))
             .unwrap_or_else(|| "default".to_owned());
@@ -163,6 +168,22 @@ mod tests {
 
     fn incoming(json: &str) -> IncomingEnvelope {
         parse_body(json.as_bytes(), BodyFormat::Json).unwrap().remove(0).unwrap()
+    }
+
+    #[test]
+    fn inline_code_goes_to_its_own_project_unless_the_client_named_one() {
+        let mut n = Normaliser::new();
+        let here = env!("CARGO_MANIFEST_DIR");
+        // This crate's folder is inside the glint repository.
+        for file in [format!("{here}/<stdin>"), format!("{here}/<string>"), "[eval]".to_owned(), "Command line code".to_owned(), "[stdin]".to_owned()] {
+            let body = serde_json::json!({"kind":"core.exception","level":"error","payload":{"class":"KeyError","message":"'x'"},"origin":{"file":file,"line":2,"cwd":here}});
+            let e = n.normalise(incoming(&body.to_string()), Utc::now());
+            assert_eq!(e.project, INLINE_PROJECT, "{file}");
+        }
+        let named = n.normalise(incoming(r#"{"kind":"core.value","project":"shop","payload":1,"origin":{"file":"<stdin>"}}"#), Utc::now());
+        assert_eq!(named.project, "shop");
+        let real = n.normalise(incoming(&serde_json::json!({"kind":"core.value","payload":1,"origin":{"file":format!("{here}/src/lib.rs")}}).to_string()), Utc::now());
+        assert_ne!(real.project, INLINE_PROJECT);
     }
 
     #[test]

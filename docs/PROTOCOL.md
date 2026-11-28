@@ -64,7 +64,7 @@ Only `kind` and `payload` are required. The server fills in everything else when
 | `run` | string | no | server derives it from `origin.pid` and process start. SDKs SHOULD set one per request, test or CLI run. |
 | `parent` | string (event id) | no | `null` |
 | `parent` | string | no | the id of the event this one happened inside. SDKs set it to the enclosing `glint.measure()`, and OTLP sets it to the parent span. The UI nests by it. |
-| `project` | string | no | the git repository of `origin.file`, else of `origin.cwd`. Linked worktrees name their main repository and add `origin.worktree` and `origin.branch`. Otherwise the cwd's folder name, else `"default"`. |
+| `project` | string | no | the git repository of `origin.file`, else of `origin.cwd`. Linked worktrees name their main repository and add `origin.worktree` and `origin.branch`. Inline code run inside a repository goes to `"inline code"` (see below). Otherwise the cwd's folder name, else `"default"`. |
 | `origin` | object | no | see §3.1 |
 | `kind` | string | yes | namespaced kind, §4 |
 | `payload` | any JSON | yes | kind-specific |
@@ -83,7 +83,11 @@ SDKs send the `GLINT_PATH_MAP` environment variable here. The server rewrites `o
 match wins), then drops `path_map`; the project is then derived from the host paths.
 
 The server derives the project from `origin`: the git repository of the calling file's folder,
-else of `cwd` (every linked worktree names its repository), else the name of `cwd`. System code is
+else of `cwd` (every linked worktree names its repository), else the name of `cwd`. Inline code run
+inside a repository (`origin.file` is `<stdin>`, `<string>`, `[eval]`, `[stdin]`, `Command line code`
+and the like: a heredoc piped into an interpreter, `python -c`, `node -e`, `php -r`) is not that
+repository's program: its project is `inline code`, a folder elsewhere, unless the client named one.
+Stored events are moved there by the schema v2 migration. System code is
 never where a project is (`/usr`, `/System`, `/Library`, Homebrew, interpreter installations like
 `~/.pyenv/versions` or `Python.framework`, `node:internal`): an exception reported with no call
 site is located at its first frame outside system code and Glint's own SDK. An exception whose

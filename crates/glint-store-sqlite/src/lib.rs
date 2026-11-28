@@ -83,9 +83,41 @@ const FAILURE: &str = "e.sig IS NOT NULL";
 /// menu's choices. Existing rows are filled in from their stored bodies; nothing is removed.
 fn migrate(c: &Connection) -> rusqlite::Result<()> {
     let version: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if version >= 1 {
-        return Ok(());
+    if version < 1 {
+        migrate_v1(c)?;
     }
+    if version < 2 {
+        migrate_v2(c)?;
+    }
+    Ok(())
+}
+
+/// Schema version 2: events from inline code (a heredoc, `python -c`, `node -e`, `php -r`) that
+/// were filed under the repository they ran in move to [`grouping::INLINE_PROJECT`], as new ones
+/// do (see the normaliser), so they stop being that repository's problems. Agents' events stay.
+fn migrate_v2(c: &Connection) -> rusqlite::Result<()> {
+    let tx = c.unchecked_transaction()?;
+    let rows: Vec<(i64, String)> = tx
+        .prepare(
+            "SELECT seq, json_extract(body, '$.origin.file') AS f FROM events
+             WHERE agent = 0 AND project <> ?1 AND f IS NOT NULL
+               AND (f LIKE '%>' OR f LIKE '%]' OR f LIKE '%]-wrapper' OR f LIKE '%code' OR f = '-' OR f LIKE '%/-')",
+        )?
+        .query_map([grouping::INLINE_PROJECT], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    {
+        let mut set = tx.prepare("UPDATE events SET project = ?1, body = json_set(body, '$.project', ?1) WHERE seq = ?2")?;
+        for (seq, file) in rows {
+            if grouping::is_inline_code(&file) {
+                set.execute(rusqlite::params![grouping::INLINE_PROJECT, seq])?;
+            }
+        }
+    }
+    tx.execute_batch("PRAGMA user_version = 2;")?;
+    tx.commit()
+}
+
+fn migrate_v1(c: &Connection) -> rusqlite::Result<()> {
     let tx = c.unchecked_transaction()?;
     let cols: Vec<String> = tx.prepare("PRAGMA table_info(events)")?.query_map([], |r| r.get(1))?.collect::<Result<_, _>>()?;
     if !cols.iter().any(|c| c == "agent") {
@@ -1001,6 +1033,32 @@ mod tests {
             .into_iter()
             .map(|r| n.normalise(r.unwrap(), chrono::Utc::now()))
             .collect()
+    }
+
+    #[test]
+    fn migration_moves_stored_inline_code_out_of_its_repository() {
+        let s = SqliteStore::open_in_memory().unwrap();
+        // As stored by a glintd before inline code had a project of its own.
+        s.insert(&events(
+            r#"[{"kind":"core.exception","level":"error","project":"glint","payload":{"class":"FileNotFoundError","message":"x"},"origin":{"file":"/repo/glint/<stdin>","line":2}},
+                {"kind":"core.exception","level":"error","project":"glint","payload":{"class":"KeyError","message":"y"},"origin":{"file":"/repo/glint/app.py","line":9}},
+                {"kind":"core.log","level":"error","project":"glint","payload":{"message":"z"},"origin":{"file":"[eval]","lang":"agent"}}]"#,
+        ))
+        .unwrap();
+        {
+            let c = s.writer.lock().unwrap();
+            c.execute_batch("PRAGMA user_version = 1;").unwrap();
+            migrate(&c).unwrap();
+            let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+            assert_eq!(v, 2);
+        }
+        let all = s.query(&Query { limit: Some(10), ..Default::default() }).unwrap();
+        let project_of = |f: &str| all.iter().find(|e| e.origin.file.as_deref() == Some(f)).map(|e| e.project.clone()).unwrap();
+        assert_eq!(project_of("/repo/glint/<stdin>"), grouping::INLINE_PROJECT);
+        assert_eq!(project_of("/repo/glint/app.py"), "glint");
+        assert_eq!(project_of("[eval]"), "glint", "an agent's event stays");
+        let probs = s.problems(&ProblemFilter { projects: vec!["glint".into()], limit: 10, ..Default::default() }).unwrap();
+        assert_eq!(probs.len(), 1, "only the repository's own failure");
     }
 
     #[test]
