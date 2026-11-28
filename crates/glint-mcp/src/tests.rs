@@ -43,8 +43,8 @@ async fn handshake_and_listing() {
     assert!(s.handle(json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).await.is_none());
     let tools = s.handle(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).await.unwrap();
     let names: Vec<_> = tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names.len(), 17);
-    assert!(names.contains(&"glint_problems"));
+    assert_eq!(names.len(), 20);
+    assert!(names.contains(&"glint_problems") && names.contains(&"glint_fragile"));
     assert!(names.contains(&"glint_last_error") && names.contains(&"glint_resume"));
     for t in tools["result"]["tools"].as_array().unwrap() {
         assert_eq!(t["inputSchema"]["type"], "object", "{}", t["name"]);
@@ -174,9 +174,9 @@ async fn tools_read_the_callers_project_and_say_so() {
         }
     };
     // Named by the connection (glint mcp's X-Glint-Project, or /mcp?project=).
-    let t = ask(Caller { session: None, project: Some("shop".into()) }).await;
+    let t = ask(Caller { session: None, project: Some("shop".into()), root: None }).await;
     assert!(t.starts_with("Project: shop (named by the connection)") && t.contains("ShopError") && !t.contains("BlogError"), "{t}");
-    let t = ask(Caller { session: None, project: Some("blog".into()) }).await;
+    let t = ask(Caller { session: None, project: Some("blog".into()), root: None }).await;
     assert!(t.contains("BlogError") && !t.contains("ShopError"), "{t}");
     // Unknown, with two projects: no mixing, a list instead.
     let t = ask(Caller::default()).await;
@@ -195,7 +195,7 @@ async fn workspace_roots_scope_an_http_session() {
         {"kind":"core.exception","payload":{"class":"BlogError","message":"in blog"},"run":"b","project":"blog"}
     ]"#)
     .await;
-    let caller = Caller { session: Some("glint-1-claude-code".into()), project: None };
+    let caller = Caller { session: Some("glint-1-claude-code".into()), project: None, root: None };
     let msg = json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "glint_last_error", "arguments": {}}});
     assert!(s.wants_roots(&msg, &caller));
     let (ask, answered) = s.roots_request("glint-1-claude-code");
@@ -215,7 +215,7 @@ async fn workspace_roots_scope_an_http_session() {
     assert!(s.wants_roots(&msg, &caller));
     // A call that names a project, or a connection that does, needs no roots.
     assert!(!s.wants_roots(&json!({"method": "tools/call", "params": {"arguments": {"project": "x"}}}), &caller));
-    assert!(!s.wants_roots(&msg, &Caller { session: Some("s2".into()), project: Some("x".into()) }));
+    assert!(!s.wants_roots(&msg, &Caller { session: Some("s2".into()), project: Some("x".into()), root: None }));
     std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
@@ -375,7 +375,7 @@ async fn tool_calls_are_recorded_with_the_client_and_the_events_it_saw() {
         .await;
     let sid = init.session.expect("a session id for initialize");
     assert!(sid.ends_with("-claude-code"), "{sid}");
-    let caller = Caller { session: Some(sid.clone()), project: Some("shop".into()) };
+    let caller = Caller { session: Some(sid.clone()), project: Some("shop".into()), root: None };
     let r = s
         .handle_from(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "glint_last_error", "arguments": {}}}), &caller)
         .await;
@@ -393,4 +393,32 @@ async fn tool_calls_are_recorded_with_the_client_and_the_events_it_saw() {
     assert_eq!(t.calls_with_failures, 2, "glint_runs names the run's last event, the failure");
     let reads = hub.reads_in_run("r1".into()).await.unwrap();
     assert!(reads.iter().any(|r| r.agent == "claude-code" && r.via == "mcp"));
+}
+
+#[tokio::test]
+async fn fragile_ranks_failing_files_in_a_few_lines() {
+    let (s, hub) = server().await;
+    put(&hub, r#"[
+        {"kind":"core.exception","project":"shop","meta":{"level":"error"},"payload":{"class":"KeyError","message":"'EU-SE'","frames":[{"file":"/srv/shop/app/pricing.py","line":42,"fn":"Pricing.fee_for"},{"file":"/srv/shop/app/checkout.py","line":27,"fn":"post_checkout"}]}},
+        {"kind":"core.exception","project":"shop","meta":{"level":"error"},"payload":{"class":"KeyError","message":"'EU-NO'","frames":[{"file":"/srv/shop/app/pricing.py","line":42,"fn":"Pricing.fee_for"}]}},
+        {"kind":"core.log","project":"blog","payload":{"message":"hi"}}
+    ]"#).await;
+    let (t, err) = call(&s, "glint_fragile", json!({"project": "shop"})).await;
+    assert!(!err, "{t}");
+    assert!(t.starts_with("Project: shop (as asked)\nFragile spots in shop"), "{t}");
+    assert!(t.contains("1. /srv/shop/app/pricing.py "), "{t}");
+    assert!(t.contains("2 failures, last just now: KeyError: 'EU-"), "{t}");
+    assert!(t.contains("in fee_for 2×"), "{t}");
+    assert!(t.len() < 1200, "token-budgeted: {} bytes", t.len());
+    let (t, _) = call(&s, "glint_fragile", json!({"project": "*"})).await;
+    assert!(t.contains("per project"), "{t}");
+    let (t, err) = call(&s, "glint_code_map", json!({"project": "shop"})).await;
+    assert!(!err, "{t}");
+    assert!(t.contains("Fragile: 1 high, 1 medium, 0 low."), "{t}");
+    assert!(t.contains("/srv/shop/app/ (2 files)\n  medium checkout.py "), "{t}");
+    assert!(t.contains("\n  HIGH pricing.py 4.4 — 2 failures"), "{t}");
+    let (t, _) = call(&s, "glint_callers", json!({"project": "shop"})).await;
+    assert!(t.contains("Give symbol="), "{t}");
+    let (t, err) = call(&s, "glint_callers", json!({"project": "shop", "symbol": "fee_for"})).await;
+    assert!(!err && t.contains("no checkout of shop on this machine"), "{t}");
 }

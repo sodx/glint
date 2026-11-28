@@ -26,6 +26,8 @@ pub struct Ctx {
     pub project: Option<String>,
     /// How that is known, for the reply's first line.
     pub source: Option<String>,
+    /// The agent's workspace folder, when its client said (MCP roots).
+    pub root: Option<String>,
 }
 
 /// Which events a call reads.
@@ -295,6 +297,39 @@ pub fn definitions() -> Value {
             "annotations": { "readOnlyHint": true }
         },
         {
+            "name": "glint_fragile",
+            "title": "Fragile code map",
+            "description": "Where this project is most likely to break next: its files ranked by runtime failures Glint recorded (where they broke, how often, how lately), slow queries, git churn, how many files use them and whether any test mentions them. One line per file with the reasons; pass path=<file> for that file's weak functions and failing event ids. Use it before changing unfamiliar code or to choose what to test.",
+            "inputSchema": { "type": "object", "properties": {
+                "project": { "type": "string", "description": "Project to map. Default: the project this agent works in." },
+                "path": { "type": "string", "description": "A file (relative to the repository) for its detail, or a folder to narrow the list." },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
+            }},
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "glint_code_map",
+            "title": "Code map",
+            "description": "The project's source files as a folder tree with the fragile ones highlighted (HIGH / medium / low, from runtime failures, slow queries, git churn, use and missing tests) and why. Folders with nothing fragile are summed up; pass path=<folder> to list one folder in full.",
+            "inputSchema": { "type": "object", "properties": {
+                "project": { "type": "string", "description": "Project to map. Default: the project this agent works in." },
+                "path": { "type": "string", "description": "A folder (relative to the repository) to list in full." }
+            }},
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "glint_callers",
+            "title": "Callers and callees",
+            "description": "The project's call graph (tree-sitter, every major language): who calls a function and what it calls, a few hops out, with the runtime failures Glint saw in each; or, for a file, what it imports, what imports it and each function's callers and callees. Use it before changing a function to see what depends on it.",
+            "inputSchema": { "type": "object", "properties": {
+                "project": { "type": "string", "description": "Project. Default: the project this agent works in." },
+                "symbol": { "type": "string", "description": "A function or class: fee_for, Pricing.fee_for, Hub::submit." },
+                "file": { "type": "string", "description": "A file (relative to the repository): its imports, dependents and functions; with symbol, only that file's definition." },
+                "depth": { "type": "integer", "minimum": 1, "maximum": 3, "default": 1, "description": "Hops from the symbol." }
+            }},
+            "annotations": { "readOnlyHint": true }
+        },
+        {
             "name": "glint_clear",
             "title": "Start a fresh view",
             "description": "Clear the human's live view (stored events are kept) and get a cursor: pass it as `after` to glint_events to see only what happens next.",
@@ -356,6 +391,9 @@ pub async fn call(hub: &Hub, name: &str, a: Value, ctx: &Ctx) -> Result<String, 
         "glint_eval_add" => eval_add(hub, args(a)?).await,
         "glint_eval_list" => eval_list(hub, args(a)?).await,
         "glint_eval_export" => eval_export(hub, args(a)?).await,
+        "glint_fragile" => fragile(hub, args(a)?, ctx).await,
+        "glint_code_map" => code_map(hub, args(a)?, ctx).await,
+        "glint_callers" => callers(hub, args(a)?, ctx).await,
         other => Err(format!("unknown tool `{other}`")),
     }
 }
@@ -966,4 +1004,64 @@ async fn eval_export(hub: &Hub, a: EvalExportArgs) -> Result<String, String> {
         out.push('\n');
     }
     Ok(out)
+}
+
+#[derive(Deserialize)]
+struct FragileArgs {
+    project: Option<String>,
+    path: Option<String>,
+    limit: Option<usize>,
+}
+
+async fn fragile(hub: &Hub, a: FragileArgs, ctx: &Ctx) -> Result<String, String> {
+    let s = scope(hub, a.project.clone(), ctx).await?;
+    let project = match s {
+        Scope::Unknown(t) => return Ok(t),
+        Scope::All { .. } => return Ok("The fragile map is per project: call again with project=<name>.".into()),
+        Scope::One { ref project, .. } => project.clone(),
+    };
+    // the agent's own folder only for its own project
+    let root = if a.project.as_deref().is_none_or(|p| Some(p) == ctx.project.as_deref()) { ctx.root.clone() } else { None };
+    let path = a.path.filter(|p| !p.trim().is_empty());
+    let req = glint_index::Request { project, root, path: path.clone(), limit: Some(a.limit.unwrap_or(10).clamp(1, 50)), cached: false };
+    let r = glint_index::report(hub, &req).await?;
+    Ok(format!("{}{}", s.head(), glint_index::text::render(&r, path.as_deref())))
+}
+
+async fn code_map(hub: &Hub, a: FragileArgs, ctx: &Ctx) -> Result<String, String> {
+    let s = scope(hub, a.project.clone(), ctx).await?;
+    let project = match s {
+        Scope::Unknown(t) => return Ok(t),
+        Scope::All { .. } => return Ok("The code map is per project: call again with project=<name>.".into()),
+        Scope::One { ref project, .. } => project.clone(),
+    };
+    let root = if a.project.as_deref().is_none_or(|p| Some(p) == ctx.project.as_deref()) { ctx.root.clone() } else { None };
+    let path = a.path.filter(|p| !p.trim().is_empty());
+    let req = glint_index::Request { project, root, path: path.clone(), limit: None, cached: false };
+    let m = glint_index::map::code_map(hub, &req).await?;
+    Ok(format!("{}{}", s.head(), glint_index::map::render(&m, path.as_deref())))
+}
+
+#[derive(Deserialize)]
+struct CallersArgs {
+    project: Option<String>,
+    symbol: Option<String>,
+    file: Option<String>,
+    depth: Option<usize>,
+}
+
+async fn callers(hub: &Hub, a: CallersArgs, ctx: &Ctx) -> Result<String, String> {
+    let s = scope(hub, a.project.clone(), ctx).await?;
+    let project = match s {
+        Scope::Unknown(t) => return Ok(t),
+        Scope::All { .. } => return Ok("The call graph is per project: call again with project=<name>.".into()),
+        Scope::One { ref project, .. } => project.clone(),
+    };
+    if a.symbol.as_deref().is_none_or(|x| x.trim().is_empty()) && a.file.as_deref().is_none_or(|x| x.trim().is_empty()) {
+        return Ok(format!("{}Give symbol=<function or class> or file=<path>.", s.head()));
+    }
+    let root = if a.project.as_deref().is_none_or(|p| Some(p) == ctx.project.as_deref()) { ctx.root.clone() } else { None };
+    let req = glint_index::nav::GraphRequest { project, root, file: a.file, symbol: a.symbol, depth: a.depth };
+    let g = glint_index::nav::graph(hub, &req).await?;
+    Ok(format!("{}{}", s.head(), glint_index::nav::render(&g)))
 }

@@ -56,6 +56,8 @@ pub trait Admin: Send + Sync {
 }
 
 pub use source::{installed as installed_editors, set_default_editor};
+/// Where the code map saves its per-checkout index between runs.
+pub use glint_index::set_cache_dir as set_index_cache_dir;
 
 impl Default for Options {
     fn default() -> Self {

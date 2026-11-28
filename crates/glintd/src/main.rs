@@ -72,6 +72,8 @@ async fn main() -> Result<()> {
     }
     let admin = Arc::new(Admin { store: store.clone(), hub: hub.clone(), settings: RwLock::new(settings.clone()), from_env, db: db.display().to_string() });
     glint_server::set_default_editor(Some(settings.editor.clone()));
+    // The code map's index of each checkout, so a restart answers from the last one at once.
+    glint_server::set_index_cache_dir(db.parent().map(|d| d.join("index")));
 
     // Retention: shortly after start, then every 10 minutes, with the settings of the moment.
     // The size cap is checked every 10 s, so a program writing fast cannot fill the disk between

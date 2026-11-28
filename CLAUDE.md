@@ -70,6 +70,19 @@ migration for old rows) into problems (`/v1/problems`, MCP `glint_problems`, the
 Runs carry a kind (request, job, script, browser, agent); agent sessions are listed only in Agents
 (`/v1/agents/sessions`). System tools' own crashes are dropped unless `system_crashes` is on.
 
+Fragile code map (`crates/glint-index`, ADR 0006, `docs/design/fragile-map.md`): ranks a project's
+files by runtime failures (where they broke, stacks, recency), slow queries, git churn, fan-in and
+test mentions. Lexical index (regex per language family, no tree-sitter) of the git checkout an
+event points into, cached in memory by checkout and HEAD, built on blocking threads. Served as
+`GET /v1/fragile`, MCP `glint_fragile`, `glint fragile`, the Fragile view (`f`, with a Code map
+tab: every file as a tree, levels in `glint-index::map`, `GET /v1/codemap`, MCP `glint_code_map`), and one quiet line
+in `glint hook`'s session start (`cached=1`, never waits). `/v1/source` and `/v1/open` also take
+`project` + `file` for indexed files only. Since ADR 0007 the index is a tree-sitter call and import
+graph (`parse.rs` 18 grammars via `tags.scm`, `graph.rs` name resolution, `nav.rs` callers/callees
+for `GET /v1/graph` and MCP `glint_callers`); requests start a background refresh that re-parses
+only changed files (mtime/size), and glintd saves each checkout's index in `~/.glint/index/`.
+Fixture: `crates/glint-index/tests/fixtures/polyglot`.
+
 M3 in progress: OTLP receiver on `:4318` mapping GenAI spans to `llm.call`
 (`docs/mappings/otlp.md`), LLM card in the UI, MCP `glint_llm_calls`. Eval datasets
 (`glint-core::evals`, table `eval_cases`, `/v1/evals`, MCP `glint_eval_*`, `glint eval`): recorded
@@ -77,7 +90,7 @@ calls saved as cases, exported as JSONL, replayed by `glint eval replay` (the on
 a model; user's key, asks first, never run by tests).
 
 Crates that exist: `glint-protocol`, `glint-core`, `glint-store-sqlite`, `glint-ingest` (native, otlp, agent hooks),
-`glint-server`, `glintd`, `glint-cli` (binary `glint`), `glint-mcp`; SDKs in `sdks/{js,python,php}`. The rest of the layout in ARCHITECTURE §10 is planned, not present.
+`glint-server`, `glintd`, `glint-cli` (binary `glint`), `glint-mcp`, `glint-index`; SDKs in `sdks/{js,python,php}`. The rest of the layout in ARCHITECTURE §10 is planned, not present.
 
 ## Stack
 
@@ -99,7 +112,7 @@ Crates that exist: `glint-protocol`, `glint-core`, `glint-store-sqlite`, `glint-
    and `integrations/`.
 3. **Unknown is fine.** Unknown kinds and unknown `meta` keys are stored and rendered generically,
    never rejected.
-4. **Dependency direction:** `glint-protocol ← glint-core ← {store-sqlite, ingest, mcp, ai} ←
+4. **Dependency direction:** `glint-protocol ← glint-core ← {store-sqlite, ingest, index ← mcp, ai} ←
    glint-server ← {glintd, app, glint-cli}`. `glint-core` must not depend on axum, Tauri, SQLite or
    any LLM client.
 5. **Read-your-writes.** `POST /v1/events` answers only after the events are stored; the writer

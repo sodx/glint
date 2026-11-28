@@ -79,6 +79,9 @@ pub struct Caller {
     /// The project the client works in, when the transport knows it (`glint mcp` sends its
     /// working directory's project).
     pub project: Option<String>,
+    /// The client's folder, when the transport knows it (`glint mcp` sends its working directory
+    /// as `X-Glint-Root`); the fragile map indexes that checkout.
+    pub root: Option<String>,
 }
 
 /// What a message did besides its reply.
@@ -148,11 +151,11 @@ impl McpServer {
     /// The project this caller works in, and how we know.
     fn ctx(&self, caller: &Caller) -> Ctx {
         if let Some(p) = &caller.project {
-            return Ctx { project: Some(p.clone()), source: Some("named by the connection".into()) };
+            return Ctx { project: Some(p.clone()), source: Some("named by the connection".into()), root: caller.root.clone() };
         }
         let r = self.roots.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         match caller.session.as_deref().and_then(|s| r.known.get(s)) {
-            Some((p, dir)) => Ctx { project: Some(p.clone()), source: Some(format!("the agent's workspace {dir}")) },
+            Some((p, dir)) => Ctx { project: Some(p.clone()), source: Some(format!("the agent's workspace {dir}")), root: Some(dir.clone()) },
             None => Ctx::default(),
         }
     }

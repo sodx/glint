@@ -844,6 +844,82 @@ dialog.confirm .row-btns { display: flex; justify-content: flex-end; gap: var(--
 .ag-tools { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-1); }
 .ag-day { font: var(--fw-semibold) var(--fs-1) var(--sans); color: var(--muted); margin: var(--sp-6) 0 var(--sp-2); letter-spacing: var(--tr-caps); text-transform: uppercase; }
 
+/* fragile: one answer line, then one row per file (score, path, why) */
+.fr-answer { display: flex; gap: var(--sp-2); align-items: flex-start; font: var(--fw-medium) var(--fs-5)/var(--lh-snug) var(--sans); margin: 0 0 var(--sp-1); text-wrap: pretty; }
+.fr-answer .glyph { flex: none; margin-top: var(--sp-0); color: var(--green); }
+.fr-answer.fail .glyph { color: var(--red); }
+.fr-answer.wait .glyph { color: var(--faint); }
+.fr-meta { font-size: var(--fs-2); color: var(--faint); margin: 0 0 var(--sp-4) var(--sp-6); overflow-wrap: anywhere; }
+.fr-rows { list-style: none; margin: 0; padding: 0; }
+.fr-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 128px; gap: var(--sp-1) var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--line); align-items: start; }
+.fr-row:first-child { border-top: 0; padding-top: 0; }
+.fr-score { font: var(--fw-semibold) var(--fs-5)/var(--lh-tight) var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); text-align: right; }
+.fr-row.failing .fr-score { color: var(--red); }
+.fr-path { font: var(--fs-3)/var(--lh-tight) var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.fr-path .pdir { color: var(--faint); }
+.fr-bar { display: flex; height: var(--sp-1); width: 100%; margin: var(--sp-2) 0; border-radius: var(--r-full); overflow: hidden; background: var(--hover); }
+.fr-bar i { display: block; height: 100%; background: var(--line-strong); }
+.fr-bar i.rt { background: var(--red); }
+.fr-why { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-0) var(--sp-3); font-size: var(--fs-3); line-height: var(--lh-ui); color: var(--muted); }
+.fr-why .bad { color: var(--text); }
+.fr-fns { font: var(--fs-2)/var(--lh-ui) var(--mono); color: var(--faint); margin-top: var(--sp-1); overflow-wrap: anywhere; }
+.fr-fns b { font-weight: var(--fw-regular); color: var(--red); }
+.fr-acts { display: flex; gap: var(--sp-1); align-items: center; justify-content: flex-end; }
+.fr-more { font-size: var(--fs-3); color: var(--muted); margin: var(--sp-2) 0; }
+/* code map: the checkout as a folder tree, fragile files marked by level (word + colour) */
+.fr-tabs { margin: 0 0 var(--sp-4); }
+.cm-tree, .cm-tree ul { list-style: none; margin: 0; padding: 0; }
+.cm-tree ul { padding-left: var(--sp-4); border-left: 1px solid var(--line); margin-left: var(--sp-2); }
+.cm-tree summary { list-style: none; }
+.cm-tree summary::-webkit-details-marker { display: none; }
+.cm-dir > details > summary, .cm-f { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--ctl-sm); padding: 0 var(--sp-2); border-radius: var(--r-md);
+  font: var(--fs-3) var(--mono); color: var(--text); cursor: pointer; transition: background-color var(--d-fast); }
+.cm-dir > details > summary:hover, .cm-f:hover { background: var(--hover); }
+.cm-dir > details > summary:focus-visible, .cm-f:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cm-dir > details > summary .i { width: var(--icon-sm); height: var(--icon-sm); color: var(--faint); transform: rotate(-90deg); transition: transform var(--d-fast) var(--ease-out); flex: none; }
+.cm-dir > details[open] > summary .i { transform: none; }
+.cm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-dir .cm-name { color: var(--muted); }
+.cm-f .cm-name { flex: none; max-width: 60%; }
+.cm-n { margin-left: auto; font: var(--fs-2) var(--sans); color: var(--faint); font-variant-numeric: tabular-nums; flex: none; }
+.cm-lv { flex: none; display: inline-flex; align-items: center; height: var(--ctl-xs); padding: 0 var(--sp-2); border-radius: var(--r-full); font: var(--fw-medium) var(--fs-2) var(--sans); border: 1px solid var(--line); color: var(--muted); }
+.cm-lv.high { color: var(--red); background: var(--red-soft); border-color: var(--red-line); }
+.cm-lv.medium { color: var(--amber); background: var(--amber-soft); border-color: var(--amber-line); }
+.cm-dot { flex: none; width: var(--sp-2); height: var(--sp-2); border-radius: var(--r-full); background: var(--line-strong); }
+.cm-file.high .cm-dot { background: var(--red); }
+.cm-file.medium .cm-dot { background: var(--amber); }
+.cm-file.low .cm-dot { background: var(--faint); }
+.cm-file.plain .cm-dot { background: transparent; border: 1px solid var(--line-strong); }
+.cm-file.plain .cm-name, .cm-file.test .cm-name { color: var(--muted); }
+.cm-why { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fs-2) var(--sans); color: var(--muted); }
+.cm-detail { margin: var(--sp-1) 0 var(--sp-2) var(--sp-4); }
+.cm-quiet { font-size: var(--fs-3); color: var(--muted); margin: var(--sp-2) 0 0; }
+/* the graph of one file: imports, dependents, functions with callers and callees (links) */
+.cg { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2) 0 var(--sp-1); font-size: var(--fs-3); }
+.cg-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); margin: 0; }
+.cg-lbl { font: var(--fw-semibold) var(--fs-1) var(--sans); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--faint); min-width: 88px; }
+.cg-none { color: var(--faint); }
+.cg-link { all: unset; cursor: pointer; overflow-wrap: anywhere; font: var(--fs-2) var(--mono); color: var(--text); border-radius: var(--r-sm); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px;
+  transition: text-decoration-color var(--d-fast); }
+.cg-link:hover { text-decoration-color: currentColor; }
+.cg-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cg-link.failing { color: var(--red); }
+.cg-link .cg-amb { color: var(--faint); text-decoration: none; }
+.cg-fns { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.cg-fn { border-bottom: 1px solid var(--line); }
+.cg-f { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--ctl-sm); padding: 0 var(--sp-2); border-radius: var(--r-md); cursor: pointer;
+  font: var(--fs-3) var(--mono); color: var(--text); transition: background-color var(--d-fast); }
+.cg-f:hover { background: var(--hover); }
+.cg-f:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cg-f .cg-ln { color: var(--faint); }
+.cg-f .cg-n { margin-left: auto; font: var(--fs-2) var(--sans); color: var(--faint); font-variant-numeric: tabular-nums; flex: none; }
+.cg-warn { font: var(--fs-2) var(--sans); color: var(--red); flex: none; }
+.cg-fn.goal > .cg-f { background: var(--accent-soft); }
+.cg-io { display: grid; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2) var(--sp-2) var(--sp-6); }
+.cg-meta { color: var(--faint); font-size: var(--fs-2); margin: 0; display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.cg-meta .link { height: auto; font-size: var(--fs-2); padding: 0; }
+@media (max-width: 560px) { .fr-row { grid-template-columns: 32px minmax(0, 1fr); } .fr-acts { grid-column: 2; justify-content: flex-start; } }
+
 /* ===================== first run ===================== */
 .onboard { display: grid; gap: var(--sp-3); padding: var(--sp-1) 0 var(--sp-2); }
 .onboard .way { display: grid; gap: var(--sp-1); }
@@ -959,6 +1035,7 @@ ol.gal-list { margin: 0; }
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 4l16 16M10.6 6.1Q11.3 6 12 6c5 0 8.5 4 9.5 6-.5 1-1.3 2.2-2.4 3.2M6.6 6.6C4.6 7.9 3.1 9.8 2.5 12c1 2 4.5 6 9.5 6 1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7M12 16.9v.1"/></symbol>
   <symbol id="i-jump" viewBox="0 0 24 24"><path d="M5 6v5a3 3 0 0 0 3 3h11M15 10l4 4-4 4"/></symbol>
+  <symbol id="i-crack" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM12 4l-2 5 4 3-3 4 1 4"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M17 7l-2 2M9 15l-2 2"/></symbol>
 </svg>
 
@@ -969,6 +1046,7 @@ ol.gal-list { margin: 0; }
       <div class="menu" id="projMenu" role="menu" aria-label="Projects"></div></div>
     <span class="spacer"></span>
     <span class="live" id="live" title="Connected to glintd"><svg class="mark" id="liveMark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg><span id="liveText">Live</span></span>
+    <button class="hbtn" id="fragileBtn" data-act="fragile" aria-label="Fragile code (f)" aria-keyshortcuts="f" title="Fragile code: where this project is likely to break next (f)"><svg class="i" aria-hidden="true"><use href="#i-crack"/></svg><span class="lbl" aria-hidden="true">Fragile</span></button>
     <button class="hbtn" id="agentsBtn" data-act="agents" aria-label="Agents (g)" aria-keyshortcuts="g" title="Agents: what coding agents did with Glint (g)"><svg class="i" aria-hidden="true"><use href="#k-prompt"/></svg><span class="lbl" aria-hidden="true">Agents</span></button>
     <button class="hbtn" id="settingsBtn" data-act="settings" aria-label="Settings (,)" aria-keyshortcuts="," title="Settings (,)"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span class="lbl" aria-hidden="true">Settings</span></button>
     <button class="hbtn" id="docsBtn" data-act="docs" aria-label="Docs (?)" aria-keyshortcuts="?" title="Docs (?)"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg><span class="lbl" aria-hidden="true">Docs</span></button>
@@ -995,7 +1073,7 @@ ol.gal-list { margin: 0; }
   </main>
 </div>
 
-<footer class="keys" aria-label="Keyboard shortcuts"><span><kbd>⌘K</kbd>jump</span><span><kbd>/</kbd>search</span><span><kbd>j</kbd><kbd>k</kbd>move</span><span><kbd>o</kbd>open in editor</span><span><kbd>⌘C</kbd>copy row</span><span><kbd>m</kbd>mute</span><span><kbd>[</kbd><kbd>]</kbd>runs</span><span><kbd>?</kbd>docs</span><span><kbd>,</kbd>settings</span><span><kbd>g</kbd>agents</span></footer>
+<footer class="keys" aria-label="Keyboard shortcuts"><span><kbd>⌘K</kbd>jump</span><span><kbd>/</kbd>search</span><span><kbd>j</kbd><kbd>k</kbd>move</span><span><kbd>o</kbd>open in editor</span><span><kbd>⌘C</kbd>copy row</span><span><kbd>m</kbd>mute</span><span><kbd>[</kbd><kbd>]</kbd>runs</span><span><kbd>?</kbd>docs</span><span><kbd>,</kbd>settings</span><span><kbd>f</kbd>fragile</span><span><kbd>g</kbd>agents</span></footer>
 <div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
   <div class="box"><input id="pq" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-label="Jump to a run, or type an action" placeholder="Jump to a run, or type an action…" aria-controls="plist" autocomplete="off"><ul id="plist" role="listbox" aria-label="Runs and actions" tabindex="-1"></ul></div>
 </div>
@@ -1054,6 +1132,15 @@ ol.gal-list { margin: 0; }
       <label>in <span class="sel"><select id="agProj"><option value="">every project</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label>
       <label>A failure counts as read in time within <span class="sel"><select id="agWithin"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="30">30 min</option><option value="60">60 min</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label></div>
     <div id="agBody">…</div>
+  </div>
+</div>
+<div class="docs sheet" id="fragile" role="dialog" aria-modal="true" aria-labelledby="frTitle" hidden>
+  <div class="sheet-body">
+    <div class="sheet-head"><h1 id="frTitle">Fragile code</h1><button class="link" data-act="fragile-close">Close <kbd>esc</kbd></button></div>
+    <p class="sheet-lead">Where this project is most likely to break next: its files ranked by what failed when they ran, how often they change, how many files use them and whether a test mentions them. <b>Code map</b> shows every file of the repository as a tree with the fragile ones marked; open a file for what it imports, what imports it and who calls each function. Coding agents read the same with <code>glint_fragile</code>, <code>glint_code_map</code> and <code>glint_callers</code>; <code>glint fragile</code> prints the ranking.</p>
+    <div class="ag-ctl"><label>Project <span class="sel"><select id="frProj"></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label></div>
+    <div class="tabs fr-tabs" role="tablist" aria-label="View"><button role="tab" data-frview="rank" aria-selected="true">Ranking</button><button role="tab" data-frview="map" aria-selected="false">Code map</button></div>
+    <div id="frBody">…</div>
   </div>
 </div>
 <!-- docs:start (generated by ui/docs/build.py; edit there) -->
@@ -1323,7 +1410,12 @@ export default { plugins: [glint()] };</code></pre>
 <tr><td><code>glint_pauses</code>, <code>glint_resume</code></td><td>answer a program stopped at <code>pause()</code></td></tr>
 <tr><td><code>glint_annotate</code>, <code>glint_show</code></td><td>leave a note on an event; show you markdown or a diagram</td></tr>
 <tr><td><code>glint_llm_calls</code>, <code>glint_clear</code></td><td>LLM calls with tokens and cost; start a clean view</td></tr>
+<tr><td><code>glint_fragile</code>, <code>glint_code_map</code>, <code>glint_callers</code></td><td>the project's files most likely to break next, and why; the folder tree with them marked; who calls a function and what it calls</td></tr>
 </table>
+<h3>Fragile code</h3>
+<p>Press <kbd>F</kbd> for the files of this project most likely to break next. Glint ranks them by what failed when they ran (where a failure broke counts most, then the files on its stack, recent ones more than old ones), slow queries, how often git says they changed in 90 days, how many other files use them, and whether any test mentions them. Each row says why in words; <b>Last failure</b> opens the newest failure, the arrow opens the file in your editor. <b>Code map</b> shows the same evidence as a tree of every file in the repository: <i>high</i> where something broke, <i>medium</i> on a failing stack, with slow queries or a very high score, <i>low</i> for files that change a lot, are used widely or have no test. Click a file for its reasons, what it imports, what imports it and each function's callers and callees; every name is a link. Glint parses with tree-sitter (Rust, Python, JavaScript, TypeScript, PHP, Go, Java, Kotlin, Scala, C#, C, C++, Ruby, Swift, Elixir, Lua, Bash), re-reads only files that changed, and keeps the index in <code>~/.glint/index</code>. Glint reads the git checkout that your events point into, only on this machine; nothing is sent anywhere. Agents ask with <code>glint_fragile</code>, and when a session starts Claude Code hears the top files if one of them failed.</p>
+<pre class="code cmd"><code data-lang="bash">glint fragile</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
+<pre class="code cmd"><code data-lang="bash">glint fragile app/services/pricing.py</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <h3>Does the agent use it?</h3>
 <p>Glint keeps a log of what agents do with it: each MCP tool call (which agent, which tool, how long, how big the answer, whether it showed a failure) and each hook action (context given, stop guard fired, then fixed or explained). The log stays in Glint's database on this machine and is deleted with the events. Press <kbd>G</kbd> for the Agents view: per day and project, which agents connected, their calls by tool, how many failures an agent read and how soon; then the sessions by project, each with the events it was shown and a way to open it. In a run, a failure an agent read says <code>read by Claude Code 14:02</code>; other rows say it when you open them.</p>
 <pre class="code cmd"><code data-lang="bash">glint stats --days 7</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
@@ -1340,6 +1432,7 @@ export default { plugins: [glint()] };</code></pre>
 <tr><td><code>glint install</code></td><td>set up this machine; <code>--only service,php,python,node,agents</code>, <code>--dry-run</code></td></tr>
 <tr><td><code>glint doctor</code></td><td>is glintd up, does <code>glint()</code> work in each language, which agents know Glint, how big the data is</td></tr>
 <tr><td><code>glint uninstall</code></td><td>undo install; your data in <code>~/.glint</code> stays</td></tr>
+<tr><td><code>glint fragile</code></td><td>the files most likely to break next, with the reasons; give a file for its weak functions and failing events; <code>-p project</code>, <code>--limit</code>, <code>--json</code></td></tr>
 <tr><td><code>glint stats</code></td><td>what coding agents did with Glint: agents, tool calls, failures read and how soon; <code>--days</code>, <code>-p project</code>, <code>--json</code></td></tr>
 <tr><td><code>glint mcp</code>, <code>glint hook</code></td><td>MCP over stdio; the command agent hooks run</td></tr>
 <tr><td><code>glint conformance -- node my-sdk.mjs</code></td><td>check an SDK for a new language against the spec</td></tr>
@@ -1351,6 +1444,7 @@ export default { plugins: [glint()] };</code></pre>
 <table class="ref">
 <tr><td><kbd>⌘K</kbd></td><td>jump to a run, project or action; it also finds what events say, in every project, and opens a match in its run</td></tr>
 <tr><td><kbd>E</kbd>, <kbd>C</kbd></td><td>show the failure on top; answer the paused program on top</td></tr>
+<tr><td><kbd>F</kbd></td><td>fragile code: where this project is likely to break next</td></tr>
 <tr><td><kbd>G</kbd></td><td>what coding agents did with Glint</td></tr>
 <tr><td><kbd>/</kbd></td><td>search this run, this project or every project (the menu in the search field): words, <code>kind:sql</code>, <code>level:warn</code>. Words also match inside values: opening a match unfolds the value to it. A big value has a path field: type <code>orders[3].sku</code> to go there</td></tr>
 <tr><td><kbd>j</kbd> <kbd>k</kbd>, <kbd>[</kbd> <kbd>]</kbd></td><td>move between events (the arrow keys do too), between runs</td></tr>
@@ -3015,6 +3109,8 @@ document.addEventListener("click", ev => {
   if (act === "setup-check") { S.setup = null; render(); return loadSetup().then(drawSetMac); }
   if (act === "sample") return working(b, sendSample());
   if (act === "settings") return openSettings();
+  if (act === "fragile") return openFragile();
+  if (act === "fragile-close") return closeFragile();
   if (act === "agents") return openAgents();
   if (act === "agents-close") return closeAgents();
   if (act === "settings-close") return closeSettings();
@@ -3285,6 +3381,176 @@ $("agBody").addEventListener("click", ev => {
 });
 ["agDays", "agProj", "agWithin"].forEach(id => $(id).addEventListener("change", drawAgents));
 
+/* ---------------- fragile code ----------------
+   GET /v1/fragile: the project's files ranked by runtime failures, churn, use and tests
+   (glint-index, docs/design/fragile-map.md). Answer first: glintd's headline, then one row per
+   file. The bar splits the score: red is what failed at runtime, grey the static part. */
+let frSeq = 0;
+async function openFragile() {
+  rememberOpener("fragile"); $("fragile").hidden = false;
+  const sel = $("frProj"), cur = sel.value || S.project;
+  sel.innerHTML = S.projects.map(p => `<option${p === cur ? " selected" : ""}>${esc(p)}</option>`).join("") || `<option>${esc(cur || "")}</option>`;
+  await drawFragile();
+  $("frProj").focus();
+}
+function closeFragile() { if ($("fragile").hidden) return; $("fragile").hidden = true; restoreFocus("fragile", "fragileBtn"); }
+function frPath(p) {
+  const i = p.lastIndexOf("/") + 1;
+  return `${i ? `<span class="pdir">${esc(p.slice(0, i))}</span>` : ""}${esc(p.slice(i))}`;
+}
+function frFns(fns) {
+  const l = (fns || []).slice(0, 4).map(f => `${esc(f.name)}${f.line ? ":" + f.line : ""} ${[f.failures ? `<b>failed ${f.failures === 1 ? "once" : f.failures + "×"}</b>` : "", f.tested === false ? "no test" : ""].filter(Boolean).join(", ")}`);
+  return l.length ? `<div class="fr-fns">${l.join(" · ")}</div>` : "";
+}
+function frRow(s, max) {
+  const p = s.parts, w = x => (100 * x / max).toFixed(1);
+  const why = s.reasons.map((r, i) => `<li${i === 0 && s.failures ? ' class="bad"' : ""}>${esc(r)}</li>`).join("");
+  const fail = s.last_event ? `<button class="ag-fail" data-act="fr-event" data-id="${esc(s.last_event)}" title="Open the newest failure in its run">Last failure</button>` : "";
+  const open = s.indexed || s.last_event ? `<button class="icon-btn" data-act="fr-open" data-path="${esc(s.path)}" data-id="${esc(s.last_event || "")}" data-frame="${s.last_frame ?? ""}" data-line="${s.last_line || ""}" data-indexed="${s.indexed ? 1 : ""}" aria-label="Open ${esc(s.path)} in the editor" title="Open in the editor"><svg class="i"><use href="#i-open"/></svg></button>` : "";
+  return `<li class="fr-row${s.broke_here ? " failing" : ""}"><span class="fr-score" title="runtime ${p.runtime} + churn ${p.churn} + use ${p.fan_in} + untested ${p.untested}">${s.score.toFixed(1)}</span>
+    <div><div class="fr-path">${frPath(s.path)}</div><div class="fr-bar" aria-hidden="true"><i class="rt" style="width:${w(p.runtime)}%"></i><i style="width:${w(p.churn + p.fan_in + p.untested)}%"></i></div>
+    <ul class="fr-why" aria-label="Why">${why}</ul>${frFns(s.functions)}</div><div class="fr-acts">${fail}${open}</div></li>`;
+}
+function frHtml(r) {
+  const failing = r.spots.some(s => s.broke_here), cls = r.pending ? "wait" : failing ? "fail" : "";
+  const meta = r.root
+    ? [r.pending ? "indexing the checkout" : `${r.files.toLocaleString("en-US")} files in ${r.root}`, r.pending ? "" : r.git ? "git churn of 90 days" : "no git history", r.truncated ? "file limit reached" : "", r.indexed_at && !r.pending ? `indexed ${rel(r.indexed_at)}` : "", r.stale ? "last saved index, checking the files" : ""].filter(Boolean).join(" · ")
+    : `No checkout on this machine (${r.root_from}): runtime failures only.`;
+  const max = Math.max(1, ...r.spots.map(s => s.score));
+  const rows = r.spots.length ? `<section class="set-group"><ol class="fr-rows">${r.spots.map(s => frRow(s, max)).join("")}</ol>${r.more ? `<p class="fr-more">${plural(r.more, "more file")} below these.</p>` : ""}</section>`
+    : `<section class="set-group ag-empty"><p>No file stands out: nothing failed here and nothing changes often without a test.</p></section>`;
+  return `<p class="fr-answer ${cls}">${r.pending ? '<span class="spin glyph"></span>' : icon(failing ? "x" : "check")}<span>${esc(r.headline)}</span></p><p class="fr-meta">${esc(meta)}</p>${rows}`;
+}
+/* The code map: GET /v1/codemap lists every source file; folders become a tree (single-child
+   chains folded, like an editor's compact folders). Folders holding a high or medium file start
+   open. A marked file opens its row from the ranking in place. */
+let frView = "rank", cmSpots = new Map();
+const LV = ["high", "medium", "low"];
+function cmTree(files) {
+  const root = { dirs: new Map(), files: [] };
+  for (const f of files) {
+    const parts = f.path.split("/"); let n = root;
+    for (const d of parts.slice(0, -1)) { if (!n.dirs.has(d)) n.dirs.set(d, { dirs: new Map(), files: [] }); n = n.dirs.get(d); }
+    n.files.push({ ...f, name: parts[parts.length - 1] });
+  }
+  const sum = n => { n.count = n.files.length; n.lv = { high: 0, medium: 0, low: 0 }; n.files.forEach(f => f.level && n.lv[f.level]++);
+    n.dirs.forEach(d => { sum(d); n.count += d.count; LV.forEach(l => n.lv[l] += d.lv[l]); }); };
+  sum(root);
+  return root;
+}
+function cmDir(name, n) {
+  while (n.dirs.size === 1 && !n.files.length) { const [k, v] = [...n.dirs][0]; name += "/" + k; n = v; }
+  const badges = LV.filter(l => n.lv[l] && l !== "low").map(l => `<span class="cm-lv ${l}">${n.lv[l]} ${l}</span>`).join("");
+  const open = n.lv.high + n.lv.medium > 0 ? " open" : "";
+  return `<li class="cm-dir"><details${open}><summary><svg class="i" aria-hidden="true"><use href="#i-down"/></svg><span class="cm-name">${esc(name)}/</span>${badges}<span class="cm-n">${plural(n.count, "file")}</span></summary>${cmList(n)}</details></li>`;
+}
+function cmList(n, cls = "") {
+  const dirs = [...n.dirs].sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => cmDir(k, v)).join("");
+  const files = n.files.map(f => {
+    const cls = f.level || (f.test ? "plain test" : "plain"), why = f.spot ? f.spot.reasons[0] || "" : f.test ? "test" : "";
+    if (f.spot) cmSpots.set(f.path, f.spot);
+    return `<li class="cm-file ${cls}"><button class="cm-f" data-act="cm-file" data-path="${esc(f.path)}" aria-expanded="false" title="${esc(f.spot ? f.spot.reasons.join(" · ") : f.path)}"><span class="cm-dot" aria-hidden="true"></span><span class="cm-name">${esc(f.name)}</span>${f.level ? `<span class="cm-lv ${f.level}">${f.level}</span>` : ""}${why ? `<span class="cm-why">${esc(why)}</span>` : ""}</button></li>`;
+  }).join("");
+  return `<ul${cls ? ` class="${cls}"` : ""}>${dirs}${files}</ul>`;
+}
+function cmHtml(m) {
+  cmSpots = new Map();
+  const c = m.counts, any = c.high + c.medium + c.low;
+  const cls = m.pending ? "wait" : c.high ? "fail" : "";
+  const meta = [m.root ? `${m.files.length.toLocaleString("en-US")} files in ${m.root}` : `No checkout on this machine (${m.root_from}): files that failed only`, any ? `${c.high} high, ${c.medium} medium, ${c.low} low` : "nothing marked", m.git ? "git churn of 90 days" : "", m.truncated ? "file limit reached" : "", m.stale ? "last saved index, checking the files" : ""].filter(Boolean).join(" · ");
+  const tree = m.files.length ? `<section class="set-group">${cmList(cmTree(m.files), "cm-tree")}</section>` : `<section class="set-group ag-empty"><p>No source files found.</p></section>`;
+  return `<p class="fr-answer ${cls}">${m.pending ? '<span class="spin glyph"></span>' : icon(c.high ? "x" : "check")}<span>${esc(m.headline)}</span></p><p class="fr-meta">${esc(meta)}</p>${tree}`;
+}
+/* A file of the code map opens in place: its ranking row when it is marked, then its graph
+   (GET /v1/graph?file=): what it imports, what imports it, and each function with its callers
+   and callees. Every file and function is a link that reveals it in the tree. */
+const cgCache = new Map();
+const cgFile = p => `<button class="cg-link" data-act="cg-goto" data-file="${esc(p)}" title="${esc(p)}">${esc(p.split("/").pop())}</button>`;
+function cgLinks(ls) {
+  if (!ls.length) return `<span class="cg-none">none</span>`;
+  return ls.map(l => `<button class="cg-link${l.failures ? " failing" : ""}" data-act="cg-goto" data-file="${esc(l.file)}" data-fn="${esc(l.name || "")}" title="${esc(l.file)}:${l.at}${l.failures ? ` · failed ${l.failures}×` : ""}${l.ambiguous ? " · one of several with this name" : ""}">${esc(l.name || "top level")}${l.file !== cgCur ? ` <span class="cg-amb">${esc(l.file.split("/").pop())}</span>` : ""}${l.ambiguous ? '<span class="cg-amb">?</span>' : ""}</button>`).join("");
+}
+let cgCur = "";
+function cgHtml(f) {
+  cgCur = f.path;
+  const fns = f.functions.filter(x => x.kind === "function" || x.callers.length);
+  const files = (l, n) => `<p class="cg-row"><span class="cg-lbl">${n}</span>${l.length ? l.map(cgFile).join("") : `<span class="cg-none">none</span>`}</p>`;
+  const fn = x => `<li class="cg-fn" data-fn="${esc(x.name)}"><button class="cg-f" data-act="cg-fn" aria-expanded="false"><span class="cm-name">${esc(x.name)}</span><span class="cg-ln">:${x.line}</span>${x.failures ? `<span class="cm-lv high">failed ${x.failures === 1 ? "once" : x.failures + "×"}</span>` : ""}${x.failing_callers ? `<span class="cg-warn">called by ${plural(x.failing_callers, "function")} that failed</span>` : ""}<span class="cg-n" title="callers · callees">← ${x.callers.length} · → ${x.callees.length}</span></button>
+    <div class="cg-io" hidden><p class="cg-row"><span class="cg-lbl">Called by</span>${cgLinks(x.callers)}</p><p class="cg-row"><span class="cg-lbl">Calls</span>${cgLinks(x.callees)}</p><p class="cg-meta">${x.tested === false ? "No test calls it · " : x.tested ? "A test calls it · " : ""}<button class="link" data-act="cg-open" data-file="${esc(f.path)}" data-line="${x.line}">Open at line ${x.line}</button></p></div></li>`;
+  return `<div class="cg">${files(f.imports, "Imports")}${files(f.imported_by, "Imported by")}
+    ${fns.length ? `<ul class="cg-fns" aria-label="Functions">${fns.map(fn).join("")}</ul>` : ""}
+    <p class="cg-meta">${f.parser === "tree-sitter" ? "Calls and imports from tree-sitter" : "No grammar for this language: definitions only"} · <button class="link" data-act="cg-open" data-file="${esc(f.path)}">Open in editor</button></p></div>`;
+}
+async function cmToggle(b, fn) {
+  const li = b.parentElement, path = b.dataset.path, spot = cmSpots.get(path);
+  const open = b.getAttribute("aria-expanded") === "true";
+  if (open && !fn) { b.setAttribute("aria-expanded", "false"); li.querySelector(".cm-detail")?.remove(); return; }
+  b.setAttribute("aria-expanded", "true");
+  let d = li.querySelector(".cm-detail");
+  if (!d) {
+    li.insertAdjacentHTML("beforeend", `<div class="cm-detail">${spot ? `<ol class="fr-rows">${frRow(spot, Math.max(10, spot.score))}</ol>` : ""}<div class="cg-slot"><p class="cg-meta"><span class="spin"></span>Reading the call graph…</p></div></div>`);
+    d = li.querySelector(".cm-detail");
+    const key = $("frProj").value + "\n" + path;
+    try {
+      const g = cgCache.get(key) || await api(`/v1/graph?project=${encodeURIComponent($("frProj").value)}&file=${encodeURIComponent(path)}`);
+      cgCache.set(key, g);
+      d.querySelector(".cg-slot").innerHTML = g.file ? cgHtml(g.file) : `<p class="cg-meta">${esc(g.note || "No graph")}</p>`;
+    } catch (err) { d.querySelector(".cg-slot").innerHTML = `<p class="cg-meta">Could not load: ${esc(err.message)}</p>`; }
+  }
+  if (fn) {
+    d.querySelectorAll(".cg-fn.goal").forEach(x => x.classList.remove("goal"));
+    const row = [...d.querySelectorAll(".cg-fn")].find(x => x.dataset.fn === fn);
+    if (row) { row.classList.add("goal"); const fb = row.querySelector(".cg-f"); fb.setAttribute("aria-expanded", "true"); fb.nextElementSibling.hidden = false; row.scrollIntoView({ block: "center", behavior: "smooth" }); fb.focus({ preventScroll: true }); return; }
+  }
+  li.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+/* Opens the folders down to a file, opens the file and, when named, its function. */
+async function cmReveal(path, fn) {
+  const b = [...$("frBody").querySelectorAll(".cm-f")].find(x => x.dataset.path === path);
+  if (!b) return toast("That file is not in this map");
+  for (let el = b.parentElement; el && el !== $("frBody"); el = el.parentElement) if (el.tagName === "DETAILS") el.open = true;
+  await cmToggle(b, fn || "");
+  if (!fn) b.focus({ preventScroll: true });
+}
+
+async function drawFragile() {
+  const proj = $("frProj").value, seq = ++frSeq;
+  document.querySelectorAll("[data-frview]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.frview === frView)));
+  if (!proj) { $("frBody").innerHTML = `<section class="set-group ag-empty"><p>No project has events yet.</p></section>`; return; }
+  $("frBody").innerHTML = `<p class="fr-answer wait"><span class="spin glyph"></span><span>Mapping ${esc(proj)}…</span></p>`;
+  let r;
+  try { r = await api(frView === "map" ? `/v1/codemap?project=${encodeURIComponent(proj)}` : `/v1/fragile?project=${encodeURIComponent(proj)}&limit=30`); }
+  catch (err) { if (seq === frSeq) $("frBody").innerHTML = `<p class="set-help">Could not load: ${esc(err.message)}</p>`; return; }
+  if (seq === frSeq) { cgCache.clear(); $("frBody").innerHTML = frView === "map" ? cmHtml(r) : frHtml(r); }
+}
+document.querySelector(".fr-tabs").addEventListener("click", ev => {
+  const b = ev.target.closest("[data-frview]"); if (!b || b.dataset.frview === frView) return;
+  frView = b.dataset.frview; drawFragile();
+});
+$("frBody").addEventListener("click", async ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  ev.stopPropagation();
+  if (b.dataset.act === "cm-file") return cmToggle(b);
+  if (b.dataset.act === "cg-fn") { const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", String(!open)); b.nextElementSibling.hidden = open; return; }
+  if (b.dataset.act === "cg-goto") return cmReveal(b.dataset.file, b.dataset.fn);
+  if (b.dataset.act === "cg-open") {
+    const q = new URLSearchParams({ project: $("frProj").value, file: b.dataset.file }); if (b.dataset.line) q.set("line", b.dataset.line);
+    try { const r = await api("/v1/open?" + q, { method: "POST" }); return toast(`Opened in ${EDITORS[r.editor] || r.editor}`); } catch (err) { return toast(`Could not open: ${err.message}`); }
+  }
+  if (b.dataset.act === "fr-event") {
+    closeFragile();
+    try { return await openEvent(await api(`/v1/events/${encodeURIComponent(b.dataset.id)}`)); } catch (err) { return toast(`Could not open: ${err.message}`); }
+  }
+  if (b.dataset.act === "fr-open") {
+    // This checkout's copy, at the newest failure's line; else the place the failure names.
+    if (!b.dataset.indexed) return openInEditor(b.dataset.id, b.dataset.frame);
+    const q = new URLSearchParams({ project: $("frProj").value, file: b.dataset.path }); if (b.dataset.line) q.set("line", b.dataset.line);
+    try { const r = await api("/v1/open?" + q, { method: "POST" }); toast(`Opened in ${EDITORS[r.editor] || r.editor}`); }
+    catch (err) { toast(`Could not open: ${err.message}`); }
+  }
+});
+$("frProj").addEventListener("change", drawFragile);
+
 /* ---------------- settings ---------------- */
 let setInfo = null, setTimer = null;
 async function openSettings() {
@@ -3423,6 +3689,7 @@ function commands() {
   c.push({ g: "Actions", label: "Docs: how Glint works, commands, languages", key: "?", word: "docs", ico: "run", run: () => openDocs() });
   c.push({ g: "Actions", label: "Settings: editor, stored events, agents", key: ",", word: "settings", ico: "run", run: () => openSettings() });
   c.push({ g: "Actions", label: "Agents: what coding agents did with Glint", key: "g", word: "agents", ico: "run", run: () => openAgents() });
+  c.push({ g: "Actions", label: "Fragile code: where this project is likely to break next", key: "f", word: "fragile", ico: "run", run: () => openFragile() });
   c.push({ g: "Actions", label: "Set up this Mac: glint() in PHP, Python, Node and coding agents", ico: "run", run: () => runSetup() });
   c.push({ g: "Actions", label: "Show me an example run", ico: "run", run: () => sendSample() });
   if (S.fail) c.push({ g: "Actions", label: "Copy the last failure for your agent", ico: "copy", run: () => copyException(S.fail.id) });
@@ -3477,7 +3744,7 @@ document.addEventListener("keydown", e => {
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("palette").classList.contains("open") ? closePalette() : openPalette(); return; }
   if ($("palette").classList.contains("open")) { if (e.key === "Escape") closePalette(); else trapTab(e, $("palette")); return; }
-  for (const [id, close] of [["docs", closeDocs], ["settings", closeSettings], ["agents", closeAgents]]) {
+  for (const [id, close] of [["docs", closeDocs], ["settings", closeSettings], ["agents", closeAgents], ["fragile", closeFragile]]) {
     if (!$(id).hidden) { if (e.key === "Escape") close(); else trapTab(e, $(id)); return; }
   }
   // A focused row: o opens its file, ⌘C copies it (unless text is selected), arrows move and fold.
@@ -3505,6 +3772,7 @@ document.addEventListener("keydown", e => {
     if (e.key === "?") { e.preventDefault(); return openDocs(); }
     if (e.key === ",") { e.preventDefault(); return openSettings(); }
     if (e.key === "g") { e.preventDefault(); return openAgents(); }
+    if (e.key === "f") { e.preventDefault(); return openFragile(); }
     if (e.key === "j" || e.key === "k") moveRow(e.key === "j" ? 1 : -1);
   }
   if (e.key === "Escape") { closeSearch(); closeMenu($("runMenu")); closeMenu($("projMenu")); }
@@ -3682,22 +3950,57 @@ function gallery() {
       <ul class="ob-list"><li class="ob-row">${ico("i-check")}<span>glintd answers</span></li><li class="ob-row"><span class="ob-pend"></span><span>Waiting for the first event</span></li></ul></details>
     <div class="set-group" role="group" aria-label="Agent numbers"><div class="ag-nums"><div class="ag-num"><b>14</b><span>reads</span></div><div class="ag-num"><b>3</b><span>failures read</span></div><div class="ag-num"><b>92%</b><span>in time</span></div><div class="ag-num"><b>41 s</b><span>median</span></div></div></div>`);
 
+  /* fragile map */
+  const frSpot = (path, score, x) => ({ path, score, failures: 0, broke_here: 0, slow_queries: 0, indexed: true, tested: null, functions: [], ...x });
+  const frBase = { project: "shop-api", root: "/Users/me/shop-api", root_from: "event g6", files: 412, git: true, truncated: false, pending: false, indexed_at: ago, failures: 3, window_days: 30, more: 0 };
+  const frSample = { ...frBase, more: 9, headline: "2 files failed in 30 days; app/services/pricing.py most, 3×, last 2 min ago.", spots: [
+    frSpot("app/services/pricing.py", 9.1, { failures: 3, broke_here: 3, last_event: "g6", last_frame: 0, last_line: 42, tested: false, parts: { runtime: 5.2, churn: 1.6, fan_in: 1.3, untested: 1 },
+      reasons: ["3 failures, last 2 min ago: KeyError: 'EU-SE'", "changed in 7 commits in 90 d, last 1 d ago", "used by 12 files", "no test mentions it"], functions: [{ name: "fee_for", line: 42, failures: 3, tested: false }, { name: "discount", line: 61, failures: 0, tested: false }] }),
+    frSpot("app/routes/checkout.py", 4.0, { failures: 3, last_event: "g6", last_frame: 1, last_line: 27, tested: true, parts: { runtime: 1.9, churn: 1.0, fan_in: 1.1, untested: 0 },
+      reasons: ["on the stack of 3 failures, last 2 min ago: KeyError: 'EU-SE'", "changed in 4 commits in 90 d, last 3 d ago", "used by 4 files"], functions: [{ name: "post_checkout", line: 27, failures: 3, tested: true }] }),
+    frSpot("app/models/order.py", 2.9, { slow_queries: 2, parts: { runtime: 1.0, churn: 0.8, fan_in: 1.1, untested: 0 }, reasons: ["2 slow queries (≥ 500 ms)", "changed in 2 commits in 90 d, last 9 d ago", "used by 6 files"] })] };
+  const frQuiet = { ...frBase, failures: 0, headline: "Nothing failed here in 30 days. Ranked by churn, use and tests.", spots: [
+    frSpot("app/importers/csv.py", 3.2, { tested: false, parts: { runtime: 0, churn: 1.4, fan_in: 0.8, untested: 1 }, reasons: ["changed in 5 commits in 90 d, last 2 d ago", "used by 2 files", "no test mentions it"], functions: [{ name: "parse_row", line: 18, failures: 0, tested: false }] })] };
+  const frNoRoot = { ...frBase, root: null, root_from: "no event of this project names a folder on this machine", files: 0, git: false, indexed_at: null, headline: "/srv/app/worker/import.py failed once in 30 days, last 2 min ago.", spots: [
+    frSpot("/srv/app/worker/import.py", 2.8, { failures: 1, broke_here: 1, last_event: "g6", indexed: false, parts: { runtime: 2.8, churn: 0, fan_in: 0, untested: 0 }, reasons: ["1 failure, last 2 min ago: TimeoutError: upstream took 30 s"] })] };
+  const fragile = sec("fragile", "Fragile map", "Answer first, then one row per file: the score, the path, a bar that splits the score (red: failed at runtime; grey: churn, use, no test) and the reasons in words.",
+    `<div style="max-width:640px">${frHtml(frSample)}</div>
+    <div class="gal-grid" style="margin-top:var(--sp-6)">${cell("loading", `<p class="fr-answer wait"><span class="spin glyph"></span><span>Mapping shop-api…</span></p>`, "gal-wide")}
+      ${cell("indexing (runtime only for now)", frHtml({ ...frSample, pending: true, spots: frSample.spots.slice(0, 1), more: 0 }), "gal-wide")}
+      ${cell("nothing failed", frHtml(frQuiet), "gal-wide")}${cell("no checkout on this machine", frHtml(frNoRoot), "gal-wide")}
+      ${cell("nothing stands out", frHtml({ ...frBase, headline: "Nothing failed here in 30 days. Ranked by churn, use and tests.", spots: [] }), "gal-wide")}</div>
+    <h3 class="vh">Code map</h3>
+    <div class="tabs fr-tabs" role="tablist" aria-label="View sample" style="margin-top:var(--sp-6);max-width:640px"><button role="tab" aria-selected="false">Ranking</button><button role="tab" aria-selected="true">Code map</button></div>
+    <div style="max-width:640px">${cmHtml({ ...frBase, counts: { high: 1, medium: 1, low: 1 }, headline: frSample.headline, files: [
+      { path: "app/services/pricing.py", level: "high", lines: 140, spot: frSample.spots[0] }, { path: "app/services/tax.py", lines: 60 },
+      { path: "app/routes/checkout.py", level: "medium", lines: 90, spot: frSample.spots[1] }, { path: "app/routes/orders.py", lines: 70 },
+      { path: "app/models/order.py", level: "low", lines: 50, spot: { ...frSample.spots[2], score: 2.9 } }, { path: "app/models/user.py", lines: 40 },
+      { path: "scripts/seed.py", lines: 20 }, { path: "tests/test_checkout.py", test: true, lines: 30 }] })}</div>
+    <h3 class="vh">Call graph of a file</h3>
+    <div class="gal-grid" style="margin-top:var(--sp-6)">${cell("a file opened in the code map: imports, imported by, functions (one open)", `<div style="width:100%">${cgHtml({ path: "app/services/pricing.py", parser: "tree-sitter", failures: 3,
+      imports: ["app/services/tax.py", "app/models/order.py"], imported_by: ["app/routes/checkout.py", "app/routes/orders.py", "tests/test_pricing.py"], top_level: [],
+      functions: [{ name: "fee_for", line: 42, end_line: 58, kind: "function", failures: 3, tested: false, failing_callers: 1,
+          callers: [{ name: "post_checkout", file: "app/routes/checkout.py", line: 27, at: 31, failures: 3 }, { name: "list_orders", file: "app/routes/orders.py", line: 12, at: 19 }],
+          callees: [{ name: "rate", file: "app/services/tax.py", line: 3, at: 44 }, { name: "region_of", file: "app/services/pricing.py", line: 61, at: 45 }, { name: "load", file: "app/models/order.py", line: 8, at: 47, ambiguous: true }] },
+        { name: "region_of", line: 61, end_line: 66, kind: "function", failures: 0, tested: true, failing_callers: 1, callers: [{ name: "fee_for", file: "app/services/pricing.py", line: 42, at: 45, failures: 3 }], callees: [] }] })}</div>`, "gal-wide")}</div>`);
+
   /* key hints */
   const keys = sec("keys", "Key hints", "A strip of its own at the foot of wide windows.",
     `<div class="gal-static"><footer class="keys" aria-label="Keyboard shortcuts sample" style="position:static;display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:var(--r-lg)"><span><kbd>⌘K</kbd>jump</span><span><kbd>/</kbd>search</span><span><kbd>j</kbd><kbd>k</kbd>move</span><span><kbd>o</kbd>open in editor</span><span><kbd>m</kbd>mute</span></footer></div>`);
 
   const root = document.createElement("div");
   root.className = "wrap gal"; root.id = "gallery";
-  const nav = ["tokens", "buttons", "inputs", "pills", "status", "rows", "panes", "menus", "cards", "keys"];
+  const nav = ["tokens", "buttons", "inputs", "pills", "status", "rows", "panes", "menus", "cards", "fragile", "keys"];
   root.innerHTML = `<header class="gal-head"><span class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg>Glint</span><h1>Design gallery</h1><span class="spacer"></span>
     <span role="group" aria-label="Theme" style="display:flex;gap:var(--sp-1)">${["system", "light", "dark"].map(t => `<button class="link" data-theme-pick="${t}" aria-pressed="false">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</span><a class="link" href="/">Back to Glint</a></header>
     <main><nav aria-label="Sections" style="display:flex;flex-wrap:wrap;gap:var(--sp-1);margin:0 0 var(--sp-6)">${nav.map(s => `<a class="link" href="#g-${s}">${s[0].toUpperCase() + s.slice(1)}</a>`).join("")}</nav>
-    ${tokens}${buttons}${inputs}${pills}${status}${rows}${panes}${menus}${cards}${keys}</main>`;
+    ${tokens}${buttons}${inputs}${pills}${status}${rows}${panes}${menus}${cards}${fragile}${keys}</main>`;
   document.body.prepend(root);
   // forced row states: the row (and its entry, for the quick actions) carries the class
   root.querySelectorAll("ol[data-state]").forEach(ol => { const c = ol.dataset.state, li = ol.querySelector(".entry"), row = li?.querySelector(".row"); if (!c || !li) return;
     if (c === "new" || c === "muted") li.classList.add(c); else if (c !== "open") { row.classList.add(c); if (c === "is-hover") li.classList.add(c); }
     if (c === "is-hover") placeQa(li); });
+  root.querySelectorAll("#g-fragile .cg-f").forEach((b, i) => { if (i === 0) { b.setAttribute("aria-expanded", "true"); b.nextElementSibling.hidden = false; } });
   root.querySelectorAll("button, input, select, textarea").forEach(x => { if (!x.closest("[data-theme-pick], a, .gal-head")) x.tabIndex = -1; });
   const pick = () => { const p = document.documentElement.dataset.pin || "system"; root.querySelectorAll("[data-theme-pick]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themePick === p))); };
   root.querySelector(".gal-head").addEventListener("click", e => { const b = e.target.closest("[data-theme-pick]"); if (!b) return;

@@ -134,6 +134,9 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
         if !fails.is_empty() {
             t.push_str(&format!("\nRecent failures in {project} (last 24 h):\n{}{more}", list(&listed)));
         }
+        if let Some(f) = fragile_line(http, base, &project, cwd) {
+            t.push_str(&f);
+        }
         t
     } else {
         if fails.is_empty() || last_seen.is_none() {
@@ -150,6 +153,37 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
     let ids: Vec<String> = fails.iter().rev().take(SHOWN).map(|e| e.id.clone()).collect();
     record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": event, "failures": fails.len() }));
     Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string())
+}
+
+/// One line naming the project's most fragile files, only when the map is already cached and one
+/// of its top three failed at runtime: quiet otherwise, and never waits for an index.
+fn fragile_line(http: &ureq::Agent, base: &str, project: &str, cwd: &str) -> Option<String> {
+    let url = format!("{base}/v1/fragile?project={}&root={}&limit=3&cached=1", enc(project), enc(cwd));
+    let r: Value = http.get(&url).call().ok()?.into_json().ok()?;
+    if r["pending"] == true {
+        return None;
+    }
+    let spots = r["spots"].as_array()?;
+    if !spots.iter().any(|s| s["broke_here"].as_u64().unwrap_or(0) > 0) {
+        return None;
+    }
+    let named: Vec<String> = spots
+        .iter()
+        .map(|s| {
+            let mut why = Vec::new();
+            match s["failures"].as_u64().unwrap_or(0) {
+                0 => {}
+                1 => why.push("failed once".to_owned()),
+                n => why.push(format!("failed {n}×")),
+            }
+            if s["tested"] == false {
+                why.push("no test".into());
+            }
+            let path = s["path"].as_str().unwrap_or("?");
+            if why.is_empty() { path.to_owned() } else { format!("{path} ({})", why.join(", ")) }
+        })
+        .collect();
+    Some(format!("\nMost fragile files here: {}. glint_fragile says why before you change them.", named.join(", ")))
 }
 
 /// What a session learns at its start, whether or not Glint is running. Offline, it says what Glint

@@ -15,6 +15,7 @@ glint-store-sqlite = { path = "crates/glint-store-sqlite" }
 glint-ingest = { path = "crates/glint-ingest" }
 glint-server = { path = "crates/glint-server" }
 glint-mcp = { path = "crates/glint-mcp" }
+glint-index = { path = "crates/glint-index", default-features = false }
 
 anyhow = "1"
 axum = { version = "0.8", features = ["ws"] }

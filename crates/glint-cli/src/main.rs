@@ -18,6 +18,7 @@ mod conformance;
 mod docker;
 mod eval;
 mod expect;
+mod fragile;
 mod hook;
 mod install;
 mod lines;
@@ -224,6 +225,22 @@ enum Command {
     Eval {
         #[command(subcommand)]
         cmd: EvalCmd,
+    },
+    /// Where this project is most likely to break: files ranked by runtime failures Glint
+    /// recorded, slow queries, git churn, how many files use them and whether a test mentions
+    /// them. Give a file for its weak functions and failing events.
+    Fragile {
+        /// A file (or folder) of this repository.
+        path: Option<String>,
+        /// Project to map; default: this directory's (the git repository's name).
+        #[arg(short, long)]
+        project: Option<String>,
+        /// How many files to list.
+        #[arg(long, default_value_t = 15)]
+        limit: usize,
+        /// Print glintd's JSON instead.
+        #[arg(long)]
+        json: bool,
     },
     /// Check a language SDK against the conformance suite (spec/conformance/).
     ///
@@ -476,6 +493,7 @@ fn main() -> ExitCode {
         }
         Command::Stats { days, project, within, json } => stats::run(&cli.url, &stats::Args { days, project, within, json }),
         Command::Eval { cmd } => eval::run(&cli.url, cmd.into_cmd()),
+        Command::Fragile { path, project, limit, json } => fragile::run(&cli.url, &fragile::Args { path, project, limit, json }),
         Command::Conformance { scenarios, command } => conformance::run(&conformance::Args { command, scenarios }),
     };
     match result {

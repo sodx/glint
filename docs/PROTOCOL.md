@@ -162,8 +162,8 @@ continues.
 `POST /mcp` speaks the Model Context Protocol (Streamable HTTP, JSON responses). Tools:
 `glint_runs`, `glint_events`, `glint_event`, `glint_last_error`, `glint_problems`,
 `glint_wait_for`, `glint_pauses`, `glint_resume`, `glint_annotate`, `glint_show`, `glint_clear`,
-`glint_llm_calls`, `glint_eval_candidates`, `glint_eval_add`, `glint_eval_list`, `glint_eval_export`
-(§7.1). `glint_last_error` and `glint_problems` report program failures only (§7), and
+`glint_llm_calls`, `glint_eval_candidates`, `glint_eval_add`, `glint_eval_list`, `glint_eval_export`,
+`glint_fragile`, `glint_code_map`, `glint_callers` (§7.1). `glint_last_error` and `glint_problems` report program failures only (§7), and
 `glint_runs` lists program runs, not agent sessions. `glint mcp` serves
 the same tools over stdio. Agent annotations are `core.update` events with `meta.note`.
 
@@ -174,7 +174,8 @@ client.
 Tools that take `project` default to the caller's project, and every reply starts with
 `Project: <name> (<how it is known>)`. The caller's project comes from, in order: the tool's
 `project` argument (`"*"` means all projects); the `X-Glint-Project` header (`glint mcp` sends its
-working directory's project); the `project` query parameter (`/mcp?project=shop`); the client's
+working directory's project, and `X-Glint-Root` with the directory itself, which `glint_fragile`
+indexes); the `project` query parameter (`/mcp?project=shop`); the client's
 workspace roots. For the last, the first tool call of a session whose project is unknown is
 answered as `text/event-stream` when the client accepts it: first a `roots/list` request (id
 `glint-roots-<n>`), then the tool's reply once the client has POSTed its answer (or after 2 s).
@@ -199,7 +200,10 @@ Each of these needs `X-Glint: 1` (§1).
 | `POST /v1/projects/<name>` | `{pinned?, hidden?}`: pin or hide a project in the project menu; returns `{project, pinned, hidden}` |
 | `POST /v1/projects/<name>/clear` | deletes every event of the project and of the names it includes: `{removed}` |
 | `GET /v1/problems?project=&days=7&signature=&limit=100` | failures grouped by signature (§7.1), most recently seen first: `{problems: [{signature, project, title, kind, count, runs, first, last, last_id, last_run, file?, line?, system?}]}` (`days=0`: everything kept) |
-| `GET /v1/source?event=&frame=` | the lines around an event's call site, or around `payload.frames[frame]`: `{file, line, start, lines}`. Only files an event names. |
+| `GET /v1/source?event=&frame=` | the lines around an event's call site, or around `payload.frames[frame]`: `{file, line, start, lines}`. Only files an event names, or `?project=&file=&line=` for a source file of the project's checkout that the fragile map indexed (ADR 0006). |
+| `GET /v1/fragile?project=&root=&path=&limit=&cached=` | the fragile code map (`docs/design/fragile-map.md`): `{project, root, root_from, files, git, truncated, pending, indexed_at, failures, window_days, headline, more, spots: [{path, score, parts: {runtime, churn, fan_in, untested}, reasons, failures, broke_here, slow_queries, last_failure?, last_event?, last_frame?, last_line?, last_what?, events, commits, last_change?, fan_in, tested, lines, functions: [{name, line?, failures, tested}], indexed}], text}`. `root`: a folder of the project's checkout (else the newest event's); `path`: one file's detail or a folder prefix; `cached=1` never waits for indexing (`pending` says one is running); `text` is what `glint_fragile` returns. |
+| `GET /v1/codemap?project=&root=&path=&cached=` | every source file of the project's checkout (or under the folder `path`), sorted: `{project, root, root_from, git, pending, indexed_at, headline, counts: {high, medium, low}, truncated, files: [{path, level?, test?, lines?, spot?}], text}`. `level` is `high` (broke there), `medium` (on a failing stack, slow queries, or score ≥ 7) or `low` (score ≥ 5); `spot` is that file's `/v1/fragile` entry. `text` is what `glint_code_map` returns. |
+| `GET /v1/graph?project=&root=&file=&symbol=&depth=` | the call and import graph (tree-sitter, ADR 0007). With `file`: `{file: {path, parser, imports, imported_by, functions: [{name, line, end_line, kind, failures, tested, failing_callers, callers: [link], callees: [link]}], top_level: [link], failures}}`. With `symbol` (`fee_for`, `Pricing.fee_for`; with `file`, only that file's): `{symbol: [{name, file, line, failures, callers, callees}]}`, callers and callees `depth` hops out (1–3). A link is `{name?, file, line, at, ambiguous?, failures?, depth?}`; `failures` are runtime failures Glint saw in that function. Also `{project, root, root_from, pending, stale, note?, text}`; `stale`: the index was loaded from disk and is being checked against the files. `text` is what `glint_callers` returns. |
 | `POST /v1/open?event=&frame=&editor=` | opens that place in the editor (vscode, cursor, windsurf, zed, phpstorm, idea, webstorm, pycharm, sublime; default `GLINT_EDITOR`, else the first installed) |
 | `POST /v1/expect` | `{expect: [..], ordered?, no_errors?, project?, run?, after?, lookback_s?, timeout_s?}` returns `{pass, steps: [{expect, met, matched, needed, events}], failure?, events_seen, report}`. It waits until decided or timeout (syntax: `crates/glint-core/src/expect.rs`). |
 | `GET /v1/editors` | editors found on this machine, the default first |
