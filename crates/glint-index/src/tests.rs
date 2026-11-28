@@ -352,7 +352,7 @@ async fn a_failure_names_its_callers_and_what_they_pass() {
     assert!(!got.pending);
     assert_eq!(got.lines.len(), 2, "{:?}", got.lines);
     assert_eq!(got.lines[0], "Code: fee_for (app/pricing.py:4) is called from app/checkout.py:4 post_checkout (on the stack)");
-    assert_eq!(got.lines[1], "`region` on the failing line is a parameter: app/checkout.py:4 passes `cart.region`");
+    assert_eq!(got.lines[1], "`region` came in as a parameter: app/checkout.py:4 passes `cart.region`");
     // short: two lines an agent reads at a glance
     assert!(got.lines.iter().map(String::len).sum::<usize>() < 300);
     // a line outside any function, or a file the index does not know: nothing

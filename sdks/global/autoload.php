@@ -63,6 +63,9 @@ if (!function_exists('glint')) {
 // The rethrow goes to the handler that was there before, or to PHP itself. Not
 // restore_exception_handler(): since PHP 8.3 the running handler comes back after it returns, so
 // the rethrow would call it again, forever.
+// Arguments in exception traces, so an uncaught exception shows the values the failing call got
+// (php.ini-production turns them off; this is development, and Glint redacts secrets).
+@ini_set('zend.exception_ignore_args', '0');
 $glintPreviousHandler = null;
 $glintPreviousHandler = set_exception_handler(static function (Throwable $e) use (&$glintPreviousHandler): void {
     try {

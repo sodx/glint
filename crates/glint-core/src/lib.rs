@@ -13,6 +13,7 @@ pub mod grouping;
 pub mod project;
 mod query;
 pub mod redact;
+pub mod values;
 
 pub use control::{PauseInfo, PauseState, Resolution};
 pub use hub::{Hub, HubConfig, ResumeError, SubmitError};

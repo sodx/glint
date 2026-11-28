@@ -50,7 +50,8 @@
       "properties": {
         "file": { "type": "string" }, "line": { "type": "integer" }, "col": { "type": "integer" },
         "fn": { "type": "string" }, "class": { "type": "string" }, "vendor": { "type": "boolean" },
-        "snippet": { "type": "object", "properties": { "start": { "type": "integer" }, "lines": { "type": "array", "items": { "type": "string" } } } }
+        "snippet": { "type": "object", "properties": { "start": { "type": "integer" }, "lines": { "type": "array", "items": { "type": "string" } } } },
+        "vars": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Values the frame held when the exception was thrown, short reprs by name: locals of the innermost frame of the program's own code, arguments of its caller. About 300 bytes in all; secret-looking names hidden by the SDK and by the server's redaction." }
       }
     }
   }

@@ -48,13 +48,29 @@ def call_site() -> Dict[str, Any]:
 
 
 def frames_from_traceback(tb: Optional[TracebackType]) -> List[Dict[str, Any]]:
-    """Innermost frame first (the traceback object lists outermost first)."""
+    """Innermost frame first (the traceback object lists outermost first). The innermost frame of
+    the program's own code carries its locals as `vars`, the one that called it its arguments."""
     frames: List[Dict[str, Any]] = []
+    live: List[FrameType] = []
     while tb is not None:
         code = tb.tb_frame.f_code
         frames.append(_frame(code.co_filename, tb.tb_lineno, code.co_name))
+        live.append(tb.tb_frame)
         tb = tb.tb_next
     frames.reverse()
+    live.reverse()
+    try:
+        from ._values import TOTAL, frame_vars
+
+        app = [i for i, f in enumerate(frames) if not f["vendor"] and not _in_package(f["file"])]
+        budget = TOTAL
+        for k, i in enumerate(app[:2]):
+            v = frame_vars(live[i], args_only=k == 1, budget=budget)
+            if v:
+                frames[i]["vars"] = v
+                budget -= sum(len(a) + len(b) + 2 for a, b in v.items())
+    except Exception:
+        pass
     return frames
 
 

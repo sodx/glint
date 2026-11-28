@@ -473,6 +473,10 @@ async fn last_error(hub: &Hub, a: LastErrorArgs, ctx: &Ctx) -> Result<String, St
             p.get("class").and_then(Value::as_str).unwrap_or("Exception"),
             p.get("message").and_then(Value::as_str).unwrap_or("")
         ));
+        // What the failing frame and its caller held (frames[].vars), before the stack.
+        if let Some(v) = glint_core::values::line(&e) {
+            out.push_str(&format!("values {v}\n"));
+        }
         let frames = p.get("frames").and_then(Value::as_array).cloned().unwrap_or_default();
         for f in frames.iter().take(15) {
             out.push_str(&format!("  at {}\n", frame(f)));

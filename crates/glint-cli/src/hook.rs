@@ -128,7 +128,7 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
             if capped { "at least " } else { "" },
             fails.len(),
             if fails.len() == 1 { "" } else { "s" },
-            list(&listed)
+            list(&listed, here.root.as_deref())
         )
     };
     let ids: Vec<String> = fails.iter().rev().take(SHOWN).map(|e| e.id.clone()).collect();
@@ -174,13 +174,15 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     // command's own output often hides it (a server's log, a bare 500, an exception caught and logged).
     let listed = grouped(&programs);
     let n = programs.iter().filter(|e| !covered(e, &programs)).count();
-    // For the newest failure with a stack: where its function is called from.
-    let code = listed.iter().rev().find(|(e, _)| e.payload["frames"].is_array()).map(|(e, _)| code_lines(http, base, &e.id, cwd)).unwrap_or_default();
+    // For the newest failure with a stack: the values its frames held, and where the bad value
+    // came in when it was a parameter (the code index). The whole report stays near 400 bytes.
+    let newest = listed.iter().rev().find(|(e, _)| e.payload["frames"].is_array()).map(|(e, _)| *e);
+    let values = newest.and_then(glint_core::values::line).map(|l| format!("\n  {l}")).unwrap_or_default();
+    let code = newest.map(|e| code_lines(http, base, &e.id, cwd)).unwrap_or_default();
     let text = format!(
-        "Glint: a program in {project} failed while that command ran{}:\n{}{}{code}\n\
-         Its output may not show this. Call glint_last_error for the stack, the values and what ran before it.",
+        "Glint: a program failed while that command ran{}:\n{}{values}{code}{}\nglint_last_error has the stack and what ran before it.",
         if n > 1 { format!(" ({}{n} failures)", if capped { "at least " } else { "" }) } else { String::new() },
-        list(&listed),
+        list(&listed, here.root.as_deref()),
         more_line(listed.len(), capped, &project, Some(&mark))
     );
     let code_n = code.matches('\n').count();
@@ -188,13 +190,13 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string())
 }
 
-/// What the code index says about failure `id` (its callers, where a value came from), as
-/// `\n`-prefixed lines; empty when it has nothing or is still indexing. glintd waits at most
+/// Where failure `id`'s bad value came in, from the code index, when it was a parameter of the
+/// failing function; empty otherwise or while indexing. glintd waits at most
 /// 300 ms for a first index, so the report stays quick.
 fn code_lines(http: &ureq::Agent, base: &str, id: &str, cwd: &str) -> String {
     let url = format!("{base}/v1/graph/failure?id={}&root={}&wait_ms=300", enc(id), enc(cwd));
     let Some(r) = http.get(&url).call().ok().and_then(|r| r.into_json::<Value>().ok()) else { return String::new() };
-    r["lines"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|l| format!("\n{l}")).collect()
+    r["origin"].as_str().map(|l| format!("\n  {l}")).unwrap_or_default()
 }
 
 /// SessionStart's one line, or `None` when nothing failed: "Glint saw 3 failures in shop in the
@@ -339,7 +341,7 @@ fn stop_guard(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
         if capped { "at least " } else { "" },
         fails.len(),
         if fails.len() == 1 { "" } else { "s" },
-        list(&fails),
+        list(&fails, here.root.as_deref()),
         more_line(fails.len(), capped, &project, Some(&mark))
     );
     Some(json!({ "decision": "block", "reason": reason }).to_string())
@@ -485,7 +487,7 @@ impl Checkouts {
 }
 
 /// The newest few failures, one line each, with a note when there is one.
-fn list(fails: &[(&Envelope, Option<String>)]) -> String {
+fn list(fails: &[(&Envelope, Option<String>)], root: Option<&std::path::Path>) -> String {
     fails
         .iter()
         .rev()
@@ -501,12 +503,14 @@ fn list(fails: &[(&Envelope, Option<String>)]) -> String {
             };
             // Caught and logged by the program: how it described it often names the bad input.
             if let Some(log) = p["context"]["log"].as_str() {
-                what = format!("{what}, logged as \"{}\"", log.chars().take(120).collect::<String>());
+                what = format!("{what}, logged as \"{}\"", log.chars().take(80).collect::<String>());
             }
             let (file, line) = throw_site(e);
+            // Paths inside this checkout relative to it: shorter, and what the agent's tools take.
+            let file = file.map(|f| root.and_then(|r| std::path::Path::new(&f).strip_prefix(r).ok().map(|x| x.display().to_string())).unwrap_or(f));
             let at = file.map(|f| format!(" at {f}{}", line.map(|l| format!(":{l}")).unwrap_or_default())).unwrap_or_default();
             let note = note.as_deref().map(|n| format!("; {n}")).unwrap_or_default();
-            format!("- {}{at} ({}, id {}{note})", what.chars().take(200).collect::<String>(), e.ts.format("%H:%M:%S"), e.id)
+            format!("- {}{at} ({}, id {}{note})", what.chars().take(160).collect::<String>(), e.ts.format("%H:%M:%S"), e.id)
         })
         .collect::<Vec<_>>()
         .join("\n")

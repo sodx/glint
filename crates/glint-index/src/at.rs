@@ -29,8 +29,12 @@ const QUOTE_MAX: usize = 90;
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct FailureCode {
-    /// At most two lines, ready to print.
+    /// At most two lines, ready to print: the callers ("Code: …"), then where the failing value
+    /// came in when it is a parameter.
     pub lines: Vec<String>,
+    /// The second line alone: what the failure report shows (the callers only in glint_last_error).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
     /// The index was still being built when the wait ran out.
     pub pending: bool,
 }
@@ -63,11 +67,13 @@ pub async fn at_failure(e: &Envelope, root: Option<&str>, wait: Duration) -> Fai
         match index_for(checkout.clone(), e.project.clone(), false).await {
             Cached::Ready { index, .. } => break index,
             Cached::Building if Instant::now() < deadline => tokio::time::sleep(Duration::from_millis(20)).await,
-            Cached::Building => return FailureCode { lines: Vec::new(), pending: true },
+            Cached::Building => return FailureCode { pending: true, ..FailureCode::default() },
         }
     };
     let message = e.payload.get("message").and_then(Value::as_str).unwrap_or("");
-    FailureCode { lines: describe(&ix, &file, line, &stack(e), message), pending: false }
+    let lines = describe(&ix, &file, line, &stack(e), message);
+    let origin = lines.iter().find(|l| !l.starts_with("Code: ")).cloned();
+    FailureCode { lines, origin, pending: false }
 }
 
 /// Keeps the index of each checkout that programs fail in fresh, so the failure report finds it
@@ -175,7 +181,7 @@ pub fn describe(ix: &Index, file: &str, line: u32, stack: &[(String, u32)], mess
             origins.push(format!("{p}:{l} passes {shown}"));
         }
         if !origins.is_empty() {
-            let mut second = format!("`{name}` on the failing line is a parameter: {}", origins.join("; "));
+            let mut second = format!("`{name}` came in as a parameter: {}", origins.join("; "));
             clip(&mut second);
             out.push(second);
         }

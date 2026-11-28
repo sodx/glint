@@ -7,6 +7,7 @@
 // Contract: spec/conformance/README.md. Never throws into your program, never blocks it.
 
 import { encode, typeName } from "./encode.js";
+import { attachVars } from "./locals.js";
 
 export const VERSION = "0.1.0";
 const SDK = `glint-js/${VERSION}`;
@@ -70,6 +71,11 @@ function inContainer(fs) {
   } catch {
     return false;
   }
+}
+
+/** Whether the SDK sends anything here (GLINT_ENABLED, else on outside production). */
+export function enabled() {
+  return config.enabled;
 }
 
 function isEnabled() {
@@ -400,6 +406,7 @@ function exceptionPayload(err, depth = 0) {
     message: err.message,
     frames: parseStack(err.stack),
   };
+  attachVars(err, p.frames, toPath);
   if (err.cause instanceof Error && depth < 5) p.cause = exceptionPayload(err.cause, depth + 1);
   return p;
 }

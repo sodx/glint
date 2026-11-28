@@ -135,7 +135,16 @@ Unknown kinds MUST be accepted and stored. Each kind's payload schema lives in
 | `agent.step` | `{ "agent"?, "session", "input"?, "output"?, "status" }` |
 | `agent.tool_call` | `{ "tool": string, "args": any, "result"?: any, "error"?: string, "duration_ms"? }` |
 
-`Frame = { "file"?, "line"?, "col"?, "fn"?, "class"?, "vendor"?: bool, "snippet"?: {start, lines[]} }`
+`Frame = { "file"?, "line"?, "col"?, "fn"?, "class"?, "vendor"?: bool, "snippet"?: {start, lines[]}, "vars"?: {name: string} }`
+
+`vars` (optional, additive) holds what a frame held when the exception was thrown, as short reprs
+keyed by name (`{"currency": "'gbp'", "amount": "1250"}`): the locals of the innermost frame of the
+program's own code, and the arguments of the frame that called it (Node gives that frame's locals).
+SDKs keep them to about 300 bytes in all and hide secret-looking names; the server's redaction runs
+over them like any payload. The Python SDK reads them from the traceback, PHP from the trace's
+arguments (the global prepend sets `zend.exception_ignore_args=0`), Node through an inspector session
+on the program's own thread (`GLINT_LOCALS=0` turns it off). The browser script sends none:
+JavaScript exposes no frame values without a debugger.
 
 ## 5. Control plane
 

@@ -289,7 +289,78 @@ print("job done")
     assert_eq!(exc[0]["payload"]["class"], "KeyError");
     assert_eq!(exc[0]["meta"]["label"], "logged");
     assert_eq!(exc[0]["payload"]["context"]["log"], "invoice eur failed", "{}", exc[0]);
+    assert_eq!(exc[0]["payload"]["frames"][0]["vars"]["cur"], "'eur'", "the failing frame's values: {}", exc[0]);
     assert!(all.iter().any(|e| e["kind"] == "core.log" && e["payload"]["message"] == "plain error line" && e["meta"]["level"] == "error"), "{all:?}");
     assert!(!all.iter().any(|e| e["payload"]["message"] == "only a warning"), "below ERROR stays out: {all:?}");
     let _ = std::fs::remove_dir_all(shim);
+}
+
+#[test]
+fn a_node_crash_carries_the_failing_frames_values() {
+    if !has("node") {
+        eprintln!("skipping: node not installed");
+        return;
+    }
+    let (url, got) = collector();
+    let shim = global_shim("locals");
+    let import = format!("file://{}", shim.join("global.mjs").display());
+    let dir = std::env::temp_dir().join(format!("glint-locals-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("app.mjs"),
+        "const ZONES = { EU: { base: 5 } };\nfunction shippingFor(zone, kg) { const extra = kg * 2; return zone.base + extra; }\nfunction quote(order, apiToken) { return shippingFor(ZONES[order.country], order.kg); }\nfor (let i = 0; i < 50; i++) { try { JSON.parse('{'); } catch {} }\nquote({ country: 'NZ', kg: 3 }, 'sk-123');\n",
+    )
+    .unwrap();
+    let out = Command::new("node").args(["--import", &import, "app.mjs"]).current_dir(&dir).env("GLINT_URL", &url).env("NODE_OPTIONS", "").env_remove("GLINT_ENABLED").output().unwrap();
+    assert!(!out.status.success(), "it still crashes: {out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("TypeError"), "{out:?}");
+    let all = events(&got);
+    let exc = all.iter().find(|e| e["kind"] == "core.exception").unwrap_or_else(|| panic!("{all:?}"));
+    let frames = exc["payload"]["frames"].as_array().unwrap();
+    assert_eq!(frames[0]["vars"]["zone"], "undefined", "{exc}");
+    assert_eq!(frames[0]["vars"]["kg"], "3", "{exc}");
+    assert_eq!(frames[1]["vars"]["apiToken"], "[redacted]", "{exc}");
+    assert!(frames[1]["vars"]["order"].as_str().unwrap().contains("country: \"NZ\""), "{exc}");
+    let size: usize = frames.iter().filter_map(|f| f["vars"].as_object()).flat_map(|m| m.iter()).map(|(k, v)| k.len() + v.as_str().unwrap().len() + 2).sum();
+    assert!(size <= 300, "{size}");
+    let _ = std::fs::remove_dir_all(shim);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_php_crash_carries_the_failing_calls_arguments() {
+    if !has("php") {
+        eprintln!("skipping: php not installed");
+        return;
+    }
+    let (url, got) = collector();
+    let root = std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
+    let dir = std::env::temp_dir().join(format!("glint-phpargs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::copy(root.join("sdks/global/autoload.php"), dir.join("autoload.php")).unwrap();
+    for f in std::fs::read_dir(root.join("sdks/php/src")).unwrap().flatten() {
+        std::fs::copy(f.path(), dir.join("src").join(f.file_name())).unwrap();
+    }
+    std::fs::write(
+        dir.join("app.php"),
+        "<?php\nfunction rate(string $currency, int $amount) { $r = ['EUR' => 1]; return $amount * $r[$currency] ?? throw new RuntimeException(\"no rate {$currency}\"); }\nfunction post(array $row, string $password) { return rate(strtolower($row['cur']), $row['amount']); }\nfunction fail(string $currency) { throw new RuntimeException(\"no rate {$currency}\"); }\nfunction entry(array $row, string $password) { return fail(strtolower($row['cur'])); }\nentry(['cur' => 'GBP', 'amount' => 1250], 'hunter2');\n",
+    )
+    .unwrap();
+    let out = Command::new("php")
+        .args(["-d", "zend.exception_ignore_args=1", "-d", &format!("auto_prepend_file={}", dir.join("autoload.php").display()), "app.php"])
+        .current_dir(&dir)
+        .env("GLINT_URL", &url)
+        .env_remove("GLINT_ENABLED")
+        .env_remove("APP_ENV")
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "{out:?}");
+    let all = events(&got);
+    let exc = all.iter().find(|e| e["kind"] == "core.exception").unwrap_or_else(|| panic!("{all:?} {out:?}"));
+    let frames = exc["payload"]["frames"].as_array().unwrap();
+    assert_eq!(frames[0]["vars"]["$currency"], "'gbp'", "{exc}");
+    assert_eq!(frames[1]["vars"]["$row"], "['cur' => 'GBP', 'amount' => 1250]", "{exc}");
+    assert_eq!(frames[1]["vars"]["$password"], "[redacted]", "{exc}");
+    let _ = std::fs::remove_dir_all(dir);
 }

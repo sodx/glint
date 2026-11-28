@@ -443,7 +443,7 @@ async fn last_error_names_the_callers_of_the_failing_function() {
     }
     std::fs::create_dir_all(repo.join(".git")).unwrap();
     let e = json!({"kind": "core.exception", "project": "shopcode", "payload": {"class": "TypeError", "message": "Cannot read properties of undefined (reading 'base')",
-        "frames": [{"file": repo.join("services/shipping.mjs"), "line": 2, "fn": "shippingFor"}, {"file": repo.join("routes/orders.mjs"), "line": 3, "fn": "quote"}]}});
+        "frames": [{"file": repo.join("services/shipping.mjs"), "line": 2, "fn": "shippingFor", "vars": {"zone": "undefined", "kg": "3"}}, {"file": repo.join("routes/orders.mjs"), "line": 3, "fn": "quote"}]}});
     put(&hub, &e.to_string()).await;
     // A debug build needs about a second for the first index; glint_last_error waits half of it.
     let mut text = String::new();
@@ -454,6 +454,7 @@ async fn last_error_names_the_callers_of_the_failing_function() {
         }
     }
     assert!(text.contains("Code: shippingFor (services/shipping.mjs:1) is called from routes/orders.mjs:3 quote (on the stack)"), "{text}");
-    assert!(text.contains("`zone` on the failing line is a parameter: routes/orders.mjs:3 passes `ZONES[o.country]`"), "{text}");
+    assert!(text.contains("values at shipping.mjs:2  zone=undefined  kg=3\n"), "{text}");
+    assert!(text.contains("`zone` came in as a parameter: routes/orders.mjs:3 passes `ZONES[o.country]`"), "{text}");
     let _ = std::fs::remove_dir_all(repo.parent().unwrap());
 }

@@ -1,0 +1,170 @@
+// The values a failing frame held (`frames[i].vars`, PROTOCOL.md), for Node in development.
+//
+// JavaScript errors carry no variables, so this asks V8 through an inspector session on this
+// thread: it pauses on exceptions thrown in the program's own code (not node_modules, not Node's
+// internals, not this SDK), reads the local scope of the innermost two such frames as short
+// previews, attaches them to the error under Symbol.for("glint.vars"), and resumes at once. The
+// same-thread session answers synchronously, so the pause lasts well under a millisecond.
+//
+// It never throws and never pauses for long: past 200 exceptions in a second (exceptions as control
+// flow) it pauses only on uncaught ones for five seconds. It stays off with GLINT_LOCALS=0, in production, when
+// an inspector is already attached (a developer's debugger) or in worker threads.
+export const VARS = Symbol.for("glint.vars");
+const TOTAL = 300;
+const ONE = 60;
+const SECRET = /pass|secret|token|api_?key|auth|cookie|session|credential|private/i;
+const MAX_PER_SECOND = 200;
+
+function isApp(url, sdkDir) {
+  if (!url || !url.startsWith("file://")) return false;
+  return !/\/node_modules\//.test(url) && !url.startsWith(sdkDir);
+}
+
+function clip(s) {
+  return s.length <= ONE ? s : s.slice(0, ONE - 1) + "…";
+}
+
+/** A RemoteObject (with its preview) as a short repr. */
+export function short(v) {
+  if (!v) return "undefined";
+  switch (v.type) {
+    case "undefined":
+      return "undefined";
+    case "string":
+      return clip(JSON.stringify(String(v.value).slice(0, ONE)));
+    case "number":
+    case "boolean":
+    case "bigint":
+      return clip(String(v.unserializableValue ?? v.description ?? v.value));
+    case "symbol":
+      return clip(v.description || "Symbol()");
+    case "function":
+      return null;
+    case "object": {
+      if (v.subtype === "null") return "null";
+      const p = v.preview;
+      if (!p || !p.properties) return clip(v.description || v.className || "Object");
+      const parts = p.properties.slice(0, 4).map((x) => {
+        const val = SECRET.test(x.name) ? "[redacted]" : x.type === "string" ? JSON.stringify(x.value) : x.value ?? x.type;
+        return v.subtype === "array" ? val : `${x.name}: ${val}`;
+      });
+      const more = p.overflow || p.properties.length > 4 ? ", …" : "";
+      if (v.subtype === "array") return clip(`[${parts.join(", ")}${more}]`);
+      const name = v.className && v.className !== "Object" ? v.className + " " : "";
+      return clip(`${name}{${parts.join(", ")}${more}}`);
+    }
+    default:
+      return clip(v.description || v.type);
+  }
+}
+
+/** `inspector` and `isMainThread` come from the caller (node:inspector, node:worker_threads), so
+ * this module imports nothing and loads in any runtime. */
+export function installLocals({ inspector, isMainThread, sdkUrl }) {
+  try {
+    if (process.env.GLINT_LOCALS === "0" || !isMainThread) return;
+    if (!inspector || inspector.url()) return;
+    const sdkDir = sdkUrl.slice(0, sdkUrl.lastIndexOf("/") + 1);
+    const session = new inspector.Session();
+    session.connect();
+    const post = (method, params) => {
+      let out;
+      let err;
+      session.post(method, params, (e, r) => {
+        err = e;
+        out = r;
+      });
+      if (err) throw err;
+      return out;
+    };
+    // CallFrame.url is empty in recent Node: script URLs come from scriptParsed.
+    const urls = new Map();
+    session.on("Debugger.scriptParsed", ({ params }) => {
+      if (params.url && params.url.startsWith("file://")) urls.set(params.scriptId, params.url);
+    });
+    post("Debugger.enable");
+    post("Debugger.setPauseOnExceptions", { state: "all" });
+    let second = 0;
+    let count = 0;
+    let off = false;
+    session.on("Debugger.paused", ({ params }) => {
+      try {
+        if ((params.reason !== "exception" && params.reason !== "promiseRejection") || !params.data?.objectId) return;
+        const now = Math.floor(Date.now() / 1000);
+        if (now !== second) {
+          second = now;
+          count = 0;
+        }
+        if (!off && ++count > MAX_PER_SECOND) {
+          // Exceptions as control flow: each pause costs about 65 µs, so for a few seconds pause
+          // only on uncaught ones (the crash this is for), then look at every exception again.
+          off = true;
+          post("Debugger.setPauseOnExceptions", { state: "uncaught" });
+          const t = setTimeout(() => {
+            off = false;
+            try {
+              post("Debugger.setPauseOnExceptions", { state: "all" });
+            } catch {
+              // session gone
+            }
+          }, 5000);
+          if (t.unref) t.unref();
+          return;
+        }
+        const urlOf = (f) => f.url || urls.get(f.location.scriptId) || "";
+        const app = params.callFrames.filter((f) => isApp(urlOf(f), sdkDir)).slice(0, 2);
+        if (!app.length) return;
+        let budget = TOTAL;
+        const captured = [];
+        for (const f of app) {
+          const local = f.scopeChain.find((s) => s.type === "local");
+          if (!local?.object?.objectId) continue;
+          const props = post("Runtime.getProperties", { objectId: local.object.objectId, ownProperties: true, generatePreview: true }).result || [];
+          const vars = {};
+          for (const p of props) {
+            if (p.name === "this" || p.name.startsWith("__")) continue;
+            const r = SECRET.test(p.name) ? "[redacted]" : short(p.value);
+            if (r == null) continue;
+            const cost = p.name.length + r.length + 2;
+            if (cost > budget) break;
+            vars[p.name] = r;
+            budget -= cost;
+          }
+          if (Object.keys(vars).length) captured.push({ url: urlOf(f), line: f.location.lineNumber + 1, vars });
+        }
+        if (!captured.length) return;
+        post("Runtime.callFunctionOn", {
+          objectId: params.data.objectId,
+          functionDeclaration:
+            "function (v) { try { if (!Object.prototype.hasOwnProperty.call(this, Symbol.for('glint.vars'))) Object.defineProperty(this, Symbol.for('glint.vars'), { value: v, enumerable: false, configurable: true }); } catch (e) {} }",
+          arguments: [{ value: captured }],
+        });
+      } catch {
+        // never in the way
+      } finally {
+        try {
+          post("Debugger.resume");
+        } catch {
+          // already running
+        }
+      }
+    });
+  } catch {
+    // no inspector here: no values, nothing else changes
+  }
+}
+
+/** Puts captured vars on the matching parsed frames (same file and line). */
+export function attachVars(err, frames, toPath) {
+  try {
+    const got = err && err[VARS];
+    if (!Array.isArray(got)) return;
+    for (const c of got) {
+      const file = toPath(c.url);
+      const f = frames.find((x) => x.file === file && x.line === c.line && !x.vars);
+      if (f) f.vars = c.vars;
+    }
+  } catch {
+    // never in the way
+  }
+}

@@ -313,7 +313,7 @@ async fn a_shell_command_hears_what_failed_while_it_ran_and_the_stop_guard_still
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(v["hookSpecificOutput"]["hookEventName"], "PostToolUse");
         let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
-        assert!(text.contains("a program in shop failed while that command ran:") && text.contains("TypeError: discount()"), "{text}");
+        assert!(text.contains("a program failed while that command ran:") && text.contains("TypeError: discount()"), "{text}");
         assert!(!text.contains("elsewhere") && text.contains("glint_last_error"), "{text}");
         assert!(!text.contains("GET /cart") && !text.contains("failures)"), "the 500 is the TypeError, told once: {text}");
         // Told once.
@@ -421,7 +421,8 @@ async fn a_failure_report_names_the_callers_and_a_new_session_names_the_failure(
         let start = format!(r#"{{"hook_event_name":"SessionStart","session_id":"g1","cwd":{cwd}}}"#);
         let bash = format!(r#"{{"hook_event_name":"PostToolUse","session_id":"g1","cwd":{cwd},"tool_name":"Bash","tool_input":{{"command":"python3 run.py"}}}}"#);
         let failure = serde_json::json!({"kind": "core.exception", "project": "shopgraph", "payload": {"class": "KeyError", "message": "'eur'", "frames": [
-            {"file": fees, "line": 4, "fn": "fee_for"}, {"file": ledger, "line": 4, "fn": "post"}]}});
+            {"file": fees, "line": 4, "fn": "fee_for", "vars": {"amount": "1250", "currency": "'eur'"}},
+            {"file": ledger, "line": 4, "fn": "post", "vars": {"row": "{'amount': 1250, 'cur': 'EUR'}"}}]}});
         post(addr, serde_json::json!({"kind": "core.log", "project": "shopgraph", "payload": {"message": "before"}}));
         // Nothing failed yet: SessionStart adds nothing.
         assert!(glint_home(&url, &home, &[], &["hook"], &start).stdout.is_empty());
@@ -437,10 +438,12 @@ async fn a_failure_report_names_the_callers_and_a_new_session_names_the_failure(
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();
         let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap().to_owned();
         assert!(text.contains("KeyError: 'eur'"), "{text}");
-        assert!(text.contains("Code: fee_for (billing/fees.py:3) is called from billing/ledger.py:4 post (on the stack)"), "{text}");
-        assert!(text.contains("`currency` on the failing line is a parameter: billing/ledger.py:4 passes `row['cur'].lower()`"), "{text}");
+        assert!(text.contains("KeyError: 'eur' at billing/fees.py:4 ("), "paths relative to the checkout: {text}");
+        assert!(text.contains("\n  at fees.py:4  amount=1250  currency='eur'  ← post(row={'amount': 1250, 'cur': 'EUR'})\n"), "{text}");
+        assert!(text.contains("\n  `currency` came in as a parameter: billing/ledger.py:4 passes `row['cur'].lower()`\n"), "{text}");
+        assert!(!text.contains("is called from"), "the callers stay in glint_last_error: {text}");
         assert!(t0.elapsed() < std::time::Duration::from_secs(2), "the report never waits long for the index");
-        assert!(text.len() < 700, "short: {} bytes\n{text}", text.len());
+        assert!(text.len() <= 420, "short: {} bytes\n{text}", text.len());
         // A new session in this checkout: one line naming the failure, nothing else.
         let out = glint_home(&url, &home, &[], &["hook"], &start.replace("g1", "g2"));
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();

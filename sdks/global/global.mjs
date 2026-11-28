@@ -5,9 +5,24 @@
 // throw: a missing or broken SDK copy (a deleted ~/.glint, a half-written update) leaves the
 // program running exactly as it would without Glint. Hence the dynamic imports inside try.
 try {
-  const { default: glint } = await import("./src/index.js");
+  const { default: glint, enabled } = await import("./src/index.js");
 
   if (typeof globalThis.glint === "undefined") globalThis.glint = glint;
+
+  // The values a failing frame held: an inspector session pauses on exceptions in the program's
+  // own code for well under a millisecond and attaches its locals to the error (src/locals.js).
+  if (enabled && enabled() && typeof process !== "undefined") {
+    try {
+      const [{ installLocals }, inspector, { isMainThread }] = await Promise.all([
+        import("./src/locals.js"),
+        import("node:inspector"),
+        import("node:worker_threads"),
+      ]);
+      installLocals({ inspector: inspector.default || inspector, isMainThread, sdkUrl: new URL("./src/index.js", import.meta.url).href });
+    } catch {
+      // no inspector: no values, nothing else changes
+    }
+  }
 
   // Uncaught exceptions and unhandled rejections: the monitor event changes nothing about how the
   // process crashes; the report goes out synchronously, because the process exits right after.

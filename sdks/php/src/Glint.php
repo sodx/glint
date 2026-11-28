@@ -187,6 +187,77 @@ final class Glint
         return self::exceptionPayload($e);
     }
 
+    private const SECRET = '/pass|secret|token|api_?key|auth|cookie|session|credential|private/i';
+
+    /**
+     * Arguments of one traced call as {name: short repr}, within $budget bytes (shared, reduced).
+     *
+     * @param array<string, mixed> $t
+     * @return array<string, string>|null
+     */
+    private static function frameVars(array $t, int &$budget): ?array
+    {
+        try {
+            $args = $t['args'] ?? null;
+            if (!is_array($args) || $args === []) {
+                return null;
+            }
+            $names = [];
+            try {
+                $r = isset($t['class']) ? new \ReflectionMethod($t['class'], $t['function']) : new \ReflectionFunction($t['function']);
+                foreach ($r->getParameters() as $p) {
+                    $names[] = '$' . $p->getName();
+                }
+            } catch (\Throwable) {
+            }
+            $out = [];
+            foreach (array_values($args) as $i => $v) {
+                $n = $names[$i] ?? ('$' . $i);
+                $repr = preg_match(self::SECRET, $n) ? '[redacted]' : self::short($v);
+                $cost = strlen($n) + strlen($repr) + 2;
+                if ($cost > $budget) {
+                    break;
+                }
+                $out[$n] = $repr;
+                $budget -= $cost;
+            }
+            return $out === [] ? null : $out;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private static function short(mixed $v, int $depth = 0): string
+    {
+        if ($v === null) {
+            $r = 'null';
+        } elseif (is_bool($v)) {
+            $r = $v ? 'true' : 'false';
+        } elseif (is_int($v) || is_float($v)) {
+            $r = (string) $v;
+        } elseif (is_string($v)) {
+            $r = "'" . substr($v, 0, 60) . "'";
+        } elseif (is_array($v)) {
+            $parts = [];
+            foreach (array_slice($v, 0, 4, true) as $k => $x) {
+                $val = is_string($k) && preg_match(self::SECRET, $k) ? '[redacted]' : ($depth < 1 ? self::short($x, $depth + 1) : '…');
+                $parts[] = (is_string($k) ? "'{$k}' => " : '') . $val;
+            }
+            $r = '[' . implode(', ', $parts) . (count($v) > 4 ? ', …' : '') . ']';
+        } elseif (is_object($v)) {
+            $parts = [];
+            if ($depth < 1) {
+                foreach (array_slice(get_object_vars($v), 0, 4, true) as $k => $x) {
+                    $parts[] = $k . '=' . (preg_match(self::SECRET, (string) $k) ? '[redacted]' : self::short($x, $depth + 1));
+                }
+            }
+            $r = (new \ReflectionClass($v))->getShortName() . '(' . implode(', ', $parts) . ')';
+        } else {
+            $r = get_debug_type($v);
+        }
+        return strlen($r) <= 60 ? $r : substr($r, 0, 59) . '…';
+    }
+
     /** @return array<string, mixed> */
     private static function exceptionPayload(Throwable $e, int $depth = 0): array
     {
@@ -221,6 +292,25 @@ final class Glint
                 $frame['class'] = $class;
             }
             $frames[] = $frame;
+        }
+
+        // The innermost two frames of the program's own code carry their arguments as `vars`
+        // (PHP keeps no locals; arguments need zend.exception_ignore_args=0, which the global
+        // prepend sets).
+        $budget = 300;
+        $seen = 0;
+        foreach ($frames as $k => $f) {
+            if ($seen >= 2 || !isset($trace[$k])) {
+                break;
+            }
+            if ($f['vendor'] || !isset($f['file'])) {
+                continue;
+            }
+            $seen++;
+            $vars = self::frameVars($trace[$k], $budget);
+            if ($vars !== null) {
+                $frames[$k]['vars'] = $vars;
+            }
         }
 
         $payload = [
