@@ -401,7 +401,6 @@ impl Setup {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn devices_cmd(url: &str, action: &str, port: u16) -> Result<(), String> {
     let agent = client::builder().timeout(std::time::Duration::from_secs(5)).build();
     let at = format!("{}/v1/devices", url.trim_end_matches('/'));
@@ -427,6 +426,7 @@ fn devices_cmd(url: &str, action: &str, port: u16) -> Result<(), String> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn docker_cmd(
     url: &str,
     run: bool,
