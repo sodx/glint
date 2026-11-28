@@ -9,6 +9,7 @@ use std::sync::Mutex;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use glint_core::agents::{Activity, EventRead, Failure};
+use glint_core::evals::{DatasetSummary, EvalCase, Label};
 use glint_core::{ProjectSummary, Query, RunSummary, Store, StoreError};
 use glint_protocol::Envelope;
 use rusqlite::{Connection, OpenFlags, params_from_iter, types::Value as Sql};
@@ -55,6 +56,22 @@ CREATE TABLE IF NOT EXISTS agent_reads (
 );
 CREATE INDEX IF NOT EXISTS agent_reads_event    ON agent_reads (event_id);
 CREATE INDEX IF NOT EXISTS agent_reads_activity ON agent_reads (activity);
+
+-- Eval datasets (glint_core::evals): copies of llm.call inputs, kept until removed (not pruned).
+CREATE TABLE IF NOT EXISTS eval_cases (
+    seq          INTEGER PRIMARY KEY,
+    id           TEXT    NOT NULL UNIQUE,
+    dataset      TEXT    NOT NULL,
+    project      TEXT    NOT NULL,
+    source_event TEXT    NOT NULL,
+    created      TEXT    NOT NULL,
+    label        TEXT    NOT NULL,
+    note         TEXT,
+    input        TEXT    NOT NULL,
+    reference    TEXT,
+    UNIQUE (dataset, source_event)
+);
+CREATE INDEX IF NOT EXISTS eval_cases_dataset ON eval_cases (dataset, seq);
 "#;
 
 /// A program failure: error level or worse, not bookkeeping, not an agent's own tool failure.
@@ -588,6 +605,117 @@ impl Store for SqliteStore {
             }
         })
     }
+
+    fn eval_add(&self, cases: &[EvalCase]) -> Result<usize, StoreError> {
+        let mut conn = self.writer.lock().unwrap_or_else(|p| p.into_inner());
+        let tx = conn.transaction().map_err(backend)?;
+        let mut added = 0;
+        {
+            let mut st = tx
+                .prepare_cached(
+                    "INSERT OR IGNORE INTO eval_cases (id, dataset, project, source_event, created, label, note, input, reference)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                )
+                .map_err(backend)?;
+            for c in cases {
+                added += st
+                    .execute(rusqlite::params![
+                        c.id,
+                        c.dataset,
+                        c.project,
+                        c.source_event,
+                        c.created,
+                        c.label.as_str(),
+                        c.note,
+                        c.input.to_string(),
+                        c.reference.as_ref().map(Value::to_string),
+                    ])
+                    .map_err(backend)?;
+            }
+        }
+        tx.commit().map_err(backend)?;
+        Ok(added)
+    }
+
+    fn eval_list(&self, dataset: &str, project: Option<&str>) -> Result<Vec<EvalCase>, StoreError> {
+        self.read(|conn| {
+            let mut st = conn
+                .prepare_cached(
+                    "SELECT id, dataset, project, source_event, created, label, note, input, reference FROM eval_cases
+                     WHERE dataset = ?1 AND (?2 IS NULL OR project = ?2) ORDER BY seq",
+                )
+                .map_err(backend)?;
+            let rows = st
+                .query_map(rusqlite::params![dataset, project], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, String>(5)?,
+                        r.get::<_, Option<String>>(6)?,
+                        r.get::<_, String>(7)?,
+                        r.get::<_, Option<String>>(8)?,
+                    ))
+                })
+                .map_err(backend)?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (id, dataset, project, source_event, created, label, note, input, reference) = row.map_err(backend)?;
+                let json = |s: &str| serde_json::from_str::<Value>(s).map_err(|e| StoreError::Corrupt(e.to_string()));
+                out.push(EvalCase {
+                    id,
+                    dataset,
+                    project,
+                    source_event,
+                    created,
+                    input: json(&input)?,
+                    reference: reference.as_deref().map(json).transpose()?,
+                    label: Label::parse(&label).unwrap_or_default(),
+                    note,
+                });
+            }
+            Ok(out)
+        })
+    }
+
+    fn eval_datasets(&self, project: Option<&str>) -> Result<Vec<DatasetSummary>, StoreError> {
+        self.read(|conn| {
+            let mut st = conn
+                .prepare_cached(
+                    "SELECT dataset, count(*), sum(label = 'fail'), sum(label = 'pass'), max(created) FROM eval_cases
+                     WHERE ?1 IS NULL OR project = ?1 GROUP BY dataset ORDER BY max(seq) DESC",
+                )
+                .map_err(backend)?;
+            let rows = st
+                .query_map([project], |r| {
+                    Ok(DatasetSummary {
+                        dataset: r.get(0)?,
+                        cases: u64::try_from(r.get::<_, i64>(1)?).unwrap_or(0),
+                        fail: u64::try_from(r.get::<_, i64>(2)?).unwrap_or(0),
+                        pass: u64::try_from(r.get::<_, i64>(3)?).unwrap_or(0),
+                        last: r.get(4)?,
+                    })
+                })
+                .map_err(backend)?;
+            rows.collect::<Result<_, _>>().map_err(backend)
+        })
+    }
+
+    fn eval_remove(&self, dataset: &str, ids: &[String]) -> Result<usize, StoreError> {
+        let conn = self.writer.lock().unwrap_or_else(|p| p.into_inner());
+        if ids.is_empty() {
+            return conn.execute("DELETE FROM eval_cases WHERE dataset = ?1", [dataset]).map_err(backend);
+        }
+        let mut n = 0;
+        for id in ids {
+            n += conn
+                .execute("DELETE FROM eval_cases WHERE dataset = ?1 AND id = ?2", [dataset, id.as_str()])
+                .map_err(backend)?;
+        }
+        Ok(n)
+    }
 }
 
 fn backend(e: rusqlite::Error) -> StoreError {
@@ -692,6 +820,34 @@ mod tests {
             .into_iter()
             .map(|r| n.normalise(r.unwrap(), chrono::Utc::now()))
             .collect()
+    }
+
+    #[test]
+    fn eval_cases_add_list_summarise_remove() {
+        let s = SqliteStore::open_in_memory().unwrap();
+        let calls = events(
+            r#"[{"kind":"llm.call","project":"shop","payload":{"model":"m","messages":[{"role":"user","content":"a"}],"error":"boom"}},
+                {"kind":"llm.call","project":"shop","payload":{"model":"m","messages":[{"role":"user","content":"b"}]}}]"#,
+        );
+        let mk = |e: &Envelope, l| EvalCase::from_call(e, "smoke", l, None).unwrap();
+        assert_eq!(s.eval_add(&[mk(&calls[0], Label::Fail), mk(&calls[1], Label::Pass)]).unwrap(), 2);
+        // The same call twice in one dataset is one case.
+        assert_eq!(s.eval_add(&[mk(&calls[0], Label::Fail)]).unwrap(), 0);
+        let list = s.eval_list("smoke", Some("shop")).unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].input["messages"][0]["content"], "a");
+        assert_eq!(list[0].reference.as_ref().unwrap()["error"], "boom");
+        assert_eq!(list[1].label, Label::Pass);
+        assert!(s.eval_list("smoke", Some("other")).unwrap().is_empty());
+        let ds = s.eval_datasets(None).unwrap();
+        assert_eq!((ds[0].dataset.as_str(), ds[0].cases, ds[0].fail, ds[0].pass), ("smoke", 2, 1, 1));
+        assert_eq!(s.eval_remove("smoke", std::slice::from_ref(&list[0].id)).unwrap(), 1);
+        assert_eq!(s.eval_remove("smoke", &[]).unwrap(), 1);
+        assert!(s.eval_datasets(None).unwrap().is_empty());
+        // Pruning events leaves cases alone.
+        assert_eq!(s.eval_add(&[mk(&calls[0], Label::Fail)]).unwrap(), 1);
+        s.prune(None, Some(1)).unwrap();
+        assert_eq!(s.eval_list("smoke", None).unwrap().len(), 1);
     }
 
     fn sample() -> SqliteStore {

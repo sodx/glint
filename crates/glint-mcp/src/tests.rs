@@ -43,7 +43,7 @@ async fn handshake_and_listing() {
     assert!(s.handle(json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).await.is_none());
     let tools = s.handle(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).await.unwrap();
     let names: Vec<_> = tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names.len(), 12);
+    assert_eq!(names.len(), 16);
     assert!(names.contains(&"glint_last_error") && names.contains(&"glint_resume"));
     for t in tools["result"]["tools"].as_array().unwrap() {
         assert_eq!(t["inputSchema"]["type"], "object", "{}", t["name"]);
@@ -287,6 +287,58 @@ async fn llm_calls_list_and_totals() {
     assert!(text.contains("Totals over 2 calls: 820 input + 65 output tokens, avg latency 800 ms, 1 errors, cost $0.0030"));
     let (text, _) = call(&s, "glint_llm_calls", json!({"model": "sonnet"})).await;
     assert!(text.contains("Totals over 1 calls"));
+}
+
+#[tokio::test]
+async fn eval_candidates_add_list_export() {
+    let (s, hub) = server().await;
+    put(&hub, r#"[
+        {"id":"01JEVAL0000000000000000001","kind":"llm.call","project":"shop","payload":{"model":"m1","messages":[{"role":"user","content":"ok question"}],"output":[{"role":"assistant","content":"fine"}],"stop_reason":["end_turn"]}},
+        {"id":"01JEVAL0000000000000000002","kind":"llm.call","project":"shop","payload":{"model":"m1","messages":[{"role":"user","content":"long essay"}],"output":[{"role":"assistant","content":"Once upon"}],"stop_reason":["max_tokens"]}},
+        {"id":"01JEVAL0000000000000000003","kind":"llm.call","project":"shop","payload":{"model":"m1","messages":[{"role":"user","content":"hi"}],"error":"rate limited"},"meta":{"level":"error"}},
+        {"id":"01JEVAL0000000000000000004","kind":"llm.call","project":"shop","payload":{"model":"m1","messages":[{"role":"user","content":"capital of France?"}],"output":[{"role":"assistant","content":"Lyon"}]}}
+    ]"#)
+    .await;
+    let (_, err) = call(&s, "glint_annotate", json!({"id": "01JEVAL0000000000000000004", "note": "wrong city"})).await;
+    assert!(!err);
+
+    let (text, err) = call(&s, "glint_eval_candidates", json!({"project": "shop"})).await;
+    assert!(!err, "{text}");
+    assert!(text.contains("01JEVAL0000000000000000002") && text.contains("stopped: max_tokens"), "{text}");
+    assert!(text.contains("error: rate limited"), "{text}");
+    assert!(text.contains("note: wrong city"), "{text}");
+    assert!(!text.contains("01JEVAL0000000000000000001"), "a clean call is no candidate: {text}");
+    assert!(text.contains("3 candidates"), "{text}");
+
+    let (text, err) = call(
+        &s,
+        "glint_eval_add",
+        json!({"ids": ["01JEVAL0000000000000000004", "01JEVAL0000000000000000003", "nope"], "dataset": "geo", "label": "fail", "note": "must say Paris"}),
+    )
+    .await;
+    assert!(!err, "{text}");
+    assert!(text.contains("Saved 2 case(s) to geo. It has 2 now."), "{text}");
+    assert!(text.contains("Skipped: nope: no such event"), "{text}");
+    let (text, _) = call(&s, "glint_eval_add", json!({"ids": ["01JEVAL0000000000000000004"], "dataset": "geo"})).await;
+    assert!(text.contains("Saved 0") && text.contains("1 already in geo"), "{text}");
+    let (text, err) = call(&s, "glint_eval_add", json!({"ids": ["01JEVAL0000000000000000004"], "dataset": "../x"})).await;
+    assert!(!err && text.contains("invalid dataset name"), "{text}");
+
+    let (text, _) = call(&s, "glint_eval_list", json!({})).await;
+    assert!(text.contains("- geo · 2 · 2 · 0"), "{text}");
+    let (text, _) = call(&s, "glint_eval_list", json!({"dataset": "geo"})).await;
+    assert!(text.contains("[fail] m1 — capital of France? ⇒ Lyon (note: must say Paris)"), "{text}");
+    assert!(text.contains("ERROR rate limited"), "{text}");
+
+    let (text, err) = call(&s, "glint_eval_export", json!({"dataset": "geo"})).await;
+    assert!(!err);
+    let lines: Vec<Value> = text.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["input"]["messages"][0]["content"], "capital of France?");
+    assert_eq!(lines[0]["reference"]["output"][0]["content"], "Lyon");
+    assert_eq!(lines[0]["source"]["event"], "01JEVAL0000000000000000004");
+    let (text, _) = call(&s, "glint_eval_export", json!({"dataset": "geo", "max_chars": 500})).await;
+    assert!(text.contains("of 2 cases shown"), "{text}");
 }
 
 #[tokio::test]

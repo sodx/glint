@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:glint:spec:v1:kind:llm.call",
+  "title": "llm.call — one request to a language model and its answer",
+  "type": "object",
+  "properties": {
+    "operation": { "type": "string", "description": "chat, text_completion, embeddings, … (OTel gen_ai.operation.name)." },
+    "provider": { "type": ["string", "null"], "description": "anthropic, openai, … (OTel gen_ai.provider.name)." },
+    "model": { "type": ["string", "null"], "description": "The model asked for." },
+    "response_model": { "type": "string", "description": "The model that answered, when it differs." },
+    "response_id": { "type": "string" },
+    "system": { "description": "System instructions: a string or a list of parts." },
+    "messages": { "description": "Input messages, oldest first. Usually [{role, content | parts}]." },
+    "tools": { "description": "Tool definitions offered to the model." },
+    "output": { "description": "The answer: messages, text or parts." },
+    "params": { "type": "object", "description": "Request parameters (temperature, max_tokens, …)." },
+    "usage": {
+      "type": "object",
+      "properties": {
+        "input": { "type": "number" },
+        "output": { "type": "number" },
+        "cache_read": { "type": "number" },
+        "cache_write": { "type": "number" },
+        "total": { "type": "number" }
+      }
+    },
+    "cost_usd": { "type": "number" },
+    "latency_ms": { "type": "number" },
+    "stop_reason": { "description": "Why the model stopped: a string or a list of finish reasons (stop, end_turn, max_tokens, length, tool_use, …)." },
+    "error": { "type": "string", "description": "Set when the call failed." }
+  }
+}

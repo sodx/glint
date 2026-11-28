@@ -62,7 +62,10 @@ fetch, pg, mysql2 and node:sqlite (`sdks/js/src/frameworks.js`), plus a Vite plu
 `glint expect` / MCP `glint_expect` / `POST /v1/expect` share `glint-core::expect` (term syntax, evaluator, async runner).
 
 M3 in progress: OTLP receiver on `:4318` mapping GenAI spans to `llm.call`
-(`docs/mappings/otlp.md`), LLM card in the UI, MCP `glint_llm_calls`.
+(`docs/mappings/otlp.md`), LLM card in the UI, MCP `glint_llm_calls`. Eval datasets
+(`glint-core::evals`, table `eval_cases`, `/v1/evals`, MCP `glint_eval_*`, `glint eval`): recorded
+calls saved as cases, exported as JSONL, replayed by `glint eval replay` (the only place Glint calls
+a model; user's key, asks first, never run by tests).
 
 Crates that exist: `glint-protocol`, `glint-core`, `glint-store-sqlite`, `glint-ingest` (native, otlp, agent hooks),
 `glint-server`, `glintd`, `glint-cli` (binary `glint`), `glint-mcp`; SDKs in `sdks/{js,python,php}`. The rest of the layout in ARCHITECTURE §10 is planned, not present.

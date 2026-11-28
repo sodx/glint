@@ -153,7 +153,8 @@ continues.
 
 `POST /mcp` speaks the Model Context Protocol (Streamable HTTP, JSON responses). Tools:
 `glint_runs`, `glint_events`, `glint_event`, `glint_last_error`, `glint_wait_for`,
-`glint_pauses`, `glint_resume`, `glint_annotate`, `glint_show`, `glint_clear`. `glint mcp` serves
+`glint_pauses`, `glint_resume`, `glint_annotate`, `glint_show`, `glint_clear`, `glint_llm_calls`,
+`glint_eval_candidates`, `glint_eval_add`, `glint_eval_list`, `glint_eval_export` (§7.1). `glint mcp` serves
 the same tools over stdio. Agent annotations are `core.update` events with `meta.note`.
 
 The answer to `initialize` carries an `Mcp-Session-Id` of the form `glint-<n>-<client name>`;
@@ -198,6 +199,29 @@ Each of these needs `X-Glint: 1` (§1).
 
 Agent activity is stored next to the events, pruned with them (none outlives the oldest event),
 and never sent anywhere.
+
+### 7.1 Eval datasets
+
+An eval case is a copy of an `llm.call`'s input (`provider`, `model`, `system`, `messages`, `tools`,
+`params`) and its recorded outcome (`output`, `stop_reason`, `error`, `usage`, …), saved under a
+dataset name (letters, digits, `-`, `_`, `.`; 1–64 chars) with a `label` (`fail`: the recorded
+answer is wrong, `pass`: it is right, `unlabeled`) and an optional `note`. Cases are not pruned with
+events; a call is saved at most once per dataset. Inputs were already redacted at ingest.
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /v1/evals?project=` | datasets, most recently added to first: `{datasets: [{dataset, cases, fail, pass, last}]}` |
+| `GET /v1/evals/<dataset>?project=` | its cases, oldest first, as export lines (below): `{cases: [..]}` |
+| `POST /v1/evals/<dataset>` | `{ids: [llm.call ids], label?, note?}` returns `{added, skipped: [why]}` |
+| `DELETE /v1/evals/<dataset>?id=` | removes one case, or the whole dataset without `id`: `{removed}` |
+
+Export line (`glint eval export`, one per line of JSONL):
+`{id, input: {provider?, model?, system?, messages, tools?, params?}, reference?: {output?, stop_reason?, error?, usage?, latency_ms?, cost_usd?, response_model?}, label, note?, source: {event, project, dataset}}`.
+
+`glint eval replay <dataset> --model <m>` sends each case's text messages to Anthropic or an
+OpenAI-compatible API with the user's own key (it asks first), and records each answer as an
+`llm.call` in run `eval:<dataset>:<model>:<time>` whose `parent` is the recorded call and whose
+payload has `eval: {dataset, case}`. Nothing else in Glint calls a model.
 
 Filter expression (shared by `/v1/stream`, `/v1/wait` and MCP): `kind:sql.* level>=warn project:shop-api "free text"`.
 
