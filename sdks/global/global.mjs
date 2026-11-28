@@ -5,7 +5,7 @@
 // throw: a missing or broken SDK copy (a deleted ~/.glint, a half-written update) leaves the
 // program running exactly as it would without Glint. Hence the dynamic imports inside try.
 try {
-  const { default: glint, enabled } = await import("./src/index.js");
+  const { default: glint, enabled, internal } = await import("./src/index.js");
 
   if (typeof globalThis.glint === "undefined") globalThis.glint = glint;
 
@@ -29,7 +29,8 @@ try {
   if (typeof process !== "undefined" && process.on) {
     process.on("uncaughtExceptionMonitor", (err) => {
       try {
-        glint.exception(err).label("uncaught");
+        if (internal && internal.uncaught) internal.uncaught(err, "uncaught");
+        else glint.exception(err).label("uncaught");
         glint.flushSync();
       } catch {
         // a debugging aid never changes what the program does
@@ -60,6 +61,17 @@ try {
       } catch {
         // a platform without this signal
       }
+    }
+  }
+
+  // Electron in development: renderers, crashed processes, a name per process, hidden runs
+  // (src/electron.js). Plain Node, and Electron run as Node, skip it.
+  if (typeof process !== "undefined" && process.versions && process.versions.electron) {
+    try {
+      const { install } = await import("./src/electron.js");
+      await install();
+    } catch {
+      // never stop the app from starting
     }
   }
 

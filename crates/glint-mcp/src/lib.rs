@@ -35,6 +35,7 @@ no import), run the program, and read it with glint_wait_for. Remove those calls
 - Before changing a function whose failure may come from a caller: glint_callers.\n\
 - Browser errors of a dev web page: add <script src=\"http://127.0.0.1:23600/v1/browser.js\" \
 data-project=\"<project>\"></script> to it.\n\
+- To run an Electron app without opening windows: `glint run --timeout 20 -- npm start` prints what failed.\n\
 Ids are opaque; glint_events id=<id> gives one event in full.";
 
 #[derive(Clone)]

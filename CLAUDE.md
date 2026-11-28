@@ -69,6 +69,14 @@ fetch, pg, mysql2 and node:sqlite (`sdks/js/src/frameworks.js`), plus a Vite plu
 (`sdks/js/src/vite.js`). One run per request with a `core.measure` root; manifest in
 `docs/mappings/frameworks.md`; `python3 examples/frameworks/check.py` checks them live.
 
+Electron (`sdks/js/src/electron.js`, loaded by global.mjs when `process.versions.electron` is set;
+dev only, Electron honours NODE_OPTIONS unpackaged): main-process rejections and crashed helpers, a
+session preload (`electron-preload.cjs`) that runs the browser script in every renderer of the
+app's own pages with events sent over IPC to main, a run per process (`origin.thread` main,
+renderer, utility). `glint run` (`crates/glint-cli/src/run.rs`) runs a program in its own process
+group, hidden for Electron (`GLINT_ELECTRON_HIDDEN`, temp userData), stops its tree at the time
+limit and sums up its failures by pid; `check.py electron electron-vite` checks both live.
+
 `glint expect` / MCP `glint_wait_for expect=[…]` / `POST /v1/expect` share `glint-core::expect` (term syntax, evaluator, async runner).
 
 Grouping model (`glint-core::grouping`): a project is a git repository; `GET /v1/projects` is a

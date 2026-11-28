@@ -190,6 +190,36 @@ fn a_node_process_stopped_by_a_signal_sends_what_it_had_and_still_dies_by_it() {
     let _ = std::fs::remove_dir_all(shim);
 }
 
+/// An uncaught error is placed where the program threw, not in the shim that reports it: two
+/// different crashes of one class must stay two problems.
+#[test]
+fn a_node_uncaught_error_points_at_the_line_that_threw() {
+    if !has("node") {
+        eprintln!("skipping: node not installed");
+        return;
+    }
+    let (url, got) = collector();
+    let shim = global_shim("uncaught");
+    let import = format!("file://{}", shim.join("global.mjs").display());
+    let app = shim.join("app.mjs");
+    std::fs::write(&app, "function total(order) {\n  return order.lines.length;\n}\ntotal({ id: 7 });\n").unwrap();
+    let out = Command::new("node")
+        .args(["--import", &import, app.to_str().unwrap()])
+        .env("GLINT_URL", &url)
+        .env("NODE_OPTIONS", "")
+        .env_remove("GLINT_ENABLED")
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "{out:?}");
+    let all = events(&got);
+    let exc = all.iter().find(|e| e["kind"] == "core.exception").unwrap_or_else(|| panic!("{all:?}"));
+    assert_eq!(exc["meta"]["label"], "uncaught", "{exc}");
+    assert!(exc["origin"]["file"].as_str().unwrap().ends_with("app.mjs"), "{exc}");
+    assert_eq!(exc["origin"]["line"], 2, "{exc}");
+    assert_eq!(exc["origin"]["fn"], "total", "{exc}");
+    let _ = std::fs::remove_dir_all(shim);
+}
+
 /// Every event the collector got, from JSON arrays, objects and NDJSON alike.
 fn events(got: &std::sync::Mutex<Vec<String>>) -> Vec<serde_json::Value> {
     let mut out = Vec::new();

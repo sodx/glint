@@ -45,6 +45,8 @@ const config = {
   project: env("GLINT_PROJECT"),
   // "container:host" pairs, comma separated; glintd rewrites file paths with it.
   pathMap: env("GLINT_PATH_MAP"),
+  // More origin fields for every event, set by integrations (Electron: which process this is).
+  origin: {},
 };
 
 // No GLINT_URL and running in a container: send to the host. Synchronous where Node offers its
@@ -163,6 +165,7 @@ function origin() {
     o.runtime = navigator.userAgent;
   }
   if (config.pathMap) o.path_map = config.pathMap;
+  Object.assign(o, config.origin);
   if (site.file) o.file = site.file;
   if (site.line) o.line = site.line;
   if (site.col) o.col = site.col;
@@ -430,6 +433,14 @@ glint.table = (rows, columns) => {
 
 glint.exception = (err) => new Entry([emit("core.exception", exceptionPayload(err))]);
 
+/** An error nobody caught (the global shim's handlers): placed at the app's frame that threw,
+    not at the handler that reports it, so different crashes stay different problems. */
+function uncaught(err, label) {
+  const p = exceptionPayload(err instanceof Error ? err : new Error(String(err)));
+  const f = p.frames.find((x) => x.file && !x.vendor && !x.file.startsWith("node:") && !x.file.startsWith(SDK_PATH)) || p.frames[0];
+  return emit("core.exception", p, label ? { label } : undefined, undefined, f ? { file: f.file, line: f.line, col: f.col, fn: f.fn } : {});
+}
+
 glint.measure = (name, fn) => {
   const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
   const start = now();
@@ -502,7 +513,9 @@ glint.flushSync = (timeoutMs = 1500) => {
       input: JSON.stringify(batch),
       timeout: timeoutMs,
       stdio: ["pipe", "ignore", "ignore"],
-      env: { ...process.env, NODE_OPTIONS: "" },
+      // In Electron, execPath is the app's binary: ELECTRON_RUN_AS_NODE makes it plain Node
+      // instead of a second copy of the app. Plain Node ignores the variable.
+      env: { ...process.env, NODE_OPTIONS: "", ELECTRON_RUN_AS_NODE: "1" },
     });
   } catch {
     // never fail the crash itself
@@ -521,9 +534,17 @@ glint.configure = (opts = {}) => {
   if (opts.project) config.project = opts.project;
 };
 
+/** Envelopes another process made (an Electron renderer), sent with this process's queue. */
+function forward(envelopes) {
+  if (!config.enabled) return;
+  for (const e of envelopes) enqueue(e);
+}
+
 /** For framework integrations (src/frameworks.js); not a public API. */
 export const internal = {
   config,
+  forward,
+  uncaught,
   ulid,
   emit,
   current,

@@ -406,6 +406,138 @@ def laravel(c: Checker) -> Result:
     return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
 
 
+# ---------------------------------------------------------------- Electron
+
+
+def electron_app(c: Checker, name: str) -> Optional[str]:
+    """The app with its node_modules and the Electron binary (which npm leaves to the first run)."""
+    dest = npm_app(c, name)
+    if dest is None:
+        return None
+    if not os.path.isfile(os.path.join(dest, "node_modules/electron/path.txt")):
+        if not run(["node", "node_modules/electron/install.js"], dest, env=dict(os.environ, NODE_OPTIONS=""), log=os.path.join(c.work, "npm.log")):
+            return None
+    return dest
+
+
+def glint_binary() -> Optional[str]:
+    target = os.environ.get("CARGO_TARGET_DIR") or os.path.join(ROOT, "target")
+    for path in (os.environ.get("GLINT_CLI"), os.path.join(target, "release/glint"), os.path.join(target, "debug/glint"), os.path.join(ROOT, "target/release/glint")):
+        if path and os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
+
+
+def leftovers(dest: str) -> List[str]:
+    """Processes still running from the app's folder."""
+    out = subprocess.run(["ps", "-A", "-o", "pid=,command="], capture_output=True, text=True).stdout
+    return [line.strip() for line in out.splitlines() if dest in line]
+
+
+def glint_run(c: Checker, dest: str, project: str, cmd: List[str], seconds: int, **env: str) -> Tuple[int, str, float]:
+    """`glint run` on the app: exit status, what it printed on stderr, how long it took."""
+    glint = glint_binary()
+    assert glint, "no glint binary"
+    e = c.env(project, **env)
+    e.pop("GLINT_ELECTRON_HIDDEN", None)
+    t = time.time()
+    with open(os.path.join(c.work, f"{project}.log"), "a") as log:
+        p = subprocess.run([glint, "--url", c.glint, "run", "--timeout", str(seconds), "-p", project, "--", *cmd], cwd=dest, env=e, stdout=log, stderr=subprocess.PIPE, text=True, timeout=seconds + 60)
+        log.write(p.stderr)
+    return p.returncode, p.stderr, time.time() - t
+
+
+def by_label(evs: List[Dict[str, Any]], label: str) -> List[Dict[str, Any]]:
+    return [e for e in evs if (e.get("meta") or {}).get("label") == label]
+
+
+def thread(e: Dict[str, Any]) -> str:
+    return (e.get("origin") or {}).get("thread", "")
+
+
+def at(e: Optional[Dict[str, Any]]) -> str:
+    o = (e or {}).get("origin") or {}
+    return f"{os.path.basename(o.get('file', '')) or 'no file'}:{o.get('line')}"
+
+
+def exception(evs: List[Dict[str, Any]], where: str, file: str, cls: str = "TypeError") -> Optional[Dict[str, Any]]:
+    return next((e for e in evs if e["kind"] == "core.exception" and e["payload"].get("class") == cls and thread(e) == where and (e.get("origin") or {}).get("file", "").endswith(file)), None)
+
+
+def frame_vars(e: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    frames = ((e or {}).get("payload") or {}).get("frames") or []
+    return next((f.get("vars") for f in frames if f.get("vars")), None) or {}
+
+
+def electron(c: Checker) -> Result:
+    dest = electron_app(c, "electron")
+    if dest is None:
+        return "skip", [], "node or npm missing" if not (shutil.which("node") and shutil.which("npm")) else "`npm install` or the Electron download failed (see npm.log)"
+    checks: List[Tuple[bool, str]] = []
+    # 1. `electron .` as a developer starts it, with the shim in NODE_OPTIONS. Hidden all the
+    # same, so the check never opens windows on your screen; the app quits after 6 s.
+    project = "check-electron"
+    user_data = os.path.join(c.work, "electron-user-data")
+    env = c.env(project, GLINT_ELECTRON_HIDDEN="1", GLINT_ELECTRON_USER_DATA=user_data, EXAMPLE_QUIT_AFTER="6")
+    p = c.start([os.path.join(dest, "node_modules/.bin/electron"), "."], dest, env, os.path.join(c.work, "electron.log"))
+    try:
+        p.wait(60)
+    except subprocess.TimeoutExpired:
+        c.stop(p)
+        checks.append((False, "the app did not quit on its own (see electron.log)"))
+    evs = c.wait(project, lambda e: sum(x["kind"] == "core.exception" for x in e) >= 4, 15)
+    checks.append((bool([e for e in by_label(evs, "Electron main") if thread(e) == "main"]), "the main process is a run named Electron main"))
+    main = exception(evs, "main", "main.js")
+    checks.append((main is not None and "state" in frame_vars(main), f"the main process's uncaught TypeError points at main.js with its values ({at(main)}, {sorted(frame_vars(main))})"))
+    rej = next((e for e in by_label(evs, "unhandled rejection") if e["kind"] == "core.exception"), None)
+    checks.append((rej is not None and (rej.get("origin") or {}).get("file", "").endswith("main.js"), f"the unhandled rejection in the main process arrives ({at(rej)})"))
+    util = exception(evs, "utility", "worker.js")
+    checks.append((util is not None and "line" in frame_vars(util), f"the utility process's crash points at worker.js with its values ({at(util)})"))
+    checks.append((bool(by_label(evs, "Electron utility: worker.js")), "the utility process is a run named after its script"))
+    page = [e for e in evs if thread(e) == "renderer"]
+    rex = exception(page, "renderer", "renderer.js")
+    checks.append((rex is not None, f"the page's uncaught TypeError arrives from the renderer under a strict CSP ({at(rex)})"))
+    checks.append((bool(by_label(page, "Electron renderer: index.html")), "the renderer is a run named after its page"))
+    checks.append((any(e["kind"] == "core.log" and "draft order" in e["payload"].get("message", "") for e in page), "console.error in the page arrives"))
+    checks.append((any("127.0.0.1:9/api/orders" in e["payload"].get("message", "") for e in page), "the page's failed request arrives"))
+    checks.append((len({e["run"] for e in evs if thread(e)}) >= 3, "main, renderer and utility process are runs of their own"))
+    status, body = get(f"{c.glint}/v1/runs?project={project}")
+    names = {r.get("name") for r in json.loads(body).get("runs", [])} if status == 200 else set()
+    checks.append(({"Electron main", "Electron renderer: index.html"} <= names, f"Glint lists the runs by process ({', '.join(sorted(n for n in names if n)) or 'none'})"))
+
+    # 2. `glint run`: hidden, stopped at the time limit, a summary, nothing left running.
+    if glint_binary() is None:
+        return "pass" if all(ok for ok, _ in checks) else "fail", checks, "glint run not checked: no glint binary (cargo build --release -p glint-cli)"
+    code, err, took = glint_run(c, dest, "check-electron-run", [os.path.join(dest, "node_modules/.bin/electron"), "."], 12)
+    checks.append((code == 1 and "stopped at the time limit" in err, f"glint run stops the app at the time limit and exits 1 for its failures (exit {code}, {took:.0f} s)"))
+    checks.append((all(s in err for s in ("main, main.js", "renderer, renderer.js", "utility, worker.js")), "its summary names each failure with its process and line"))
+    left = leftovers(dest)
+    checks.append((not left, f"nothing of the app is left running ({len(left)} processes)"))
+    return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
+
+
+def electron_vite(c: Checker) -> Result:
+    dest = electron_app(c, "electron-vite")
+    if dest is None:
+        return "skip", [], "node or npm missing" if not (shutil.which("node") and shutil.which("npm")) else "`npm install` or the Electron download failed (see npm.log)"
+    if glint_binary() is None:
+        return "skip", [], "no glint binary (cargo build --release -p glint-cli)"
+    port = free_port(8787)
+    project = "check-electron-vite"
+    code, err, took = glint_run(c, dest, project, [os.path.join(dest, "node_modules/.bin/electron-vite"), "dev"], 25, EXAMPLE_PORT=str(port))
+    evs = c.wait(project, lambda e: sum(x["kind"] == "core.exception" for x in e) >= 2, 5)
+    checks: List[Tuple[bool, str]] = []
+    main = exception(evs, "main", "out/main/index.js")
+    checks.append((main is not None and "prefs" in frame_vars(main), f"the main process's uncaught TypeError arrives with its values ({at(main)})"))
+    page = exception(evs, "renderer", "main.js")
+    checks.append((page is not None and f"127.0.0.1:{port}" in (page.get("origin") or {}).get("file", ""), f"the page from Vite's dev server reports its uncaught TypeError ({at(page)})"))
+    checks.append((bool(by_label(evs, f"Electron renderer: 127.0.0.1:{port}")), "the renderer is a run named after its dev server page"))
+    checks.append((code == 1 and "main, index.js" in err and "renderer, main.js" in err, f"glint run sums both failures up and exits 1 (exit {code}, {took:.0f} s)"))
+    left = leftovers(dest)
+    checks.append((not left, f"electron-vite, Vite and Electron are all stopped ({len(left)} processes left)"))
+    return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
+
+
 FRAMEWORKS: Dict[str, Callable[[Checker], Result]] = {
     "laravel": laravel,
     "django": django,
@@ -414,6 +546,8 @@ FRAMEWORKS: Dict[str, Callable[[Checker], Result]] = {
     "express": express,
     "nextjs": nextjs,
     "vite": vite,
+    "electron": electron,
+    "electron-vite": electron_vite,
 }
 
 
@@ -430,6 +564,7 @@ def main() -> int:
     ap.add_argument("frameworks", nargs="*", help=f"some of: {', '.join(FRAMEWORKS)} (default: all)")
     ap.add_argument("--keep", metavar="DIR", help="work folder to keep and reuse (apps, venv, node_modules)")
     ap.add_argument("--glintd", metavar="PATH", help="glintd binary (default: target/release/glintd, then $GLINTD)")
+    ap.add_argument("--port", type=int, default=23779, help="port for the sandbox glintd (default: 23779, or a free one)")
     args = ap.parse_args()
     names = args.frameworks or list(FRAMEWORKS)
     unknown = [n for n in names if n not in FRAMEWORKS]
@@ -442,7 +577,7 @@ def main() -> int:
         return 2
     work = os.path.abspath(args.keep) if args.keep else tempfile.mkdtemp(prefix="glint-frameworks-")
     os.makedirs(work, exist_ok=True)
-    port = free_port(23779)
+    port = free_port(args.port)
     glint = f"http://127.0.0.1:{port}"
     home = os.path.join(work, "home")
     shutil.rmtree(home, ignore_errors=True)  # a fresh store each time, also with --keep

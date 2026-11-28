@@ -59,6 +59,8 @@ answer = glint.pause("check the discount before charging")         # waits until
   code at all. [More](docs/capture.md)
 - Laravel, Django, Flask, FastAPI, Express, Next.js and WordPress report each request with its SQL
   and exceptions, with no package or middleware. [More](docs/capture.md#frameworks)
+- Electron apps in development report from the main process, renderers and utility processes, and
+  `glint run` lets an agent run one hidden and read what failed. [More](docs/capture.md#electron)
 - Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Codex connect over MCP, and Claude Code
   hears about new failures with your next prompt. [More](docs/agents.md)
 - Runs become a call tree, `glint.pause()` stops a program until you answer, and `glint expect`

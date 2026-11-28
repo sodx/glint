@@ -52,6 +52,15 @@ session's start was never marked (Glint was down then), the guard starts countin
 on instead of staying off. Both behaviours can be turned off in Settings. The hook command quotes
 its path, so a home folder with spaces works.
 
+## Running an app for a while
+
+Some programs never end on their own: an Electron app, a dev server. `glint run --timeout 20 --
+npm start` runs one, stops it and everything it started at the time limit, and prints the failures
+Glint recorded from those processes. An Electron app keeps its windows hidden and unfocused and
+uses a temporary `userData` folder meanwhile, so the agent does not get in your way. The MCP
+instructions mention it, so agents find it without a launcher of their own. Details in
+[Errors and frameworks](capture.md#running-it-hidden-with-glint-run).
+
 ## The Agents view
 
 <img alt="The Agents view: tool calls by Claude Code and Cursor, which tools they used, and how soon a failure reached them" src="assets/agents.png">

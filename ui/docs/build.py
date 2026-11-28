@@ -510,6 +510,21 @@ import glint from "glint-sdk/vite"; // sdks/js in the Glint repository, or ~/.gl
 export default { plugins: [glint()] };""", "js")}
 <p>Options: <code>glint({{ project: "shop", url: "http://127.0.0.1:23600" }})</code>. Without them the project is the git repository's name and the address comes from <code>GLINT_URL</code>.</p>
 """))
+    s.append(("d-electron", "Electron", f"""
+<h2>Electron</h2>
+<p>An Electron app in development reports with nothing added to it. Electron reads <code>NODE_OPTIONS</code> while it runs unpackaged, so Glint's Node shim loads into <code>electron .</code>, <code>npm start</code>, electron-forge and <code>electron-vite dev</code>, and from the main process it reaches the rest.</p>
+<table class="ref">
+<tr><td>Main process</td><td><code>glint()</code>, uncaught errors with the failing frame's values, unhandled promise rejections, renderers and helpers that crash</td></tr>
+<tr><td>Renderers</td><td>uncaught errors, <code>console.error</code>, failed requests and <code>window.glint()</code>, like a dev web page</td></tr>
+<tr><td>Utility processes</td><td><code>glint()</code> and uncaught errors with values</td></tr>
+</table>
+<p>Each process is a run of its own: <code>Electron main</code>, <code>Electron renderer: index.html</code> (or the dev server address) and <code>Electron utility: worker.js</code>. Pages send their events to the main process, so context isolation, sandboxed renderers and a strict Content-Security-Policy all work. Only the app's own pages get the script, never a website a window opens.</p>
+<p>A packaged app ignores <code>NODE_OPTIONS</code>, so nothing of this runs in a build you ship. <code>GLINT_ELECTRON=off</code> turns it off in development too.</p>
+<h3>Run it hidden</h3>
+<p><code>glint run</code> starts a program for a while, stops it, and prints what failed. Coding agents use it to try an Electron app without opening windows over your work:</p>
+{cmd("glint run --timeout 20 -- npm start")}
+<p>Windows stay hidden and unfocused, the app stays out of the Dock, an uncaught main-process error goes to the terminal instead of a dialog box, and <code>userData</code> is a temporary folder, so it runs next to your own copy. At the time limit, on Ctrl-C or when it exits, Glint stops only the processes the program started. The exit status is the program's when it failed, else 1 when Glint recorded a failure, else 0. <code>--show</code> leaves the windows alone.</p>
+"""))
     s.append(("d-tree", "Call tree", f"""
 <h2>Call tree and timing</h2>
 <p>Wrap work in <code>measure()</code> and everything it sends nests under it. A checkout request then reads <code>checkout → load order → select …</code> instead of a flat list. Click the arrow left of a row to fold it. The bars on the right are a small waterfall: where in the run each piece started and how long it took. OpenTelemetry spans nest the same way.</p>
@@ -574,6 +589,7 @@ export default { plugins: [glint()] };""", "js")}
 <tr><td><code>glint send 42 '{"a":1}' hello</code></td><td>send values; <code>--kind core.log --level warn</code>, <code>--label</code></td></tr>
 <tr><td><code>npm run dev 2&gt;&amp;1 | glint pipe -l web</code></td><td>forward a program's output line by line; levels and stack traces are recognised</td></tr>
 <tr><td><code>glint expect … -- command</code></td><td>a check from markers</td></tr>
+<tr><td><code>glint run --timeout 20 -- npm start</code></td><td>run a program hidden for a while (an Electron app keeps its windows closed), stop it and everything it started, and print what failed</td></tr>
 <tr><td><code>glint install</code></td><td>set up this machine; <code>--only service,php,python,node,agents</code>, <code>--dry-run</code></td></tr>
 <tr><td><code>glint doctor</code></td><td>is glintd up, does <code>glint()</code> work in each language, which agents know Glint, how big the data is</td></tr>
 <tr><td><code>glint uninstall</code></td><td>undo install; your data in <code>~/.glint</code> stays</td></tr>

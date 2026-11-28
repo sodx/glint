@@ -1,0 +1,7 @@
+{
+  "name": "glint-example-electron-vite",
+  "private": true,
+  "main": "./out/main/index.js",
+  "scripts": { "dev": "electron-vite dev" },
+  "devDependencies": { "electron": "^45.0.0", "electron-vite": "^4.0.0", "vite": "^7.0.0" }
+}

@@ -8,15 +8,20 @@
    or a developer can place markers in front-end code.
 
    It never throws into the page, and only talks to glintd, which accepts it from development
-   origins (localhost, 127.0.0.1, *.localhost, *.test). */
+   origins (localhost, 127.0.0.1, *.localhost, *.test).
+
+   In an Electron app in development the Node shim runs this file in every renderer by itself
+   (sdks/js/src/electron.js) and hands it window.__glintElectron: events then go to the main
+   process over IPC instead of to glintd, under a run named after the page. */
 (() => {
   "use strict";
   if (window.__glint) return;
   const me = document.currentScript;
   const src = new URL((me && me.src) || "http://127.0.0.1:23600/v1/browser.js");
   const base = src.origin;
-  const project = (me && me.dataset.project) || src.searchParams.get("project") || undefined;
-  const run = "browser-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const electron = window.__glintElectron && typeof window.__glintElectron.send === "function" ? window.__glintElectron : null;
+  const project = (me && me.dataset.project) || src.searchParams.get("project") || (electron && electron.project) || undefined;
+  const run = (electron && electron.run) || "browser-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const SDK = "glint-browser/0.1.0";
   const realFetch = window.fetch ? window.fetch.bind(window) : null;
   const queue = [];
@@ -109,7 +114,16 @@
 
   function flush() {
     timer = null;
-    if (!queue.length || !realFetch) return;
+    if (!queue.length) return;
+    if (electron) {
+      try {
+        electron.send(JSON.stringify(queue.splice(0)));
+      } catch {
+        // the window is closing: drop
+      }
+      return;
+    }
+    if (!realFetch) return;
     const body = JSON.stringify(queue.splice(0));
     sending = true;
     try {
@@ -282,5 +296,5 @@
   };
   window.__glint = { run, project, flush, format };
   if (typeof window.glint === "undefined") window.glint = glint;
-  send("core.log", { message: `${location.pathname}${location.search}`, fields: { url: location.href, title: document.title } }, { label: "page" }, {});
+  send("core.log", { message: `${location.pathname}${location.search}`, fields: { url: location.href, title: document.title } }, { label: (electron && electron.label) || "page" }, {});
 })();
