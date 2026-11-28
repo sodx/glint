@@ -1,0 +1,6 @@
+[
+  {"id": "u1", "name": "Ana", "region": "US", "address": {"country": "US"}},
+  {"id": "u2", "name": "Ben", "region": "ca"},
+  {"id": "u3", "name": "Cleo", "address": {"country": "nz"}, "region": "nz"},
+  {"id": "u4", "name": "Dirk", "address": {"country": "DE"}}
+]

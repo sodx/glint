@@ -1,0 +1,6 @@
+[
+  {"sku": "kb1", "name": "Keyboard", "cents": 4900, "tags": ["desk"]},
+  {"sku": "ms2", "name": "Mouse", "cents": 1900, "tags": ["desk"]},
+  {"sku": "dk3", "name": "Desk kit", "cents": 8900, "tags": ["desk", "bundle"]},
+  {"sku": "cb4", "name": "Cable", "cents": 500, "tags": ["cable"]}
+]
