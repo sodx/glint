@@ -472,6 +472,7 @@ dependencies = [
  "glint-protocol",
  "glint-server",
  "glint-store-sqlite",
+ "regex",
  "serde_json",
  "tokio",
  "ulid",

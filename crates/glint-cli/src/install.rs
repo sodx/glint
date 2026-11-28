@@ -46,10 +46,10 @@ fn skip_service_start() -> bool {
 macro_rules! sdk_files {
     ($($path:literal),* $(,)?) => { &[$(($path, include_str!(concat!("../../../sdks/", $path)))),*] };
 }
-pub(crate) const JS: &[(&str, &str)] = sdk_files!["js/src/index.js", "js/src/encode.js", "js/src/frameworks.js", "js/src/vite.js", "js/src/index.d.ts", "js/package.json"];
+pub(crate) const JS: &[(&str, &str)] = sdk_files!["js/src/index.js", "js/src/encode.js", "js/src/frameworks.js", "js/src/locals.js", "js/src/vite.js", "js/src/index.d.ts", "js/package.json"];
 pub(crate) const PYTHON: &[(&str, &str)] = sdk_files![
     "python/glint/__init__.py", "python/glint/_config.py", "python/glint/_encode.py",
-    "python/glint/_ids.py", "python/glint/_origin.py", "python/glint/_transport.py", "python/glint/_frameworks.py", "python/glint/py.typed",
+    "python/glint/_ids.py", "python/glint/_origin.py", "python/glint/_transport.py", "python/glint/_frameworks.py", "python/glint/_values.py", "python/glint/py.typed",
 ];
 pub(crate) const PHP: &[(&str, &str)] = sdk_files![
     "php/src/Transport.php", "php/src/Encoder.php", "php/src/Entry.php", "php/src/Glint.php", "php/src/GlintStop.php", "php/src/WordPress.php",
@@ -1439,5 +1439,33 @@ s.serve_forever()
         assert!(JS.iter().any(|(p, b)| p.ends_with("index.js") && b.contains("export function glint")));
         assert!(PYTHON.iter().any(|(p, _)| p.ends_with("__init__.py")));
         assert!(PHP.iter().any(|(p, b)| p.ends_with("helpers.php") && b.contains("function glint")));
+    }
+
+    /// Every file the embedded SDKs and the global shim import is embedded too: a missing one
+    /// (`locals.js` once) breaks `import("./src/index.js")` and with it every Node process's capture.
+    #[test]
+    fn embedded_sdks_import_only_embedded_files() {
+        let js: Vec<&str> = JS.iter().map(|(p, _)| *p).collect();
+        let mut sources: Vec<(&str, &str)> = JS.iter().map(|(p, b)| (*p, *b)).collect();
+        sources.push(("js/global.mjs", include_str!("../../../sdks/global/global.mjs")));
+        let js_import = regex::Regex::new(r#"(?:from|import\()\s*"\./([^"]+)""#).unwrap();
+        for (path, body) in sources {
+            let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
+            for cap in js_import.captures_iter(body) {
+                let full = format!("{dir}/{}", &cap[1]);
+                assert!(js.contains(&full.as_str()), "{path} imports {}, which `glint install` does not write", &cap[1]);
+            }
+        }
+        let py: Vec<&str> = PYTHON.iter().map(|(p, _)| *p).collect();
+        let py_import = regex::Regex::new(r"from \.(\w+) import|from \. import (\w+(?:, \w+)*)").unwrap();
+        for (path, body) in PYTHON {
+            for cap in py_import.captures_iter(body) {
+                let names = cap.get(1).or_else(|| cap.get(2)).unwrap().as_str();
+                for m in names.split(", ") {
+                    let full = format!("python/glint/{m}.py");
+                    assert!(py.contains(&full.as_str()), "{path} imports {m}, which `glint install` does not write");
+                }
+            }
+        }
     }
 }
