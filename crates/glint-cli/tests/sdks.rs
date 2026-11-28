@@ -146,9 +146,9 @@ fn collector() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
 }
 
 /// The global shim as `glint install` lays it out: global.mjs next to the SDK's src/.
-fn global_shim() -> std::path::PathBuf {
+fn global_shim(test: &str) -> std::path::PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let dir = std::env::temp_dir().join(format!("glint-global-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("glint-global-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::copy(root.join("sdks/global/global.mjs"), dir.join("global.mjs")).unwrap();
@@ -167,7 +167,7 @@ fn a_node_process_stopped_by_a_signal_sends_what_it_had_and_still_dies_by_it() {
         return;
     }
     let (url, got) = collector();
-    let shim = global_shim();
+    let shim = global_shim("signal");
     let import = format!("file://{}", shim.join("global.mjs").display());
     let run = |code: &str| {
         Command::new("node")
@@ -187,5 +187,109 @@ fn a_node_process_stopped_by_a_signal_sends_what_it_had_and_still_dies_by_it() {
     assert_eq!(out.status.code(), Some(3), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "graceful");
     assert!(got.lock().unwrap().iter().any(|b| b.contains("with a handler")));
+    let _ = std::fs::remove_dir_all(shim);
+}
+
+/// Every event the collector got, from JSON arrays, objects and NDJSON alike.
+fn events(got: &std::sync::Mutex<Vec<String>>) -> Vec<serde_json::Value> {
+    let mut out = Vec::new();
+    for body in got.lock().unwrap().iter() {
+        for chunk in body.lines() {
+            match serde_json::from_str::<serde_json::Value>(chunk) {
+                Ok(serde_json::Value::Array(a)) => out.extend(a),
+                Ok(v) => out.push(v),
+                Err(_) => {}
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_node_fetch_refused_on_this_machine_is_a_warning_not_a_failure() {
+    if !has("node") {
+        eprintln!("skipping: node not installed");
+        return;
+    }
+    let (url, got) = collector();
+    let shim = global_shim("refused");
+    let import = format!("file://{}", shim.join("global.mjs").display());
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let code = format!(r#"for (let i = 0; i < 2; i++) await fetch("http://127.0.0.1:{closed}/health").catch(() => {{}}); glint("polled");"#);
+    let out = Command::new("node")
+        .args(["--import", &import, "--input-type=module", "-e", &code])
+        .env("GLINT_URL", &url)
+        .env("NODE_OPTIONS", "")
+        .env_remove("GLINT_ENABLED")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let all = events(&got);
+    let polls: Vec<_> = all.iter().filter(|e| e["kind"] == "http.request").collect();
+    assert_eq!(polls.len(), 2, "{all:?}");
+    for p in polls {
+        assert_eq!(p["meta"]["level"], "warn", "{p}");
+        assert_eq!(p["payload"]["refused"], true, "{p}");
+    }
+    let _ = std::fs::remove_dir_all(shim);
+}
+
+/// The Python shim as `glint install` lays it out, pointing at this checkout's SDK.
+fn python_shim() -> std::path::PathBuf {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let dir = std::env::temp_dir().join(format!("glint-pyshim-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let sdk = std::fs::canonicalize(root.join("sdks/python")).unwrap();
+    let shim = std::fs::read_to_string(root.join("sdks/global/glint_builtin.py")).unwrap().replace("__GLINT_SDK__", &sdk.display().to_string());
+    std::fs::write(dir.join("glint_builtin.py"), shim).unwrap();
+    dir
+}
+
+#[test]
+fn a_python_job_that_catches_and_logs_an_error_reports_it() {
+    if !has("python3") {
+        eprintln!("skipping: python3 not installed");
+        return;
+    }
+    let (url, got) = collector();
+    let shim = python_shim();
+    // As the .pth does: the shim first, then the program. No framework anywhere.
+    let code = r#"
+import glint_builtin
+import logging, sys
+log = logging.getLogger("billing")
+log.warning("only a warning")
+assert "glint" not in sys.modules, "a warning imports nothing"
+def fee(cur):
+    return {"EUR": 1}[cur]
+for cur in ["EUR", "eur"]:
+    try:
+        fee(cur)
+    except Exception:
+        log.exception("invoice %s failed", cur)
+log.error("plain error line")
+print("job done")
+"#;
+    let out = Command::new("python3")
+        .args(["-c", code])
+        .env("PYTHONPATH", &shim)
+        .env("GLINT_URL", &url)
+        .env_remove("GLINT_ENABLED")
+        .env_remove("GLINT_FRAMEWORKS")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "job done");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("invoice eur failed") && stderr.contains("KeyError"), "logging still prints as before: {stderr}");
+    let all = events(&got);
+    let exc: Vec<_> = all.iter().filter(|e| e["kind"] == "core.exception").collect();
+    assert_eq!(exc.len(), 1, "{all:?}");
+    assert_eq!(exc[0]["payload"]["class"], "KeyError");
+    assert_eq!(exc[0]["meta"]["label"], "logged");
+    assert_eq!(exc[0]["payload"]["context"]["log"], "invoice eur failed", "{}", exc[0]);
+    assert!(all.iter().any(|e| e["kind"] == "core.log" && e["payload"]["message"] == "plain error line" && e["meta"]["level"] == "error"), "{all:?}");
+    assert!(!all.iter().any(|e| e["payload"]["message"] == "only a warning"), "below ERROR stays out: {all:?}");
     let _ = std::fs::remove_dir_all(shim);
 }

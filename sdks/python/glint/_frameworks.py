@@ -176,7 +176,7 @@ def _peak_memory() -> Optional[int]:
         return None
 
 
-def report(exc: BaseException, extra: Optional[Dict[str, Any]] = None) -> None:
+def report(exc: BaseException, extra: Optional[Dict[str, Any]] = None, label: str = "uncaught") -> None:
     """Sends exc once, with the request it happened in."""
     if not _on() or exc is None:
         return
@@ -200,7 +200,7 @@ def report(exc: BaseException, extra: Optional[Dict[str, Any]] = None) -> None:
             if not f.get("vendor") and f.get("file") and not _is_ours(f["file"]):
                 site = {"file": f["file"], "line": f.get("line"), "fn": f.get("fn")}
                 break
-        _emit("core.exception", payload, {"level": "error", "label": req.framework if req else "uncaught"}, site)
+        _emit("core.exception", payload, {"level": "error", "label": req.framework if req else label}, site)
     except Exception:
         pass
 
@@ -254,7 +254,9 @@ def _capture(record: logging.LogRecord) -> None:
             return
         exc = record.exc_info[1] if record.exc_info else None
         if exc is not None:
-            report(exc)  # once: the framework logs what it already reported
+            # once: the framework logs what it already reported. Outside a request it was caught
+            # and logged by the program, which then went on: the log line says how it saw it.
+            report(exc, {"log": record.getMessage(), "logger": name} if _REQ.get() is None else None, "logged")
             return
         payload: Dict[str, Any] = {"message": record.getMessage(), "logger": name}
         site = {"file": os.path.abspath(record.pathname), "line": record.lineno, "fn": record.funcName} if record.pathname else {}
@@ -263,6 +265,15 @@ def _capture(record: logging.LogRecord) -> None:
         pass
     finally:
         _in_capture.reset(token)
+
+
+def capture_error(record: logging.LogRecord) -> None:
+    """An ERROR record outside a framework request (the global shim's log watcher). Never raises."""
+    try:
+        if isinstance(record.levelno, int) and record.levelno >= logging.ERROR:
+            _capture(record)
+    except Exception:
+        pass
 
 
 def _record_factory(previous: Callable[..., logging.LogRecord]) -> Callable[..., logging.LogRecord]:
@@ -550,6 +561,27 @@ def _sa_name(conn: Any) -> str:
 # ---------------------------------------------------------------- outgoing HTTP
 
 
+def _refused_locally(url: str, error: BaseException) -> bool:
+    seen = 0
+    e: Optional[BaseException] = error
+    refused = False
+    while e is not None and seen < 8:
+        if isinstance(e, ConnectionRefusedError) or "Connection refused" in str(e) or "ECONNREFUSED" in str(e):
+            refused = True
+            break
+        e = e.__cause__ or e.__context__
+        seen += 1
+    if not refused:
+        return False
+    try:
+        from urllib.parse import urlsplit
+
+        host = (urlsplit(url).hostname or "").strip("[]")
+        return host in ("localhost", "::1") or host.startswith("127.") or host.endswith(".localhost")
+    except Exception:
+        return False
+
+
 def _http_failed(method: str, url: str, status: Optional[int], error: Optional[BaseException], duration_ms: float, body: Optional[str] = None) -> None:
     if not _on():
         return
@@ -563,7 +595,12 @@ def _http_failed(method: str, url: str, status: Optional[int], error: Optional[B
             payload["error"] = f"{type(error).__name__}: {error}"
         if body:
             payload["body"] = body[:2000]
-        level = "error" if error is not None or (status or 0) >= 500 else "warn"
+        # Nothing listening on this machine yet (a script polling a server that is still booting)
+        # is not a program failure: a warning, so problems, hooks and the status line skip it.
+        refused = error is not None and _refused_locally(url, error)
+        if refused:
+            payload["refused"] = True
+        level = "error" if (error is not None and not refused) or (status or 0) >= 500 else "warn"
         _emit("http.request", payload, {"level": level, "label": "HTTP client"})
     except Exception:
         pass

@@ -5,6 +5,13 @@
 //
 // Lazy on purpose: nothing is loaded until it is used, and a project that requires glint/glint
 // itself gets its own version (Composer registers its autoloader first).
+//
+// Once per request: `glint php-serve` loads it in the router, and PHP's prepend runs it again when
+// the router hands a .php file back to the server.
+if (defined('GLINT_GLOBAL_LOADED')) {
+    return;
+}
+define('GLINT_GLOBAL_LOADED', true);
 spl_autoload_register(static function (string $class): void {
     if (strncmp($class, 'Glint\\', 6) === 0) {
         $file = __DIR__ . '/src/' . substr($class, 6) . '.php';

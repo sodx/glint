@@ -88,7 +88,40 @@ except Exception:
 # Frameworks, with no code: when Django, Flask, FastAPI/Starlette, SQLAlchemy, requests or httpx is
 # imported, Glint hooks in (glint/_frameworks.py): a run per request, SQL with the app line behind
 # it, exceptions with their request, failed outgoing calls. Other imports pass straight through.
-_WATCH = ("django.core.handlers.base", "flask", "starlette.applications", "sqlalchemy", "requests", "httpx")
+_WATCH = ("django.core.handlers.base", "flask", "starlette.applications", "sqlalchemy", "requests", "httpx", "logging")
+
+
+# Errors a program catches and logs (logger.exception(...), logger.error(..., exc_info=True), any
+# ERROR record) are failures too: a nightly job that logs and continues never crashes, so the
+# excepthook above never sees it. Watched through the log record factory, not a handler (a handler
+# on the root logger would change what the program prints). Below ERROR nothing is imported; in a
+# framework request glint/_frameworks.py records INFO and up itself.
+def _watch_logging(logging):
+    try:
+        prev = logging.getLogRecordFactory()
+        if getattr(prev, "_glint_errors", False):
+            return
+
+        def factory(*a, **k):
+            record = prev(*a, **k)
+            try:
+                if record.levelno >= 40:
+                    fw = _sys.modules.get("glint._frameworks")
+                    if fw is None or not getattr(fw, "_logging_attached", False):
+                        t = getattr(_sys.modules.get("glint"), "_transport", None)
+                        if t is None or not getattr(t, "is_down", lambda: False)():
+                            _load()
+                            from glint import _frameworks
+
+                            _frameworks.capture_error(record)
+            except Exception:
+                pass
+            return record
+
+        factory._glint_errors = True
+        logging.setLogRecordFactory(factory)
+    except Exception:
+        pass
 
 
 class _Loader:
@@ -101,6 +134,9 @@ class _Loader:
 
     def exec_module(self, module):
         self._loader.exec_module(module)
+        if self._name == "logging":
+            _watch_logging(module)
+            return
         try:
             _load()
             from glint import _frameworks
@@ -141,5 +177,7 @@ try:
 
     if _os.environ.get("GLINT_FRAMEWORKS", "").strip().lower() not in ("0", "off", "false", "no"):
         _sys.meta_path.insert(0, _Finder())
+        if "logging" in _sys.modules:  # imported before this file ran
+            _watch_logging(_sys.modules["logging"])
 except Exception:
     pass

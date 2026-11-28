@@ -23,6 +23,7 @@ mod hook;
 mod install;
 mod lines;
 mod mcp;
+mod php_serve;
 mod pipe;
 mod report;
 mod send;
@@ -146,6 +147,17 @@ enum Command {
         /// Project name (default: the folder's git repository).
         #[arg(long)]
         project: Option<String>,
+    },
+    /// PHP's built-in server (`php -S`) that reports to Glint even with a router script.
+    ///
+    /// Same arguments as `php -S`: `glint php-serve localhost:8000 -t public router.php`. PHP
+    /// skips auto_prepend_file for a router script, so a plain `php -S … router.php` records
+    /// nothing; this loads Glint first and then hands each request to your router.
+    #[command(name = "php-serve")]
+    PhpServe {
+        /// `php -S` arguments: address, options, router script.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
     },
     /// Check that glintd is reachable and glint() is available in each language.
     Doctor {
@@ -494,6 +506,7 @@ fn main() -> ExitCode {
         Command::Stats { days, project, within, json } => stats::run(&cli.url, &stats::Args { days, project, within, json }),
         Command::Eval { cmd } => eval::run(&cli.url, cmd.into_cmd()),
         Command::Fragile { path, project, limit, json } => fragile::run(&cli.url, &fragile::Args { path, project, limit, json }),
+        Command::PhpServe { args } => return php_serve::run(&args),
         Command::Conformance { scenarios, command } => conformance::run(&conformance::Args { command, scenarios }),
     };
     match result {

@@ -10,7 +10,8 @@
 //   middleware is placed before the app's first error handler at its first request).
 // - Errors a framework only prints (Next.js logs route errors with console.error) are reported
 //   as exceptions when they are printed while a request runs.
-// - Failed fetch() calls: network errors, 4xx and 5xx.
+// - Failed fetch() calls: network errors, 4xx and 5xx (connection refused on this machine, a server
+//   not up yet, only as a warning).
 // - SQL of pg, mysql2 and node:sqlite, with the app line that ran it.
 //
 // GLINT_FRAMEWORKS=off turns all of it off. Off when the SDK is (NODE_ENV=production).
@@ -154,6 +155,18 @@ function patchConsole() {
 
 // ---------------------------------------------------------------- fetch
 
+function refusedLocally(url, error) {
+  const code = (error && error.cause && error.cause.code) || (error && error.code) || "";
+  const refused = code === "ECONNREFUSED" || /ECONNREFUSED/.test(String(error && error.cause && error.cause.message));
+  if (!refused) return false;
+  try {
+    const h = new URL(url).hostname.replace(/^\[|\]$/g, "");
+    return h === "localhost" || h === "::1" || h.startsWith("127.") || h.endsWith(".localhost");
+  } catch {
+    return false;
+  }
+}
+
 function patchFetch() {
   const original = globalThis.fetch;
   if (typeof original !== "function" || original.__glint) return;
@@ -167,7 +180,11 @@ function patchFetch() {
       const p = { method, url, duration_ms: Math.round((now() - t0) * 10) / 10 };
       if (status) p.status = status;
       if (error) p.error = `${error.name || "Error"}: ${error.message}${error.cause && error.cause.message ? ` (${error.cause.message})` : ""}`;
-      emit("http.request", p, { level: error || status >= 500 ? "error" : "warn", label: "fetch" }, undefined, site);
+      // Nothing listening on this machine yet (a check polling a server that is still booting) is
+      // not a program failure: recorded as a warning, so problems, hooks and the status line skip it.
+      const refused = error && refusedLocally(url, error);
+      if (refused) p.refused = true;
+      emit("http.request", p, { level: (error && !refused) || status >= 500 ? "error" : "warn", label: "fetch" }, undefined, site);
     };
     return original.apply(this, arguments).then(
       (res) => {

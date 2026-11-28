@@ -1103,6 +1103,33 @@ fn php_files_to_remove(a: &Args) -> Vec<PathBuf> {
 
 // ------------------------------------------------------------------ doctor
 
+/// PHP's built-in server never runs auto_prepend_file for a router script: a project that serves
+/// itself with `php -S host:port router.php` records nothing. Named when a script in `dir` does so.
+pub(crate) fn php_router_warning(dir: &Path) -> String {
+    let mut found = Vec::new();
+    for name in ["composer.json", "package.json", "Makefile", "Procfile", "docker-compose.yml", "compose.yaml", "serve.sh", "start.sh", "dev.sh"] {
+        let Ok(text) = std::fs::read_to_string(dir.join(name)) else { continue };
+        for l in text.lines() {
+            let Some(at) = l.find("php -S") else { continue };
+            if l.contains("glint php-serve") {
+                continue;
+            }
+            let rest = &l[at + 6..];
+            if let Some(router) = rest.split(|c: char| c.is_whitespace() || c == '"' || c == '\'').find(|t| t.ends_with(".php")) {
+                found.push(format!("{name} (`php -S … {router}`)"));
+                break;
+            }
+        }
+    }
+    if found.is_empty() {
+        return String::new();
+    }
+    format!(
+        "; but {} serves PHP through a router script, which never runs auto_prepend_file: use `glint php-serve` with the same arguments there",
+        found.join(", ")
+    )
+}
+
 pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
     let mut steps = Vec::new();
     let info = crate::client::builder().build().get(&format!("{}/v1/info", base_url.trim_end_matches('/'))).timeout(std::time::Duration::from_secs(1)).call();
@@ -1147,7 +1174,7 @@ pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
         None => skip("php", "php not found".into()),
         Some(bin) => match (check(&bin, &[], PHP_CHECK), php_probe(&bin, &a.home)) {
             (_, Some(p)) if p.version_id < 80000 => skip("php", format!("PHP {} is older than 8.0, which Glint's PHP SDK needs", p.version)),
-            (Some(true), _) => done("php", "glint() available without setup".into()),
+            (Some(true), _) => done("php", format!("glint() available without setup{}", php_router_warning(&std::env::current_dir().unwrap_or_default()))),
             _ => fail("php", "not set up yet: run `glint install --only php`".into()),
         },
     });
@@ -1321,6 +1348,19 @@ mod tests {
         // Without Node: only PATH.
         assert!(!node_block(false, &dir.join("bin"), None).contains("NODE_OPTIONS"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn doctor_names_a_php_router_script_that_skips_the_prepend() {
+        let dir = std::env::temp_dir().join(format!("glint-router-warn-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(php_router_warning(&dir), "");
+        std::fs::write(dir.join("composer.json"), r#"{"scripts": {"serve": "php -S localhost:8000 -t public public/router.php"}}"#).unwrap();
+        let w = php_router_warning(&dir);
+        assert!(w.contains("composer.json (`php -S … public/router.php`)") && w.contains("glint php-serve"), "{w}");
+        std::fs::write(dir.join("composer.json"), r#"{"scripts": {"serve": "glint php-serve localhost:8000 router.php"}}"#).unwrap();
+        assert_eq!(php_router_warning(&dir), "");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
