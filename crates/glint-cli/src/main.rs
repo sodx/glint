@@ -16,6 +16,7 @@ mod agents;
 mod client;
 mod conformance;
 mod docker;
+mod eval;
 mod expect;
 mod hook;
 mod install;
@@ -218,6 +219,12 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Eval datasets made of recorded LLM calls: list, save, export, and replay them against
+    /// another model to see whether it does better.
+    Eval {
+        #[command(subcommand)]
+        cmd: EvalCmd,
+    },
     /// Check a language SDK against the conformance suite (spec/conformance/).
     ///
     /// Runs the SDK's conformance program three times against an in-memory server: normally,
@@ -230,6 +237,83 @@ enum Command {
         #[arg(last = true, required = true)]
         command: Vec<String>,
     },
+}
+
+#[derive(Subcommand)]
+enum EvalCmd {
+    /// Datasets with case counts, or the cases of one dataset.
+    List {
+        dataset: Option<String>,
+        /// Only cases from this project.
+        #[arg(short, long)]
+        project: Option<String>,
+        /// Print JSON instead.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Save llm.call events (by id) as cases of DATASET.
+    Add {
+        dataset: String,
+        #[arg(required = true)]
+        ids: Vec<String>,
+        /// fail: the recorded answer is wrong; pass: it is right.
+        #[arg(long, value_parser = ["fail", "pass", "unlabeled"])]
+        label: Option<String>,
+        /// What is wrong, or what a good answer must do.
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Write DATASET as JSONL, one case per line (stdout, or a file with -o).
+    Export {
+        dataset: String,
+        #[arg(short, long)]
+        out: Option<std::path::PathBuf>,
+    },
+    /// Remove one case (--id) or the whole dataset.
+    Rm {
+        dataset: String,
+        #[arg(long)]
+        id: Option<String>,
+    },
+    /// Send every case's input to MODEL and compare with what was recorded. Uses your own key
+    /// (ANTHROPIC_API_KEY or OPENAI_API_KEY) and costs money; asks first unless --yes. Each answer
+    /// is recorded in Glint as an llm.call in a new run, child of the recorded call. Text only:
+    /// tool definitions and images are left out.
+    Replay {
+        dataset: String,
+        #[arg(short, long)]
+        model: String,
+        /// anthropic or openai (any OpenAI-compatible server with --base-url). Default: anthropic
+        /// for claude-* models, else openai.
+        #[arg(long, value_parser = ["anthropic", "openai"])]
+        provider: Option<String>,
+        /// API base URL, e.g. http://localhost:11434 for Ollama (no key needed then).
+        #[arg(long)]
+        base_url: Option<String>,
+        /// Only the first N cases.
+        #[arg(long)]
+        limit: Option<usize>,
+        /// max_tokens for every case (default: the recorded one, else 1024).
+        #[arg(long)]
+        max_tokens: Option<u64>,
+        /// Don't ask before sending.
+        #[arg(short, long)]
+        yes: bool,
+    },
+}
+
+impl EvalCmd {
+    fn into_cmd(self) -> eval::Cmd {
+        match self {
+            EvalCmd::List { dataset, project, json } => eval::Cmd::List { dataset, project, json },
+            EvalCmd::Add { dataset, ids, label, note } => eval::Cmd::Add { dataset, ids, label, note },
+            EvalCmd::Export { dataset, out } => eval::Cmd::Export { dataset, out },
+            EvalCmd::Rm { dataset, id } => eval::Cmd::Rm { dataset, id },
+            EvalCmd::Replay { dataset, model, provider, base_url, limit, max_tokens, yes } => {
+                eval::Cmd::Replay(eval::Replay { dataset, model, provider, base_url, limit, max_tokens, yes })
+            }
+        }
+    }
 }
 
 #[derive(Args)]
@@ -391,6 +475,7 @@ fn main() -> ExitCode {
             };
         }
         Command::Stats { days, project, within, json } => stats::run(&cli.url, &stats::Args { days, project, within, json }),
+        Command::Eval { cmd } => eval::run(&cli.url, cmd.into_cmd()),
         Command::Conformance { scenarios, command } => conformance::run(&conformance::Args { command, scenarios }),
     };
     match result {

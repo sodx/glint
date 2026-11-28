@@ -7,6 +7,7 @@ pub mod control;
 mod hub;
 mod normalise;
 pub mod config;
+pub mod evals;
 pub mod expect;
 pub mod grouping;
 pub mod project;
@@ -73,6 +74,25 @@ pub trait Store: Send + Sync + 'static {
     /// Which events of `run` agents saw, first time per event, agent and way.
     fn reads_in_run(&self, _run: &str) -> Result<Vec<agents::EventRead>, StoreError> {
         Ok(Vec::new())
+    }
+
+    /// Saves eval cases (see [`evals`]). A call already saved in the same dataset is skipped.
+    /// Returns how many were new. Stores without datasets refuse.
+    fn eval_add(&self, _cases: &[evals::EvalCase]) -> Result<usize, StoreError> {
+        Err(StoreError::Backend("this store keeps no eval datasets".into()))
+    }
+    /// Cases of `dataset` (optionally of one project), oldest first.
+    fn eval_list(&self, _dataset: &str, _project: Option<&str>) -> Result<Vec<evals::EvalCase>, StoreError> {
+        Ok(Vec::new())
+    }
+    /// Every dataset, most recently added to first.
+    fn eval_datasets(&self, _project: Option<&str>) -> Result<Vec<evals::DatasetSummary>, StoreError> {
+        Ok(Vec::new())
+    }
+    /// Removes cases of `dataset` by case id (or the whole dataset when `ids` is empty).
+    /// Returns how many went.
+    fn eval_remove(&self, _dataset: &str, _ids: &[String]) -> Result<usize, StoreError> {
+        Ok(0)
     }
 }
 

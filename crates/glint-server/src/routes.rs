@@ -73,6 +73,8 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/projects/{name}/clear", post(project_clear))
         .route("/v1/problems", get(problems))
         .route("/v1/events/{id}", get(one))
+        .route("/v1/evals", get(eval_datasets))
+        .route("/v1/evals/{dataset}", get(eval_cases).post(eval_add).delete(eval_remove))
         .route("/v1/stream", get(stream))
         .route("/v1/hooks/{agent}", post(hook))
         .route("/v1/browser.js", get(browser_js))
@@ -287,6 +289,62 @@ async fn problems(State(hub): State<Hub>, QueryParams(p): QueryParams<ProblemsPa
     };
     match hub.problems(p.project.filter(|s| !s.is_empty()), f).await {
         Ok(list) => Json(json!({ "problems": list })).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+// ---- eval datasets (glint_core::evals)
+
+#[derive(serde::Deserialize)]
+struct EvalParams {
+    project: Option<String>,
+    /// For DELETE: one case id; without it the whole dataset goes.
+    id: Option<String>,
+}
+
+/// `GET /v1/evals`: datasets, most recently added to first.
+async fn eval_datasets(State(hub): State<Hub>, QueryParams(p): QueryParams<EvalParams>) -> Response {
+    match hub.eval_datasets(p.project.filter(|s| !s.is_empty())).await {
+        Ok(d) => Json(json!({ "datasets": d })).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+/// `GET /v1/evals/{dataset}`: its cases, oldest first, each as its export line.
+async fn eval_cases(State(hub): State<Hub>, Path(dataset): Path<String>, QueryParams(p): QueryParams<EvalParams>) -> Response {
+    match hub.eval_list(dataset, p.project.filter(|s| !s.is_empty())).await {
+        Ok(cases) => Json(json!({ "cases": cases.iter().map(glint_core::evals::EvalCase::export_line).collect::<Vec<_>>() })).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct EvalAdd {
+    ids: Vec<String>,
+    label: Option<String>,
+    note: Option<String>,
+}
+
+/// `POST /v1/evals/{dataset}` `{ids, label?, note?}` → `{added, skipped}`.
+async fn eval_add(State(hub): State<Hub>, Path(dataset): Path<String>, Json(b): Json<EvalAdd>) -> Response {
+    let label = match b.label.as_deref().map(glint_core::evals::Label::parse) {
+        None => glint_core::evals::Label::Unlabeled,
+        Some(Some(l)) => l,
+        Some(None) => return error(StatusCode::BAD_REQUEST, "label must be fail, pass or unlabeled".into()),
+    };
+    if !glint_core::evals::valid_dataset(&dataset) {
+        return error(StatusCode::BAD_REQUEST, format!("invalid dataset name `{dataset}`"));
+    }
+    match hub.eval_add(dataset, b.ids, label, b.note).await {
+        Ok((added, skipped)) => Json(json!({ "added": added, "skipped": skipped })).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+/// `DELETE /v1/evals/{dataset}[?id=<case>]` → `{removed}`.
+async fn eval_remove(State(hub): State<Hub>, Path(dataset): Path<String>, QueryParams(p): QueryParams<EvalParams>) -> Response {
+    match hub.eval_remove(dataset, p.id.into_iter().filter(|s| !s.is_empty()).collect()).await {
+        Ok(n) => Json(json!({ "removed": n })).into_response(),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
 }

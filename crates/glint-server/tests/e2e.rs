@@ -341,3 +341,61 @@ async fn only_glints_own_clients_read_or_change_anything() {
     let ping = bare.post(format!("http://{addr}/mcp")).json(&json!({"jsonrpc": "2.0", "id": 1, "method": "ping"})).send().await.unwrap();
     assert_eq!(ping.status(), 200);
 }
+
+#[tokio::test]
+async fn llm_calls_become_eval_cases_over_http() {
+    let addr = start().await;
+    let http = client();
+    let ack: Value = http
+        .post(format!("http://{addr}/v1/events"))
+        .json(&json!([
+            {"kind": "llm.call", "project": "shop", "payload": {"model": "m1", "messages": [{"role": "user", "content": "capital of France?"}],
+              "output": [{"role": "assistant", "content": "Lyon"}], "stop_reason": ["end_turn"]}},
+            {"kind": "core.value", "payload": {"value": 1}}
+        ]))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let (call, value) = (ack["ids"][0].as_str().unwrap(), ack["ids"][1].as_str().unwrap());
+
+    let add: Value = http
+        .post(format!("http://{addr}/v1/evals/geo"))
+        .json(&json!({"ids": [call, value], "label": "fail", "note": "must say Paris"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(add["added"], 1);
+    assert!(add["skipped"][0].as_str().unwrap().contains("not an llm.call"), "{add}");
+
+    let bad = http.post(format!("http://{addr}/v1/evals/a%20b")).json(&json!({"ids": [call]})).send().await.unwrap();
+    assert_eq!(bad.status(), 400);
+
+    let ds: Value = http.get(format!("http://{addr}/v1/evals")).send().await.unwrap().json().await.unwrap();
+    assert_eq!(ds["datasets"][0]["dataset"], "geo");
+    assert_eq!(ds["datasets"][0]["fail"], 1);
+
+    let cases: Value = http.get(format!("http://{addr}/v1/evals/geo")).send().await.unwrap().json().await.unwrap();
+    let c = &cases["cases"][0];
+    assert_eq!(c["input"]["messages"][0]["content"], "capital of France?");
+    assert_eq!(c["reference"]["output"][0]["content"], "Lyon");
+    assert_eq!(c["source"]["event"], call);
+    assert_eq!(c["note"], "must say Paris");
+
+    let rm: Value = http
+        .delete(format!("http://{addr}/v1/evals/geo?id={}", c["id"].as_str().unwrap()))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(rm["removed"], 1);
+    let ds: Value = http.get(format!("http://{addr}/v1/evals")).send().await.unwrap().json().await.unwrap();
+    assert!(ds["datasets"].as_array().unwrap().is_empty());
+}

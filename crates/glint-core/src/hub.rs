@@ -352,6 +352,59 @@ impl Hub {
             .map_err(|e| StoreError::Backend(e.to_string()))?
     }
 
+    /// Runs a synchronous store call on a blocking thread.
+    async fn blocking<T: Send + 'static>(&self, f: impl FnOnce(&dyn Store) -> Result<T, StoreError> + Send + 'static) -> Result<T, StoreError> {
+        let store = self.inner.store.clone();
+        tokio::task::spawn_blocking(move || f(store.as_ref()))
+            .await
+            .map_err(|e| StoreError::Backend(e.to_string()))?
+    }
+
+    /// Saves `ids` (llm.call events) as cases of `dataset`. Returns the new cases' count and,
+    /// per id that could not be saved, why.
+    pub async fn eval_add(
+        &self,
+        dataset: String,
+        ids: Vec<String>,
+        label: crate::evals::Label,
+        note: Option<String>,
+    ) -> Result<(usize, Vec<String>), StoreError> {
+        if !crate::evals::valid_dataset(&dataset) {
+            return Ok((0, vec![format!("invalid dataset name `{dataset}` (letters, digits, - _ . only)")]));
+        }
+        self.blocking(move |s| {
+            let mut cases = Vec::new();
+            let mut skipped = Vec::new();
+            for id in &ids {
+                match s.get(id)? {
+                    None => skipped.push(format!("{id}: no such event")),
+                    Some(e) => match crate::evals::EvalCase::from_call(&e, &dataset, label, note.clone()) {
+                        Ok(c) => cases.push(c),
+                        Err(why) => skipped.push(why),
+                    },
+                }
+            }
+            let added = if cases.is_empty() { 0 } else { s.eval_add(&cases)? };
+            if added < cases.len() {
+                skipped.push(format!("{} already in {dataset}", cases.len() - added));
+            }
+            Ok((added, skipped))
+        })
+        .await
+    }
+
+    pub async fn eval_list(&self, dataset: String, project: Option<String>) -> Result<Vec<crate::evals::EvalCase>, StoreError> {
+        self.blocking(move |s| s.eval_list(&dataset, project.as_deref())).await
+    }
+
+    pub async fn eval_datasets(&self, project: Option<String>) -> Result<Vec<crate::evals::DatasetSummary>, StoreError> {
+        self.blocking(move |s| s.eval_datasets(project.as_deref())).await
+    }
+
+    pub async fn eval_remove(&self, dataset: String, ids: Vec<String>) -> Result<usize, StoreError> {
+        self.blocking(move |s| s.eval_remove(&dataset, &ids)).await
+    }
+
     /// Live events, after they are stored.
     pub fn subscribe(&self) -> broadcast::Receiver<Arc<Envelope>> {
         self.inner.bus.subscribe()

@@ -20,7 +20,8 @@ clap = { version = "4", features = ["derive", "env"] }
 serde_json.workspace = true
 chrono.workspace = true
 ulid.workspace = true
-ureq = { version = "2", default-features = false, features = ["json"] }
+# tls: `glint eval replay` calls model APIs over HTTPS; everything else talks to glintd on loopback.
+ureq = { version = "2", default-features = false, features = ["json", "tls"] }
 
 
 [lints]

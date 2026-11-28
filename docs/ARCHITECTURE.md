@@ -237,6 +237,7 @@ cost. Every tool returns compact projections first and full payloads only on req
 | `glint_wait_for` | Blocks until a matching event arrives (with timeout). |
 | `glint_pauses` / `glint_resume` | Lists paused programs and resumes them, optionally injecting a value. |
 | `glint_llm_calls` | Lists LLM calls with tokens, cost and latency. Diffs the prompts of two calls. |
+| `glint_eval_candidates` / `glint_eval_add` / `glint_eval_list` / `glint_eval_export` | Finds failed, cut-off or annotated LLM calls and saves them as eval cases (PROTOCOL §7.1). |
 | `glint_annotate` | Pins or notes an event or run ("root cause here"), visible to the human in the UI. |
 | `glint_clear` | Marks a fresh start ("everything after this is my experiment"). |
 

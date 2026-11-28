@@ -30,6 +30,10 @@ Each milestone ends with something a person can use. The order is a guide, not a
 ## M3: LLM observability (in progress)
 - ✅ OTLP/HTTP receiver (protobuf + JSON) with `gen_ai.*` → `llm.call` (`docs/mappings/otlp.md`).
 - ✅ LLM card in the UI (transcript, tokens, latency, cost when reported); MCP `glint_llm_calls`.
+- ✅ Eval datasets from recorded calls: MCP `glint_eval_candidates` / `_add` / `_list` / `_export`,
+  `/v1/evals`, `glint eval list|add|export|rm|replay` (replay: Anthropic or OpenAI-compatible, text only).
+- Eval next: replay tool definitions and tool results; grade replays (rules, then opt-in LLM judge);
+  compare two replay runs side by side in the UI.
 - Prompt diff between two calls; user price table for cost; gzip bodies.
 - SDK helpers for wrapping Anthropic/OpenAI clients directly.
 

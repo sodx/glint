@@ -253,6 +253,48 @@ pub fn definitions() -> Value {
             "annotations": { "readOnlyHint": true }
         },
         {
+            "name": "glint_eval_candidates",
+            "title": "LLM calls worth saving as evals",
+            "description": "Recent LLM calls that look like failures: errors, answers cut off (max_tokens/length), refusals, and calls someone annotated with glint_annotate. Save the ones that matter with glint_eval_add.",
+            "inputSchema": { "type": "object", "properties": {
+                "project": { "type": "string", "description": PROJECT_HELP },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+            }},
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "glint_eval_add",
+            "title": "Save LLM calls as eval cases",
+            "description": "Copy recorded llm.call events (input and recorded answer) into a named eval dataset, so the case survives event retention and can be exported (`glint eval export`) or replayed against another model (`glint eval replay`).",
+            "inputSchema": { "type": "object", "required": ["ids", "dataset"], "properties": {
+                "ids": { "type": "array", "items": { "type": "string" }, "description": "llm.call event ids." },
+                "dataset": { "type": "string", "description": "Dataset name: letters, digits, - _ ." },
+                "label": { "type": "string", "enum": ["fail", "pass", "unlabeled"], "description": "fail: the recorded answer is wrong; pass: it is right. Default unlabeled." },
+                "note": { "type": "string", "description": "What is wrong or what a good answer must do." }
+            }},
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true }
+        },
+        {
+            "name": "glint_eval_list",
+            "title": "Eval datasets and cases",
+            "description": "Without dataset: the eval datasets with case counts. With dataset: its cases (label, model, last user message, recorded answer).",
+            "inputSchema": { "type": "object", "properties": {
+                "dataset": { "type": "string" },
+                "project": { "type": "string", "description": "Only cases from this project. Default: all projects." }
+            }},
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "glint_eval_export",
+            "title": "Export an eval dataset",
+            "description": "The dataset as JSONL, one case per line: {id, input:{model, system, messages, tools, params}, reference, label, note, source}. Long datasets are cut to max_chars; `glint eval export <dataset> -o file.jsonl` writes the whole file.",
+            "inputSchema": { "type": "object", "required": ["dataset"], "properties": {
+                "dataset": { "type": "string" },
+                "max_chars": { "type": "integer", "minimum": 500, "maximum": 100000, "default": 20000 }
+            }},
+            "annotations": { "readOnlyHint": true }
+        },
+        {
             "name": "glint_clear",
             "title": "Start a fresh view",
             "description": "Clear the human's live view (stored events are kept) and get a cursor: pass it as `after` to glint_events to see only what happens next.",
@@ -310,6 +352,10 @@ pub async fn call(hub: &Hub, name: &str, a: Value, ctx: &Ctx) -> Result<String, 
         "glint_show" => show(hub, args(a)?, ctx).await,
         "glint_clear" => clear(hub, args(a)?, ctx).await,
         "glint_llm_calls" => llm_calls(hub, args(a)?, ctx).await,
+        "glint_eval_candidates" => eval_candidates(hub, args(a)?, ctx).await,
+        "glint_eval_add" => eval_add(hub, args(a)?).await,
+        "glint_eval_list" => eval_list(hub, args(a)?).await,
+        "glint_eval_export" => eval_export(hub, args(a)?).await,
         other => Err(format!("unknown tool `{other}`")),
     }
 }
@@ -757,5 +803,167 @@ async fn llm_calls(hub: &Hub, a: LlmArgs, ctx: &Ctx) -> Result<String, String> {
         lat / n,
         if cost > 0.0 { format!(", cost ${cost:.4}") } else { String::new() }
     ));
+    Ok(out)
+}
+
+// ---- eval datasets (glint_core::evals)
+
+/// How many recent llm.call and core.update events candidates look through.
+const EVAL_SCAN: usize = 1000;
+
+#[derive(Deserialize)]
+struct EvalCandidatesArgs {
+    project: Option<String>,
+    limit: Option<usize>,
+}
+
+async fn eval_candidates(hub: &Hub, a: EvalCandidatesArgs, ctx: &Ctx) -> Result<String, String> {
+    let s = scope(hub, a.project, ctx).await?;
+    if let Scope::Unknown(t) = s {
+        return Ok(t);
+    }
+    let mut out = s.head();
+    let limit = a.limit.unwrap_or(20).clamp(1, 100);
+    let q = |kind: &str| Query { project: s.project(), kind: Some(kind.into()), limit: Some(EVAL_SCAN), ..Query::default() };
+    let calls = hub.query(q("llm.call")).await.map_err(store_err)?;
+    if calls.is_empty() {
+        out.push_str("No LLM calls recorded. Send OpenTelemetry GenAI spans to http://127.0.0.1:4318 or use an SDK.");
+        return Ok(out);
+    }
+    // Notes from glint_annotate (or the UI) on llm.call events.
+    let updates = hub.query(q("core.update")).await.map_err(store_err)?;
+    let notes: std::collections::HashMap<&str, &str> = updates
+        .iter()
+        .filter_map(|u| Some((u.payload.get("target")?.as_str()?, u.payload.pointer("/meta/note")?.as_str()?)))
+        .collect();
+    let mut ids = Vec::new();
+    for e in calls.iter().rev() {
+        let reason = glint_core::evals::failure_reason(e).or_else(|| notes.get(e.id.as_str()).map(|n| format!("note: {}", clip(n, 120))));
+        if let Some(r) = reason {
+            out.push_str(&format!("{} — {r}\n", line(e)));
+            ids.push(e.id.as_str());
+            if ids.len() >= limit {
+                break;
+            }
+        }
+    }
+    if ids.is_empty() {
+        out.push_str(&format!(
+            "None of the last {} LLM calls failed, was cut off or has a note. Annotate a bad answer with glint_annotate, or save any call with glint_eval_add.",
+            calls.len()
+        ));
+    } else {
+        out.push_str(&format!(
+            "{} candidates, newest first. Save with glint_eval_add {{\"ids\": {}, \"dataset\": \"<name>\", \"label\": \"fail\"}}.",
+            ids.len(),
+            json!(ids)
+        ));
+    }
+    Ok(out)
+}
+
+#[derive(Deserialize)]
+struct EvalAddArgs {
+    ids: Vec<String>,
+    dataset: String,
+    label: Option<String>,
+    note: Option<String>,
+}
+
+async fn eval_add(hub: &Hub, a: EvalAddArgs) -> Result<String, String> {
+    if a.ids.is_empty() {
+        return Err("ids is empty: pass llm.call event ids (from glint_eval_candidates or glint_llm_calls)".into());
+    }
+    let label = match a.label.as_deref() {
+        None => glint_core::evals::Label::Unlabeled,
+        Some(l) => glint_core::evals::Label::parse(l).ok_or(format!("label must be fail, pass or unlabeled, not `{l}`"))?,
+    };
+    let dataset = a.dataset.trim().to_owned();
+    let (added, skipped) = hub.eval_add(dataset.clone(), a.ids, label, a.note.map(|n| clip(&n, 2000))).await.map_err(store_err)?;
+    let mut out = format!("Saved {added} case(s) to {dataset}.");
+    if added > 0 {
+        let total = hub.eval_list(dataset.clone(), None).await.map_err(store_err)?.len();
+        out.push_str(&format!(" It has {total} now. Export: `glint eval export {dataset}`; replay: `glint eval replay {dataset} --model <model>`."));
+    }
+    for s in skipped {
+        out.push_str(&format!("\nSkipped: {s}"));
+    }
+    Ok(out)
+}
+
+#[derive(Deserialize)]
+struct EvalListArgs {
+    dataset: Option<String>,
+    project: Option<String>,
+}
+
+async fn eval_list(hub: &Hub, a: EvalListArgs) -> Result<String, String> {
+    let project = a.project.filter(|p| !p.is_empty() && p != "*");
+    let Some(dataset) = a.dataset.filter(|d| !d.is_empty()) else {
+        let ds = hub.eval_datasets(project).await.map_err(store_err)?;
+        if ds.is_empty() {
+            return Ok("No eval datasets yet. Find candidates with glint_eval_candidates, save them with glint_eval_add.".into());
+        }
+        let mut out = String::from("Datasets (cases · fail · pass · last added):\n");
+        for d in ds {
+            out.push_str(&format!("- {} · {} · {} · {} · {}\n", d.dataset, d.cases, d.fail, d.pass, d.last.get(..19).unwrap_or(&d.last)));
+        }
+        return Ok(out);
+    };
+    let cases = hub.eval_list(dataset.clone(), project).await.map_err(store_err)?;
+    if cases.is_empty() {
+        return Ok(format!("Dataset {dataset} has no cases."));
+    }
+    let mut out = format!("Dataset {dataset}: {} cases\n", cases.len());
+    for c in &cases {
+        let model = c.input.get("model").and_then(Value::as_str).unwrap_or("?");
+        let user = c
+            .input
+            .get("messages")
+            .and_then(Value::as_array)
+            .and_then(|m| m.iter().rev().find(|x| x.get("role").and_then(Value::as_str) == Some("user")))
+            .map(crate::project::message_text)
+            .unwrap_or_default();
+        let answer = c.reference.as_ref().map_or_else(String::new, |r| match r.get("error").and_then(Value::as_str) {
+            Some(e) => format!("ERROR {e}"),
+            None => r.get("output").and_then(Value::as_array).and_then(|m| m.first()).map(crate::project::message_text).unwrap_or_default(),
+        });
+        out.push_str(&format!("{} [{}] {model} — {} ⇒ {}", c.id, c.label.as_str(), clip(&user, 100), clip(&answer, 80)));
+        if let Some(n) = &c.note {
+            out.push_str(&format!(" (note: {})", clip(n, 100)));
+        }
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+#[derive(Deserialize)]
+struct EvalExportArgs {
+    dataset: String,
+    max_chars: Option<usize>,
+}
+
+async fn eval_export(hub: &Hub, a: EvalExportArgs) -> Result<String, String> {
+    let max = a.max_chars.unwrap_or(20_000).clamp(500, 100_000);
+    let cases = hub.eval_list(a.dataset.clone(), None).await.map_err(store_err)?;
+    if cases.is_empty() {
+        return Ok(format!("Dataset {} has no cases.", a.dataset));
+    }
+    let mut out = String::new();
+    for (i, c) in cases.iter().enumerate() {
+        let l = c.export_line().to_string();
+        if out.len() + l.len() + 1 > max {
+            out.push_str(&format!(
+                "… {} of {} cases shown; `glint eval export {} -o {}.jsonl` writes them all.",
+                i,
+                cases.len(),
+                a.dataset,
+                a.dataset
+            ));
+            return Ok(out);
+        }
+        out.push_str(&l);
+        out.push('\n');
+    }
     Ok(out)
 }
