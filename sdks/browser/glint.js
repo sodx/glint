@@ -68,10 +68,27 @@
     return out;
   }
 
-  // The caller of glint(): the first frame outside this file.
-  function site() {
-    const f = frames(new Error().stack).find((x) => !/\/v1\/browser\.js/.test(x.file));
-    return f ? { file: f.file, line: f.line, col: f.col, fn: f.fn } : {};
+  // Functions that only pass a call on (a fetch wrapper, a logging helper) are skipped when they
+  // are named in data-origin-skip="ledgered,withRetry" (or window.GLINT_ORIGIN_SKIP, or
+  // GLINT_ORIGIN_SKIP for an Electron app), and so are library frames above the page's own code.
+  const skip = String((me && me.dataset.originSkip) || window.GLINT_ORIGIN_SKIP || (electron && electron.originSkip) || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const skipped = (f) => !!f.fn && (skip.includes(f.fn) || skip.includes(f.fn.split(".").pop()));
+
+  // The caller of glint(), a request or a log: the first frame outside this file, past skipped
+  // ones; `stack` keeps the next few callers for requests and logs.
+  function site(withStack) {
+    const all = frames(new Error().stack).filter((x) => !/\/v1\/browser\.js/.test(x.file));
+    let i = 0;
+    while (i < all.length - 1 && (skipped(all[i]) || (all[i].vendor && all.slice(i + 1).some((x) => !x.vendor)))) i++;
+    const f = all[i];
+    if (!f) return {};
+    const o = { file: f.file, line: f.line, col: f.col, fn: f.fn };
+    const rest = all.slice(i + 1, i + 6).map((x) => ({ file: x.file, line: x.line, fn: x.fn }));
+    if (withStack && rest.length) o.stack = rest;
+    return o;
   }
 
   const newId = () => (crypto.randomUUID ? crypto.randomUUID() : "b-" + Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -183,7 +200,7 @@
     console[level] = function (...args) {
       try {
         const msg = format(args);
-        send("core.log", { message: msg.slice(0, 4000) }, { level, label: `console.${level}` }, site());
+        send("core.log", { message: msg.slice(0, 4000) }, { level, label: `console.${level}` }, site(true));
       } catch {
         // ignore
       }
@@ -191,10 +208,11 @@
     };
   }
 
-  function request(method, url, status, ms, error) {
+  // `at` is taken when the request starts: once it settles, the caller is gone from the stack.
+  function request(at, method, url, status, ms, error) {
     const level = error || status >= 500 ? "error" : "warn";
     const what = error ? `failed: ${error}` : `→ ${status}`;
-    send("core.log", { message: `${method} ${url} ${what}`, fields: { method, url, status: status || null, duration_ms: Math.round(ms) } }, { level, label: "request" }, site());
+    send("core.log", { message: `${method} ${url} ${what}`, fields: { method, url, status: status || null, duration_ms: Math.round(ms) } }, { level, label: "request" }, at);
   }
 
   if (realFetch) {
@@ -203,13 +221,14 @@
       const method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
       const url = typeof input === "string" ? input : (input && input.url) || String(input);
       const t = performance.now();
+      const at = site(true);
       return realFetch(input, init).then(
         (res) => {
-          if (res.status >= 400) request(method, url, res.status, performance.now() - t);
+          if (res.status >= 400) request(at, method, url, res.status, performance.now() - t);
           return res;
         },
         (err) => {
-          request(method, url, 0, performance.now() - t, (err && err.message) || "network error");
+          request(at, method, url, 0, performance.now() - t, (err && err.message) || "network error");
           throw err;
         },
       );
@@ -226,9 +245,10 @@
       const info = this.__glint;
       if (info) {
         const t = performance.now();
+        const at = site(true);
         this.addEventListener("loadend", () => {
-          if (this.status === 0) request(info.method, info.url, 0, performance.now() - t, "network error");
-          else if (this.status >= 400) request(info.method, info.url, this.status, performance.now() - t);
+          if (this.status === 0) request(at, info.method, info.url, 0, performance.now() - t, "network error");
+          else if (this.status >= 400) request(at, info.method, info.url, this.status, performance.now() - t);
         });
       }
       return sendX.apply(this, args);

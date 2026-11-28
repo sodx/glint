@@ -169,7 +169,7 @@ function renderers(electron, ipcMain, app) {
       const answer = quiet(() => {
         const at = String(url || quiet(() => e.sender.getURL()) || "");
         if (!ownPage(at)) return null;
-        return { script, run: `js-${ulid()}`, label: `Electron renderer: ${pageName(at)}`, project: config.project || null };
+        return { script, run: `js-${ulid()}`, label: `Electron renderer: ${pageName(at)}`, project: config.project || null, originSkip: process.env.GLINT_ORIGIN_SKIP || "" };
       });
       e.returnValue = answer || null;
     }),

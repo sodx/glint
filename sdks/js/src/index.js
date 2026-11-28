@@ -145,12 +145,84 @@ function toPath(f) {
 
 const SDK_PATH = toPath(SDK_DIR);
 
-function callSite() {
-  const frames = parseStack(new Error().stack);
-  return frames.find((f) => !f.file.startsWith(SDK_PATH)) || {};
+// ---------------------------------------------------------------- choosing the frame
+
+/* An app that wraps fetch, http.request or a logger in a function that only passes its arguments
+   on (a request ledger, a retry or auth helper, a test double) would otherwise put every event on
+   that wrapper's line. Such frames are skipped: their source line hands the same arguments to
+   another function (`real.apply(this, args)`, `.call(this, …)`, `Reflect.apply(…)`, `fn(...args)`),
+   or the function is named in GLINT_ORIGIN_SKIP (comma separated: `ledgered,withRetry`). The
+   frames below the chosen one are kept in origin.stack, so callers across modules stay visible. */
+const FORWARDS = /\.(?:apply|call)\s*\(\s*(?:this|null|undefined|\w+)\s*[,)]|\bReflect\.apply\s*\(|\(\s*\.\.\.\s*(?:args|arguments|rest|params|a)\s*\)|\(\s*this\s*,\s*arguments\s*\)/;
+const STACK_KEEP = 5;
+const sources = new Map();
+let nodeFs = null;
+try {
+  if (typeof process !== "undefined" && typeof process.getBuiltinModule === "function") nodeFs = process.getBuiltinModule("node:fs");
+} catch {
+  // no fs: names only
 }
 
-function origin() {
+function skipNames() {
+  const v = env("GLINT_ORIGIN_SKIP") || "";
+  return v ? v.split(",").map((x) => x.trim()).filter(Boolean) : [];
+}
+
+/** The source line of a frame, from a small cache; null when it cannot be read. */
+function sourceLine(file, line) {
+  if (!nodeFs || !file || !file.startsWith("/") || !line) return null;
+  let lines = sources.get(file);
+  if (lines === undefined) {
+    lines = null;
+    try {
+      if (nodeFs.statSync(file).size < 2_000_000) lines = nodeFs.readFileSync(file, "utf8").split("\n");
+    } catch {
+      // gone, or not a file
+    }
+    if (sources.size > 300) sources.clear();
+    sources.set(file, lines);
+  }
+  return lines ? lines[line - 1] || null : null;
+}
+
+/** Whether a frame only passes its call on: its function is named in GLINT_ORIGIN_SKIP, or its
+    line forwards the arguments it got. */
+export function forwards(frame, names = skipNames(), read = sourceLine) {
+  const fn = frame.fn || "";
+  const short = fn.split(".").pop().replace(/^async /, "");
+  if (names.length && (names.includes(fn) || names.includes(short))) return true;
+  const src = read(frame.file, frame.line);
+  return !!src && FORWARDS.test(src);
+}
+
+/** Picks the frame an event belongs to among candidates (outermost last): the first one that does
+    not just forward its call, never skipping the last candidate. With the callers after it. */
+export function pickFrame(frames, names = skipNames(), read = sourceLine) {
+  let i = 0;
+  while (i < frames.length - 1 && forwards(frames[i], names, read)) i++;
+  const f = frames[i];
+  if (!f) return {};
+  const site = { file: f.file, line: f.line, col: f.col, fn: f.fn };
+  const rest = frames.slice(i + 1, i + 1 + STACK_KEEP).map((x) => ({ file: x.file, line: x.line, fn: x.fn }));
+  if (rest.length) site.stack = rest;
+  return site;
+}
+
+const isShim = (f) => f.includes("/sdks/global/") || f.endsWith("global.mjs");
+
+/** Where glint() was called: the first frame outside the SDK and the wrappers that forward to it. */
+function callSite() {
+  return pickFrame(parseStack(new Error().stack).filter((f) => f.file && !f.file.startsWith(SDK_PATH) && !isShim(f.file)));
+}
+
+/** The app's own code an event came from (frameworks: requests, SQL, logs): outside node_modules,
+    Node itself and Glint, past wrappers that only forward. */
+function appSite(stack = new Error().stack) {
+  const frames = parseStack(stack).filter((x) => x.file && !x.vendor && !x.file.startsWith(SDK_PATH) && !x.file.startsWith("node:") && !isShim(x.file));
+  return pickFrame(frames);
+}
+
+function origin(withStack) {
   const site = callSite();
   const o = { lang: "js", sdk: SDK };
   if (typeof process !== "undefined" && process.versions && process.versions.node) {
@@ -170,6 +242,7 @@ function origin() {
   if (site.line) o.line = site.line;
   if (site.col) o.col = site.col;
   if (site.fn) o.fn = site.fn;
+  if (withStack && site.stack) o.stack = site.stack;
   return o;
 }
 
@@ -347,9 +420,9 @@ function emit(kind, payload, meta, fixedId, site) {
   if (!config.enabled) return null;
   try {
     const id = fixedId || ulid();
-    const o = origin();
+    const o = origin(kind === "core.log");
     if (site) {
-      for (const k of ["file", "line", "col", "fn"]) delete o[k];
+      for (const k of ["file", "line", "col", "fn", "stack"]) delete o[k];
       Object.assign(o, site);
     }
     const e = { id, ts: new Date().toISOString(), run: current().run || RUN, kind, payload, origin: o };
@@ -545,6 +618,7 @@ export const internal = {
   config,
   forward,
   uncaught,
+  appSite,
   ulid,
   emit,
   current,

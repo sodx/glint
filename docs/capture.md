@@ -34,6 +34,24 @@ and notices such as "Updating failed" arrive with the reason. `Glint\WordPress` 
 `user()`, `query()`, `hooks('save_post')`, `template()`, `conditionals()`, `options()` and
 `queries()` for code. A production site is left alone, and `GLINT_WP` chooses what to report.
 
+## Where an event comes from
+
+Every event names the line of your code it came from (`origin.file`, `line`, `fn`). The SDKs skip
+their own frames and, for requests, SQL and logs, the frames of libraries and of Node itself. Apps
+often wrap `fetch`, `http.request` or a logger in a function that only passes its arguments on: a
+request ledger, a retry or auth helper, a test double. That wrapper is not where a request comes
+from, so the Node SDK skips a frame whose line hands its arguments to another function
+(`real.apply(this, args)`, `.call(this, …)`, `Reflect.apply(…)`, `fn(...args)`) and takes the
+caller instead. Requests and logs also keep the next five callers in `origin.stack`, so a call that
+passes through several modules stays traceable.
+
+A wrapper the heuristic misses can be named: `GLINT_ORIGIN_SKIP=ledgered,withRetry` skips frames of
+functions with those names (a method matches by its own name too). The browser script cannot read
+source lines, so there only names count: `data-origin-skip="ledgered"` on its tag, or
+`window.GLINT_ORIGIN_SKIP`; in an Electron app the main process passes `GLINT_ORIGIN_SKIP` on to the
+renderers. The browser script also skips library frames above the page's own code, and takes a
+request's line when the request starts.
+
 ## Electron
 
 An Electron app in development reports like any Node program and its pages like a dev web page,
@@ -79,7 +97,9 @@ glint run --timeout 30 -- npx electron-vite dev
   problem with its process and line. The exit status is the program's own when it failed, else 1
   when a failure was recorded, else 0.
 
-`glint run` works for any command (it loads the Node shim when `NODE_OPTIONS` lacks it). Hidden
+`glint run` works for any command and needs no `glint install`: it gives the command Glint in PHP,
+Python and Node from the copy of the SDKs inside `glint` (see "Try it on one project first" in
+[INSTALL.md](INSTALL.md)). Hidden
 pages still run their scripts, though a hidden window does not paint, so `requestAnimationFrame`
 may not fire.
 

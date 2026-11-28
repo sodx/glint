@@ -16,6 +16,7 @@
       run: init.run,
       label: init.label,
       project: init.project,
+      originSkip: init.originSkip,
       send: (body) => {
         try {
           ipcRenderer.send("glint:events", String(body));

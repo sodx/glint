@@ -220,6 +220,47 @@ fn a_node_uncaught_error_points_at_the_line_that_threw() {
     let _ = std::fs::remove_dir_all(shim);
 }
 
+/// A wrapper around fetch that only passes its arguments on (a request ledger) is not where a
+/// request comes from: the caller is, with the frames below it kept in origin.stack. Functions
+/// named in GLINT_ORIGIN_SKIP are skipped too.
+#[test]
+fn a_node_request_through_a_forwarding_wrapper_points_at_its_caller() {
+    if !has("node") {
+        eprintln!("skipping: node not installed");
+        return;
+    }
+    let (url, got) = collector();
+    let shim = global_shim("wrapper");
+    let import = format!("file://{}", shim.join("global.mjs").display());
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    std::fs::write(shim.join("ledger.mjs"), "const real = globalThis.fetch;\nfunction note(a) { globalThis.seen = a[0]; }\nglobalThis.fetch = function ledgered(...args) { note(args); return real.apply(this, args); };\n").unwrap();
+    std::fs::write(shim.join("retry.mjs"), "export function withRetry(url) {\n  const u = url;\n  return fetch(u);\n}\n").unwrap();
+    std::fs::write(
+        shim.join("app.mjs"),
+        format!("import \"./ledger.mjs\";\nimport {{ withRetry }} from \"./retry.mjs\";\nasync function loadOrders() {{\n  await fetch(\"http://127.0.0.1:{closed}/orders\").catch(() => {{}});\n}}\nawait loadOrders();\nawait withRetry(\"http://127.0.0.1:{closed}/retry\").catch(() => {{}});\n"),
+    )
+    .unwrap();
+    let out = Command::new("node")
+        .args(["--import", &import, shim.join("app.mjs").to_str().unwrap()])
+        .env("GLINT_URL", &url)
+        .env("GLINT_ORIGIN_SKIP", "withRetry")
+        .env("NODE_OPTIONS", "")
+        .env_remove("GLINT_ENABLED")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let all = events(&got);
+    let req = |path: &str| all.iter().find(|e| e["kind"] == "http.request" && e["payload"]["url"].as_str().is_some_and(|u| u.ends_with(path))).unwrap_or_else(|| panic!("{all:?}")).clone();
+    let orders = req("/orders");
+    assert!(orders["origin"]["file"].as_str().unwrap().ends_with("app.mjs"), "{orders}");
+    assert_eq!(orders["origin"]["line"], 4, "{orders}");
+    assert_eq!(orders["origin"]["stack"][0]["line"], 6, "{orders}");
+    let retry = req("/retry");
+    assert!(retry["origin"]["file"].as_str().unwrap().ends_with("app.mjs"), "{retry}");
+    assert_eq!(retry["origin"]["line"], 7, "{retry}");
+    let _ = std::fs::remove_dir_all(shim);
+}
+
 /// Every event the collector got, from JSON arrays, objects and NDJSON alike.
 fn events(got: &std::sync::Mutex<Vec<String>>) -> Vec<serde_json::Value> {
     let mut out = Vec::new();
