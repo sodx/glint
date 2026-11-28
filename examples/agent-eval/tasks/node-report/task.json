@@ -1,0 +1,6 @@
+{
+  "prompt": "`node report.mjs` prints the monthly sales report. Finance says the EU total for March is wrong (far too high) while the US and UK totals are right. Find the cause and fix it. Do not edit the files in data/.",
+  "needs": ["node"],
+  "check": ["node", "check.mjs"],
+  "graph": true
+}

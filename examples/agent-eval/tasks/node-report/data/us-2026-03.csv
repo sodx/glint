@@ -1,0 +1,5 @@
+order_id,total_usd,status
+U-100,120.00,paid
+U-101,"1,045.50",paid
+U-102,19.99,refunded
+U-103,80.25,paid

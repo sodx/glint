@@ -1,0 +1,8 @@
+[
+  {"source": "stripe", "id": "ch_1", "customer_email": "Ann@Example.com", "amount": 1250, "currency": "eur", "description": "Order 1001"},
+  {"source": "paypal", "txn_id": "PP-7", "payer": {"email": "bob@example.com"}, "gross": {"value": "40.00", "currency_code": "USD"}, "memo": "Order 1002"},
+  {"source": "bank", "end_to_end_id": "E2E-31", "debtor_name": "ACME Ltd.", "amount": "1,200.00", "ccy": "EUR", "remittance": "INV 1003"},
+  {"source": "stripe", "id": "ch_2", "customer_email": "cy@example.com", "amount": 999, "currency": "gbp", "description": "Order 1004"},
+  {"source": "bank", "end_to_end_id": "E2E-32", "debtor_name": "Bäckerei Ott", "amount": "88.10", "ccy": "EUR", "remittance": "INV 1005"},
+  {"source": "paypal", "txn_id": "PP-8", "payer": {"email": "dee@example.com"}, "gross": {"value": "15.5", "currency_code": "GBP"}, "memo": ""}
+]

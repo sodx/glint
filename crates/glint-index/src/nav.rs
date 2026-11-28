@@ -375,19 +375,68 @@ pub fn render(a: &GraphAnswer) -> String {
         }
     }
     if let Some(ms) = &a.symbol {
-        for m in ms {
+        for m in ms.iter().take(FULL_MATCHES) {
             t.push_str(&format!("{} {}:{}{}\n", m.name, m.file, m.line, if m.failures > 0 { format!(" failed {}×", m.failures) } else { String::new() }));
             t.push_str(&format!("  Callers ({}):\n", m.callers.len()));
-            for l in &m.callers {
-                t.push_str(&format!("    {}{}\n", "  ".repeat(l.depth.saturating_sub(1)), link_text(l)));
-            }
+            links_text(&mut t, &m.callers);
             t.push_str(&format!("  Callees ({}):\n", m.callees.len()));
-            for l in &m.callees {
-                t.push_str(&format!("    {}{}\n", "  ".repeat(l.depth.saturating_sub(1)), link_text(l)));
+            links_text(&mut t, &m.callees);
+        }
+        if ms.len() > FULL_MATCHES {
+            t.push_str(&format!("{} more definitions with this name (pass file=<path> for one of them):\n", ms.len() - FULL_MATCHES));
+            for m in &ms[FULL_MATCHES..] {
+                t.push_str(&format!(
+                    "  {} {}:{}{} ← {} · → {}\n",
+                    m.name,
+                    m.file,
+                    m.line,
+                    if m.failures > 0 { format!(" failed {}×", m.failures) } else { String::new() },
+                    m.callers.len(),
+                    m.callees.len()
+                ));
             }
         }
     }
     t
+}
+
+/// Definitions of a symbol shown with their callers and callees; the rest get one line each.
+/// A name such as `main` or `new` matches many definitions, and listing every one in full cost an
+/// agent thousands of tokens (docs/benchmarks/mcp.md).
+const FULL_MATCHES: usize = 3;
+
+/// One line per link, except that the candidates of an ambiguous call (the same name at the same
+/// depth, several definitions) share one line: `exit ×2 (ambiguous): a.rs:88, b.rs:95`.
+fn links_text(t: &mut String, links: &[Link]) {
+    let mut done = vec![false; links.len()];
+    for (i, l) in links.iter().enumerate() {
+        if done[i] {
+            continue;
+        }
+        let indent = "  ".repeat(l.depth.saturating_sub(1));
+        let same: Vec<usize> = if l.ambiguous {
+            (i..links.len()).filter(|&j| !done[j] && links[j].ambiguous && links[j].depth == l.depth && links[j].name == l.name).collect()
+        } else {
+            vec![i]
+        };
+        for &j in &same {
+            done[j] = true;
+        }
+        if same.len() < 2 {
+            t.push_str(&format!("    {indent}{}\n", link_text(l)));
+            continue;
+        }
+        let failed: u32 = same.iter().map(|&j| links[j].failures).sum();
+        let at: Vec<String> = same.iter().take(3).map(|&j| format!("{}:{}", links[j].file, links[j].line)).collect();
+        let more = if same.len() > 3 { format!(", +{} more", same.len() - 3) } else { String::new() };
+        t.push_str(&format!(
+            "    {indent}{} ×{} (ambiguous){}: {}{more}\n",
+            l.name.as_deref().unwrap_or("<top level>"),
+            same.len(),
+            if failed > 0 { format!(" [failed {failed}×]") } else { String::new() },
+            at.join(", ")
+        ));
+    }
 }
 
 fn plural_fn(n: u32) -> String {
