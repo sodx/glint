@@ -14,15 +14,15 @@ try:
 except Exception as e:
     print(f"no ledger: {e}")
     sys.exit(1)
-bad = 0
+missing = wrong = 0
 for w in want:
     e = got.get(w["ref"])
     if e is None:
-        print(f"{w['ref']} ({w['source']}): not posted")
-        bad += 1
+        missing += 1
     elif (e["account"], e["currency"], e["amount"], e["amount_base"]) != (w["account"], w["currency"], w["amount"], w["amount"] * RATES[w["currency"]] // 1_000_000):
-        print(f"{w['ref']} ({w['source']}): posted wrong: account {e['account']!r}, currency {e['currency']!r}")
-        bad += 1
-if out.stdout.strip() != f"posted {len(want)}, rejected 0":
-    bad += 1
-sys.exit(1 if bad else 0)
+        wrong += 1
+# Counts only: which rows fail is for the program to tell.
+if missing or wrong:
+    print(f"{missing} transactions not posted, {wrong} posted with a wrong account, currency or amount")
+ok = not missing and not wrong and out.stdout.strip() == f"posted {len(want)}, rejected 0"
+sys.exit(0 if ok else 1)
