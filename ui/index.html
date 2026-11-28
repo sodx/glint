@@ -1712,6 +1712,12 @@ function runTitle(id) {
   if ((m = id.match(/^(js|python|php)-/))) return { js: "Node", python: "Python", php: "PHP" }[m[1]] + " process";
   if (id === "default") return "Default run";
   if (id === "mcp") return "Agent notes";
+  // `glint run`, test runs and Electron processes name themselves (`node:test cart.test.js: 2
+  // failed, 1 passed`, `Electron main`); a bare id is the last resort.
+  const named = S.runInfo.get(id);
+  // A test run's name carries its counts after ": ", which the row shows anyway.
+  if (named?.name) return clip(named.kind === "test" ? named.name.split(": ")[0] : named.name, 60);
+  if (named?.head) return clip(named.head, 60);
   return id;
 }
 

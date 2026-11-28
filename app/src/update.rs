@@ -267,6 +267,11 @@ pub fn sync_tools() {
         }
         eprintln!("glint: updated ~/.glint/bin from {have} to {VERSION}");
     }
+    // The SDK copies that PHP, Python and Node load (~/.glint/sdk) follow the app too; the CLI
+    // keeps a version stamp there, so this costs nothing once they match.
+    if new_cli.is_file() {
+        let _ = Command::new(&new_cli).arg("sync-sdk").stdin(Stdio::null()).stdout(Stdio::null()).status();
+    }
 
     let running = crate::get("/v1/info").and_then(|i| i["version"].as_str().map(str::to_owned));
     if let Some(have) = running.filter(|h| older(h, VERSION)) {

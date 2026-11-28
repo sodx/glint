@@ -283,6 +283,49 @@ pub(crate) fn write(a: &Args, path: &Path, contents: &str) -> Result<(), String>
     })
 }
 
+/// After an update: rewrite the SDK copies an earlier `glint install` left in ~/.glint/sdk with this
+/// version's files, so the shims PHP, Python and Node already load stay in step with glintd.
+/// Without it a Mac that updated the app kept the SDK of the day it was set up. Only folders that
+/// exist are touched; shell profiles, ini files and agent hooks are left alone. A `VERSION` stamp
+/// makes a second call free. Returns the languages it rewrote.
+pub fn refresh_sdk(home: &Path) -> Result<Vec<&'static str>, String> {
+    let sdk = home.join(".glint/sdk");
+    let stamp = sdk.join("VERSION");
+    let version = env!("CARGO_PKG_VERSION");
+    if fs::read_to_string(&stamp).ok().as_deref().map(str::trim) == Some(version) {
+        return Ok(vec![]);
+    }
+    let put = |path: &Path, body: &str| -> Result<(), String> {
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+        // Programs may be loading the old file right now: write aside, then swap.
+        let tmp = path.with_extension("glint-new");
+        fs::write(&tmp, body).and_then(|()| fs::rename(&tmp, path)).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("{}: {e}", path.display())
+        })
+    };
+    let mut done = vec![];
+    for (name, files, strip) in [("php", PHP, "php/"), ("python", PYTHON, "python/"), ("js", JS, "js/")] {
+        let dest = sdk.join(name);
+        if !dest.is_dir() {
+            continue;
+        }
+        for (rel, body) in files {
+            put(&dest.join(rel.strip_prefix(strip).unwrap_or(rel)), body)?;
+        }
+        if name == "js" {
+            put(&dest.join("global.mjs"), include_str!("../../../sdks/global/global.mjs"))?;
+        }
+        done.push(name);
+    }
+    if !done.is_empty() {
+        put(&stamp, &format!("{version}\n"))?;
+    }
+    Ok(done)
+}
+
 fn write_sdk(a: &Args, files: &[(&str, &str)], strip: &str, dest: &Path) -> Result<(), String> {
     for (rel, body) in files {
         let rel = rel.strip_prefix(strip).unwrap_or(rel);
@@ -1322,6 +1365,23 @@ fn doctor_service(a: &Args, answering_pid: Option<u64>) -> Step {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An app update rewrites an old SDK copy (0.1.0 had no tests.js or locals.js), leaves a
+    /// language that was never installed alone, and does nothing the second time.
+    #[test]
+    fn refresh_sdk_brings_an_old_copy_up_to_date() {
+        let home = std::env::temp_dir().join(format!("glint-refresh-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let js = home.join(".glint/sdk/js");
+        fs::create_dir_all(js.join("src")).unwrap();
+        fs::write(js.join("src/index.js"), "// 0.1.0").unwrap();
+        assert_eq!(refresh_sdk(&home).unwrap(), vec!["js"]);
+        assert!(js.join("src/tests.js").is_file() && js.join("src/locals.js").is_file() && js.join("global.mjs").is_file());
+        assert_ne!(fs::read_to_string(js.join("src/index.js")).unwrap(), "// 0.1.0");
+        assert!(!home.join(".glint/sdk/python").exists() && !home.join(".glint/sdk/php").exists());
+        assert!(refresh_sdk(&home).unwrap().is_empty());
+        let _ = fs::remove_dir_all(&home);
+    }
 
     /// Every file the installed JS SDK loads (a relative import, the Electron preload, the browser
     /// script) is one `glint install` writes: a missing one silently turns the Node shim off.

@@ -204,6 +204,9 @@ enum Command {
         #[arg(long, default_value_t = 23601)]
         port: u16,
     },
+    /// Bring the SDK copies in ~/.glint/sdk up to this version (the app runs it after an update).
+    #[command(hide = true)]
+    SyncSdk,
     /// Check that glintd is reachable and glint() is available in each language.
     Doctor {
         /// Also print the result as one machine-readable line, `GLINT_JSON:[…]`.
@@ -624,6 +627,20 @@ fn main() -> ExitCode {
         }
         Command::Docker { run, devcontainer, ssh, lang, app_dir, dir, project } => docker_cmd(&cli.url, run, devcontainer, ssh, lang, app_dir, dir, project),
         Command::Devices { action, port } => devices_cmd(&cli.url, &action, port),
+        Command::SyncSdk => {
+            let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+            return match install::refresh_sdk(&home) {
+                Ok(done) if done.is_empty() => ExitCode::SUCCESS,
+                Ok(done) => {
+                    eprintln!("glint: SDK in ~/.glint/sdk updated to {} ({})", env!("CARGO_PKG_VERSION"), done.join(", "));
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("glint: could not update the SDK: {e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         Command::Doctor { json } => Setup { only: vec![], dry_run: false, php_ini_dir: None, shell_profile: None, json }
             .args(&cli.url)
             .and_then(|a| setup(&install::doctor(&a, &cli.url), false, "", json)),
