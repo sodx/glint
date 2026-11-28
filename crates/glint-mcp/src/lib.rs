@@ -29,21 +29,21 @@ pub const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05
 /// checks) and in step with docs/agents.md ("What Glint sees") and the hook's lines.
 pub(crate) const INSTRUCTIONS: &str = "Glint records what programs on this machine did while they ran.\n\
 Recorded with no code, in development, after `glint install`: uncaught errors in PHP, Python and \
-Node with the stack and the failing frame's values; requests that answered 5xx and failed outgoing \
+Node with the stack and the failing frame's values; 5xx responses and failed outgoing \
 HTTP calls; SQL; errors logged through Python logging, Laravel's Log or Node's console.error; \
-browser errors of a dev page that loads <script src=\"http://127.0.0.1:23600/v1/browser.js\" \
-data-project=\"<project>\"></script>; Electron main and windows in development; LLM calls a program reports over OpenTelemetry.\n\
+browser errors of a dev page with <script src=\"http://127.0.0.1:23600/v1/browser.js\" \
+data-project=\"<project>\"></script>; Electron in development; LLM calls a program reports over OpenTelemetry.\n\
 Not seen: errors the app catches and writes only to its own log file; test failures printed as \
-text; production builds; processes started without Glint's shim (another machine, a container \
+text; production builds; processes started without Glint's shim (a container \
 without `glint docker`, NODE_OPTIONS cleared).\n\
 What to do:\n\
 - A program failed and Glint has it: glint_last_error (stack, values, what ran before); \
-glint_problems for what keeps failing; glint_callers when the cause may be in a caller.\n\
+glint_problems for what keeps failing.\n\
 - Glint can't see a failure (the app catches it, a test prints it): add temporary glint() calls \
 where it matters (the catch block, the error logger, the failing assertion or its inputs), run, \
 read them with glint_wait_for or glint_problems, then remove every one and tell the user. Same for \
 a value: one temporary glint(value).\n\
-- To run a program or Electron app hidden, with Glint for that command only: `glint run --timeout 20 -- npm start`.\n\
+- Electron app hidden: `glint run --timeout 20 -- npm start`.\n\
 Do not: call the tools before anything ran; add Glint to production code; keep a glint() call or \
 wire Glint in for good (a logger hook, `glint pipe`) without the user's OK.\n\
 Tools read this agent's project; glint_events id=<id> gives one event in full.";
