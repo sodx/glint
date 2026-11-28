@@ -8,7 +8,6 @@
 <p align="center">
   <a href="https://github.com/sodx/glint-releases/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/sodx/glint-releases?label=release&color=a8d62a&labelColor=181a21"></a>
   <img alt="macOS app, Linux CLI" src="https://img.shields.io/badge/macOS%20app-Linux%20CLI-181a21?labelColor=181a21">
-  <img alt="PHP, Python, Node, browser, Electron, React Native" src="https://img.shields.io/badge/PHP%20%C2%B7%20Python%20%C2%B7%20Node%20%C2%B7%20browser%20%C2%B7%20Electron%20%C2%B7%20React%20Native-181a21?labelColor=181a21">
   <img alt="MCP" src="https://img.shields.io/badge/MCP-Claude%20Code%20%C2%B7%20Cursor%20%C2%B7%20Codex-181a21?labelColor=181a21">
   <a href="#license"><img alt="License: MIT or Apache-2.0" src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-181a21?labelColor=181a21"></a>
 </p>
@@ -86,6 +85,54 @@ answer = glint.pause("check the discount before charging")         # waits until
   the phones listener.
   [More](docs/capture.md#react-native-and-expo)
 - Passwords, tokens and keys are replaced before anything is stored. [More](docs/secrets.md)
+
+## Works with
+
+**Languages**<br>
+<a href="docs/capture.md"><img alt="PHP" src="https://img.shields.io/badge/PHP-181a21?style=flat&logo=php&logoColor=white"></a>
+<a href="docs/capture.md"><img alt="Python" src="https://img.shields.io/badge/Python-181a21?style=flat&logo=python&logoColor=white"></a>
+<a href="docs/capture.md"><img alt="Node.js" src="https://img.shields.io/badge/Node.js-181a21?style=flat&logo=nodedotjs&logoColor=white"></a>
+<a href="docs/capture.md"><img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-181a21?style=flat&logo=typescript&logoColor=white"></a>
+<a href="docs/capture.md"><img alt="Browser" src="https://img.shields.io/badge/Browser-181a21?style=flat&logo=googlechrome&logoColor=white"></a>
+<a href="docs/capture.md#electron"><img alt="Electron" src="https://img.shields.io/badge/Electron-181a21?style=flat&logo=electron&logoColor=white"></a>
+<a href="docs/capture.md#react-native-and-expo"><img alt="React Native" src="https://img.shields.io/badge/React%20Native-181a21?style=flat&logo=react&logoColor=white"></a>
+
+**Through OpenTelemetry**<br>
+<a href="docs/capture.md#any-language-through-opentelemetry"><img alt="Go" src="https://img.shields.io/badge/Go-181a21?style=flat&logo=go&logoColor=white"></a>
+<a href="docs/capture.md#any-language-through-opentelemetry"><img alt="Java" src="https://img.shields.io/badge/Java-181a21?style=flat&logo=openjdk&logoColor=white"></a>
+<a href="docs/capture.md#any-language-through-opentelemetry"><img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-181a21?style=flat&logo=kotlin&logoColor=white"></a>
+<a href="docs/capture.md#any-language-through-opentelemetry"><img alt=".NET" src="https://img.shields.io/badge/.NET-181a21?style=flat&logo=dotnet&logoColor=white"></a>
+<a href="docs/capture.md#any-language-through-opentelemetry"><img alt="Ruby" src="https://img.shields.io/badge/Ruby-181a21?style=flat&logo=ruby&logoColor=white"></a>
+<a href="docs/capture.md#any-language-through-opentelemetry"><img alt="Rust" src="https://img.shields.io/badge/Rust-181a21?style=flat&logo=rust&logoColor=white"></a>
+
+**Frameworks**<br>
+<a href="docs/capture.md#frameworks"><img alt="Laravel" src="https://img.shields.io/badge/Laravel-181a21?style=flat&logo=laravel&logoColor=white"></a>
+<a href="docs/capture.md#frameworks"><img alt="WordPress" src="https://img.shields.io/badge/WordPress-181a21?style=flat&logo=wordpress&logoColor=white"></a>
+<a href="docs/capture.md#frameworks"><img alt="Django" src="https://img.shields.io/badge/Django-181a21?style=flat&logo=django&logoColor=white"></a>
+<a href="docs/capture.md#frameworks"><img alt="Flask" src="https://img.shields.io/badge/Flask-181a21?style=flat&logo=flask&logoColor=white"></a>
+<a href="docs/capture.md#frameworks"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-181a21?style=flat&logo=fastapi&logoColor=white"></a>
+<a href="docs/capture.md#frameworks"><img alt="Express" src="https://img.shields.io/badge/Express-181a21?style=flat&logo=express&logoColor=white"></a>
+<a href="docs/capture.md#frameworks"><img alt="Next.js" src="https://img.shields.io/badge/Next.js-181a21?style=flat&logo=nextdotjs&logoColor=white"></a>
+<a href="docs/capture.md#frameworks"><img alt="Vite" src="https://img.shields.io/badge/Vite-181a21?style=flat&logo=vite&logoColor=white"></a>
+<a href="docs/capture.md#react-native-and-expo"><img alt="Expo" src="https://img.shields.io/badge/Expo-181a21?style=flat&logo=expo&logoColor=white"></a>
+
+**Test runners**<br>
+<a href="docs/capture.md"><img alt="pytest" src="https://img.shields.io/badge/pytest-181a21?style=flat&logo=pytest&logoColor=white"></a>
+<a href="docs/capture.md"><img alt="Jest" src="https://img.shields.io/badge/Jest-181a21?style=flat&logo=jest&logoColor=white"></a>
+<a href="docs/capture.md"><img alt="Vitest" src="https://img.shields.io/badge/Vitest-181a21?style=flat&logo=vitest&logoColor=white"></a>
+<a href="docs/capture.md"><img alt="Mocha" src="https://img.shields.io/badge/Mocha-181a21?style=flat&logo=mocha&logoColor=white"></a>
+<a href="docs/capture.md"><img alt="node --test" src="https://img.shields.io/badge/node%20----test-181a21?style=flat&logo=nodedotjs&logoColor=white"></a>
+<a href="docs/capture.md"><img alt="PHPUnit" src="https://img.shields.io/badge/PHPUnit-181a21?style=flat&logo=php&logoColor=white"></a>
+
+**Coding agents**<br>
+<a href="docs/agents.md"><img alt="Claude Code" src="https://img.shields.io/badge/Claude%20Code-181a21?style=flat&logo=claude&logoColor=white"></a>
+<a href="docs/agents.md"><img alt="Cursor" src="https://img.shields.io/badge/Cursor-181a21?style=flat"></a>
+<a href="docs/agents.md"><img alt="VS Code" src="https://img.shields.io/badge/VS%20Code-181a21?style=flat"></a>
+<a href="docs/agents.md"><img alt="Windsurf" src="https://img.shields.io/badge/Windsurf-181a21?style=flat"></a>
+<a href="docs/agents.md"><img alt="Gemini CLI" src="https://img.shields.io/badge/Gemini%20CLI-181a21?style=flat&logo=googlegemini&logoColor=white"></a>
+<a href="docs/agents.md"><img alt="Codex" src="https://img.shields.io/badge/Codex-181a21?style=flat&logo=openai&logoColor=white"></a>
+
+The logos are trademarks of their owners and only name what Glint works with.
 
 ## Coding agents
 

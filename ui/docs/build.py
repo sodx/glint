@@ -328,8 +328,17 @@ curl -s localhost:23600/v1/events \\
 ]
 
 
+# The language marks of the window's sprite (ui/tech_icons.py); http has none.
+TAB_MARKS = {"php": "php", "python": "python", "node": "node", "browser": "chrome"}
+
+
+def tab_mark(k):
+    m = TAB_MARKS.get(k)
+    return f'<svg class="ti" aria-hidden="true"><use href="#t-{m}"/></svg>' if m else ""
+
+
 def method_card(mid, title, desc, examples):
-    tabs = "".join(f'<button role="tab" data-tab="{k}">{n}</button>' for k, n in LANGS)
+    tabs = "".join(f'<button role="tab" data-tab="{k}">{tab_mark(k)}{n}</button>' for k, n in LANGS)
     panes = "".join(
         f'<div class="pane" data-pane="{k}"{"" if i == 0 else " hidden"}>{code(examples[k], "html" if (k == "browser" and examples[k].lstrip().startswith("<")) else CODE_LANG[k])}</div>'
         for i, (k, _) in enumerate(LANGS)
