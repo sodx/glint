@@ -448,3 +448,52 @@ async fn phones_listener_is_opt_in_token_bound_and_events_only() {
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     assert!(phone.post(&url).header("x-glint", "1").header("x-glint-token", &token).json(&event).send().await.is_err(), "stopped listening");
 }
+
+/// A plain OpenTelemetry exporter on the main port: no `X-Glint`, gzip, JSON.
+#[tokio::test]
+async fn otlp_exporters_reach_the_main_port_without_the_header() {
+    use std::io::Write;
+    let addr = start().await;
+    let plain = reqwest::Client::new();
+    let body = serde_json::to_vec(&json!({ "resourceSpans": [{
+        "resource": { "attributes": [
+            { "key": "service.name", "value": { "stringValue": "orders" } },
+            { "key": "telemetry.sdk.language", "value": { "stringValue": "go" } }
+        ]},
+        "scopeSpans": [{ "spans": [{
+            "traceId": "0af7651916cd43dd8448eb211c80319c", "spanId": "b7ad6b7169203331", "name": "GET /orders/{id}", "kind": 2,
+            "startTimeUnixNano": "1795770000000000000", "endTimeUnixNano": "1795770000120000000",
+            "attributes": [
+                { "key": "http.request.method", "value": { "stringValue": "GET" } },
+                { "key": "http.route", "value": { "stringValue": "/orders/{id}" } },
+                { "key": "http.response.status_code", "value": { "intValue": "500" } }
+            ],
+            "status": { "code": 2 }
+        }]}]
+    }]}))
+    .unwrap();
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    gz.write_all(&body).unwrap();
+    let zipped = gz.finish().unwrap();
+    let url = format!("http://{addr}/v1/traces");
+    let res = plain.post(&url).header("content-type", "application/json").header("content-encoding", "gzip").body(zipped).send().await.unwrap();
+    assert_eq!(res.status(), 200);
+    assert_eq!(res.text().await.unwrap(), "{}");
+
+    let runs: Value = client().get(format!("http://{addr}/v1/runs")).send().await.unwrap().json().await.unwrap();
+    let run = &runs["runs"][0];
+    assert_eq!((run["run"].as_str(), run["name"].as_str()), (Some("otel-0af7651916cd43dd8448eb211c80319c"), Some("GET /orders/{id} → 500")));
+    assert_eq!(run["project"], "orders");
+
+    // Metrics are acknowledged and dropped.
+    let m = plain.post(format!("http://{addr}/v1/metrics")).header("content-type", "application/x-protobuf").body(vec![]).send().await.unwrap();
+    assert_eq!(m.status(), 200);
+
+    // Never from a page: an Origin, a browser's Sec-Fetch header, or a content type a form can send.
+    let page = plain.post(&url).header("content-type", "application/json").header("origin", "http://localhost:5173").body(body.clone()).send().await.unwrap();
+    assert_eq!(page.status(), 403);
+    let fetch = plain.post(&url).header("content-type", "application/x-protobuf").header("sec-fetch-mode", "no-cors").body(vec![]).send().await.unwrap();
+    assert_eq!(fetch.status(), 403);
+    let form = plain.post(&url).header("content-type", "text/plain").body(body).send().await.unwrap();
+    assert_eq!(form.status(), 403);
+}

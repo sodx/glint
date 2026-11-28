@@ -21,6 +21,7 @@ glint-index.workspace = true
 glint-ingest.workspace = true
 glint-mcp.workspace = true
 axum.workspace = true
+flate2 = "1"
 chrono.workspace = true
 futures-util.workspace = true
 serde.workspace = true

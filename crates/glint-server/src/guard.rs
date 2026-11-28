@@ -119,15 +119,14 @@ pub async fn ingest_only(req: Request, next: Next) -> Response {
 /// refuses, so a request that carries it was not forged by a page.
 pub const HEADER: &str = "x-glint";
 
-/// Routes anyone on this machine may call without `X-Glint`: sending events (also OTLP on its own
-/// port), waiting for one's own pause (its id is known only to the program), the browser script,
+/// Routes anyone on this machine may call without `X-Glint`: sending events, waiting for one's own pause (its id is known only to the program), the browser script,
 /// the window's page, and `/mcp`. Coding agents call `/mcp` with no way to add a header, and a
 /// browser always sends `Origin` with a POST (Fetch standard), so a page cannot reach it unseen.
 fn open_route(method: &axum::http::Method, path: &str) -> bool {
     use axum::http::Method;
     let own_pause = path.strip_prefix("/v1/ctl/").is_some_and(|id| !id.is_empty() && !id.contains('/'));
     match *method {
-        Method::POST => matches!(path, "/v1/events" | "/v1/traces" | "/v1/logs" | "/mcp"),
+        Method::POST => matches!(path, "/v1/events" | "/mcp"),
         Method::GET | Method::HEAD => own_pause || matches!(path, "/" | "/gallery" | "/v1/browser.js" | "/mcp"),
         Method::DELETE => path == "/mcp",
         _ => false,
@@ -145,8 +144,30 @@ enum NoOrigin {
     NoHeader,
 }
 
-fn without_origin(method: &axum::http::Method, path: &str, headers: &axum::http::HeaderMap) -> NoOrigin {
-    if open_route(method, path) {
+/// The OTLP paths every OpenTelemetry SDK posts to.
+pub const OTLP_PATHS: [&str; 3] = ["/v1/traces", "/v1/logs", "/v1/metrics"];
+
+/// An OpenTelemetry exporter cannot send `X-Glint` unless someone sets
+/// `OTEL_EXPORTER_OTLP_HEADERS`, so OTLP is taken without it, but only when nothing about the
+/// request could come from a browser (PROTOCOL.md §9): a POST to an OTLP path, from this machine,
+/// with no `Origin` (checked before this) and no `Sec-Fetch-*` header (browsers add them to every
+/// request, also `<form>` posts and `no-cors` fetches), and an OTLP content type
+/// (`application/x-protobuf` or `application/json`; a page cannot send either cross-origin
+/// without a preflight, which is refused).
+fn otlp_from_a_program(method: &axum::http::Method, path: &str, headers: &axum::http::HeaderMap, peer: Option<std::net::IpAddr>) -> bool {
+    if *method != axum::http::Method::POST || !OTLP_PATHS.contains(&path) || peer.is_some_and(|ip| !ip.is_loopback()) {
+        return false;
+    }
+    if headers.keys().any(|k| k.as_str().starts_with("sec-fetch-")) {
+        return false;
+    }
+    let ct = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let base = ct.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    matches!(base.as_str(), "application/x-protobuf" | "application/protobuf" | "application/json")
+}
+
+fn without_origin(method: &axum::http::Method, path: &str, headers: &axum::http::HeaderMap, peer: Option<std::net::IpAddr>) -> NoOrigin {
+    if open_route(method, path) || otlp_from_a_program(method, path, headers, peer) {
         return NoOrigin::Serve;
     }
     // A dev page on localhost:5173 is same-site with 127.0.0.1:23600's `localhost` name, so
@@ -177,7 +198,10 @@ pub async fn check(State(allow): State<Allowlist>, req: Request, next: Next) -> 
     let Some(origin) = req.headers().get(header::ORIGIN).and_then(|o| o.to_str().ok()).map(str::to_owned) else {
         // No Origin: a program (curl, an SDK, the CLI, an agent), the window's own GETs, or a
         // page's `<img src>`. Programs that read or change anything send `X-Glint: 1`.
-        return match without_origin(req.method(), req.uri().path(), req.headers()) {
+        // Known on the real listeners (`serve` records the peer); tests that call the router
+        // directly have none.
+        let peer = req.extensions().get::<axum::extract::ConnectInfo<SocketAddr>>().map(|c| c.0.ip());
+        return match without_origin(req.method(), req.uri().path(), req.headers(), peer) {
             NoOrigin::Serve => next.run(req).await,
             NoOrigin::Foreign => (StatusCode::FORBIDDEN, "glint: request from another site refused").into_response(),
             NoOrigin::NoHeader => (StatusCode::FORBIDDEN, "glint: send the header `X-Glint: 1` with requests other than sending events (docs/PROTOCOL.md §1)").into_response(),
@@ -257,13 +281,13 @@ mod tests {
         let mut forged = img.clone();
         forged.insert(HEADER, HeaderValue::from_static("1"));
 
-        // Open to every program: events, the own pause, the page (and its gallery), the browser script, MCP, OTLP.
+        // Open to every program: events, the own pause, the page (and its gallery), the browser script, MCP.
         for (m, p) in [
             (Method::POST, "/v1/events"), (Method::GET, "/v1/ctl/p-42"), (Method::GET, "/"), (Method::GET, "/gallery"), (Method::POST, "/mcp"),
-            (Method::POST, "/v1/traces"), (Method::POST, "/v1/logs"), (Method::GET, "/v1/browser.js"),
+            (Method::GET, "/v1/browser.js"),
         ] {
-            assert_eq!(without_origin(&m, p, &none), NoOrigin::Serve, "{m} {p}");
-            assert_eq!(without_origin(&m, p, &img), NoOrigin::Serve, "{m} {p}");
+            assert_eq!(without_origin(&m, p, &none, None), NoOrigin::Serve, "{m} {p}");
+            assert_eq!(without_origin(&m, p, &img, None), NoOrigin::Serve, "{m} {p}");
         }
         // Everything else: the header, and never from another site.
         for (m, p) in [
@@ -272,12 +296,46 @@ mod tests {
             (Method::POST, "/v1/open"), (Method::POST, "/v1/ctl/p-42/resume"), (Method::GET, "/v1/ctl"), (Method::GET, "/v1/stream"),
             (Method::POST, "/v1/hooks/claude-code"), (Method::POST, "/v1/report"), (Method::GET, "/v1/ctl/"),
         ] {
-            assert_eq!(without_origin(&m, p, &none), NoOrigin::NoHeader, "{m} {p}");
-            assert_eq!(without_origin(&m, p, &glint), NoOrigin::Serve, "{m} {p}");
-            assert_eq!(without_origin(&m, p, &img), NoOrigin::Foreign, "{m} {p}");
-            assert_eq!(without_origin(&m, p, &img_same_site), NoOrigin::Foreign, "{m} {p}");
-            assert_eq!(without_origin(&m, p, &forged), NoOrigin::Foreign, "{m} {p}");
+            assert_eq!(without_origin(&m, p, &none, None), NoOrigin::NoHeader, "{m} {p}");
+            assert_eq!(without_origin(&m, p, &glint, None), NoOrigin::Serve, "{m} {p}");
+            assert_eq!(without_origin(&m, p, &img, None), NoOrigin::Foreign, "{m} {p}");
+            assert_eq!(without_origin(&m, p, &img_same_site, None), NoOrigin::Foreign, "{m} {p}");
+            assert_eq!(without_origin(&m, p, &forged, None), NoOrigin::Foreign, "{m} {p}");
         }
+    }
+
+    #[test]
+    fn otlp_without_the_header_only_from_a_program_on_this_machine() {
+        use axum::http::{HeaderMap, HeaderValue, Method};
+        let with = |pairs: &[(&'static str, &'static str)]| {
+            let mut h = HeaderMap::new();
+            for (k, v) in pairs {
+                h.insert(*k, HeaderValue::from_static(v));
+            }
+            h
+        };
+        let loopback = Some("127.0.0.1".parse().unwrap());
+        let protobuf = with(&[("content-type", "application/x-protobuf")]);
+        let json = with(&[("content-type", "application/json; charset=utf-8")]);
+        for p in OTLP_PATHS {
+            assert_eq!(without_origin(&Method::POST, p, &protobuf, loopback), NoOrigin::Serve, "{p}");
+            assert_eq!(without_origin(&Method::POST, p, &json, None), NoOrigin::Serve, "{p}");
+            // From another machine (a listener bound beyond loopback), a browser, or not OTLP: the header.
+            assert_eq!(without_origin(&Method::POST, p, &protobuf, Some("192.168.1.20".parse().unwrap())), NoOrigin::NoHeader, "{p}");
+            for browserish in [
+                with(&[("content-type", "application/x-protobuf"), ("sec-fetch-mode", "no-cors")]),
+                with(&[("content-type", "application/json"), ("sec-fetch-site", "same-origin")]),
+                with(&[("content-type", "text/plain")]),
+                with(&[("content-type", "application/x-www-form-urlencoded")]),
+                HeaderMap::new(),
+            ] {
+                assert_ne!(without_origin(&Method::POST, p, &browserish, loopback), NoOrigin::Serve, "{p} {browserish:?}");
+            }
+            assert_eq!(without_origin(&Method::GET, p, &protobuf, loopback), NoOrigin::NoHeader, "{p}");
+        }
+        // The header still works from anywhere the listener answers, never from another site.
+        let glint = with(&[("x-glint", "1"), ("content-type", "text/plain")]);
+        assert_eq!(without_origin(&Method::POST, "/v1/traces", &glint, None), NoOrigin::Serve);
     }
 
     #[test]

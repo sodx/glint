@@ -86,7 +86,8 @@ pub(crate) fn router_for(hub: Hub, allow: Allowlist, stop: watch::Receiver<bool>
         adapters: Arc::new(opts.adapters),
         admin: opts.admin,
     };
-    routes::router(state).layer(axum::middleware::from_fn_with_state(allow, guard::check))
+    let hub = state.hub.clone();
+    routes::router(state).merge(otlp::routes(hub)).layer(axum::middleware::from_fn_with_state(allow, guard::check))
 }
 
 /// Serves the native API and UI until `shutdown` resolves, then closes live streams so
@@ -101,7 +102,8 @@ pub async fn serve(
     let (stop_tx, stop_rx) = watch::channel(false);
     // The code index of a checkout that just failed is refreshed before an agent asks about it.
     tokio::spawn(glint_index::at::warm(hub.subscribe()));
-    axum::serve(listener, router(hub, addr, stop_rx, opts))
+    // The peer's address lets the guard take OTLP without `X-Glint` from this machine only.
+    axum::serve(listener, router(hub, addr, stop_rx, opts).into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(async move {
             shutdown.await;
             let _ = stop_tx.send(true);
@@ -129,14 +131,15 @@ pub async fn serve_remote(
         .await
 }
 
-/// Serves the OTLP/HTTP receiver (`docs/mappings/otlp.md`) until `shutdown` resolves.
+/// Serves the OTLP/HTTP receiver on the standard OTLP port (`docs/mappings/otlp.md`) until
+/// `shutdown` resolves. The same routes answer on the main listener.
 pub async fn serve_otlp(
     listener: TcpListener,
     hub: Hub,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> std::io::Result<()> {
     let addr = listener.local_addr()?;
-    let app = otlp::router(hub).layer(axum::middleware::from_fn_with_state(Allowlist::for_addr(addr), guard::check));
-    axum::serve(listener, app).with_graceful_shutdown(shutdown).await
+    let app = otlp::routes(hub).layer(axum::middleware::from_fn_with_state(Allowlist::for_addr(addr), guard::check));
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown).await
 }
 

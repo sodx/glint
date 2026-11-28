@@ -1,39 +1,114 @@
 //! Spans and log records → envelopes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use glint_protocol::{IncomingEnvelope, Level, Meta, Origin};
 use serde_json::{Map, Value, json};
 
-use super::decode::{LogRec, Span};
+use super::decode::{LogRec, Span, SpanEvent};
+use super::stack;
 use crate::agent::clip_value;
 
 const SPAN_KINDS: [&str; 6] = ["unspecified", "internal", "server", "client", "producer", "consumer"];
 
-pub fn span(s: &Span) -> Vec<IncomingEnvelope> {
+/// Spans of one export → envelopes. A whole batch at once, so an exception recorded on every span
+/// it passed through is kept once, and the root of a trace is sent after its children: a run is
+/// named by its last event, the request's root `core.measure`, like a framework run.
+pub fn spans(all: &[Span]) -> Vec<IncomingEnvelope> {
+    // Traces in this batch with a recorded exception: their spans' error status is that exception.
+    let with_exception: HashSet<&str> =
+        all.iter().filter(|s| s.events.iter().any(|e| e.name == "exception")).map(|s| s.trace_id.as_str()).collect();
+    let mut order: Vec<&Span> = all.iter().collect();
+    order.sort_by_key(|s| (s.parent.is_none(), s.end_ns));
+    let mut seen = HashSet::new();
     let mut out = Vec::new();
+    for s in order {
+        // Exceptions first: the span they were thrown in is "done" after them, as in a framework run.
+        let mut thrown: Vec<&SpanEvent> = s.events.iter().filter(|e| e.name == "exception").collect();
+        thrown.sort_by_key(|e| e.time_ns);
+        for ev in thrown {
+            let class = str_attr(&ev.attrs, &["exception.type"]).unwrap_or("Exception");
+            let message = str_attr(&ev.attrs, &["exception.message"]).unwrap_or("");
+            if !seen.insert((s.trace_id.clone(), class.to_owned(), message.to_owned())) {
+                continue;
+            }
+            out.push(exception(s, ev, class, message));
+        }
+        out.push(one(s, with_exception.contains(s.trace_id.as_str())));
+    }
+    out
+}
+
+fn exception(s: &Span, ev: &SpanEvent, class: &str, message: &str) -> IncomingEnvelope {
+    let stack = str_attr(&ev.attrs, &["exception.stacktrace"]);
+    let frames = stack.map(stack::frames).unwrap_or_default();
+    let mut p = json!({ "class": class, "message": message, "frames": frames, "stacktrace": stack });
+    if ev.attrs.get("exception.escaped") == Some(&Value::Bool(false)) {
+        p["context"] = json!({ "escaped": false });
+    }
+    let mut x = envelope(s, "core.exception", p);
+    x.ts = (ev.time_ns > 0).then(|| ts(ev.time_ns)).or(x.ts);
+    x.parent = Some(format!("otel-{}", s.span_id));
+    // Located where it was thrown: the first frame of the app's own code.
+    if let Some(f) = frames.iter().find(|f| f["vendor"] == false) {
+        x.origin.file = f["file"].as_str().map(str::to_owned);
+        x.origin.line = f["line"].as_u64().and_then(|l| u32::try_from(l).ok());
+        x.origin.function = f["fn"].as_str().map(str::to_owned);
+    }
+    x
+}
+
+/// One span → one envelope, by what it describes.
+fn one(s: &Span, trace_has_exception: bool) -> IncomingEnvelope {
     let a = &s.attrs;
     let is_gen_ai = a.keys().any(|k| {
         matches!(k.as_str(), "gen_ai.operation.name" | "gen_ai.system" | "gen_ai.provider.name" | "gen_ai.request.model")
     });
+    let http = Http::of(s);
+    // An error status is the failure when no exception tells more; the root of a request that
+    // failed always says so (a 5xx, or a job that failed), like a framework's root measure.
+    let failed = s.status_code == 2 || http.as_ref().is_some_and(|h| h.status >= 500 && s.kind == 2);
+    let error_level = |root: bool| (failed && (root || !trace_has_exception)).then_some(Level::Error);
     let (kind, payload, label, level) = if is_gen_ai {
         gen_ai(s)
     } else if let Some(sql) = str_attr(a, &["db.query.text", "db.statement"]) {
         let mut p = json!({ "sql": sql, "duration_ms": duration_ms(s) });
-        if let Some(sys) = str_attr(a, &["db.system.name", "db.system"]) {
-            p["conn"] = json!(sys);
+        put(&mut p, "conn", str_attr(a, &["db.system.name", "db.system"]).map(|c| json!(c)));
+        put(&mut p, "db", str_attr(a, &["db.namespace", "db.name"]).map(|c| json!(c)));
+        put(&mut p, "rows", a.get("db.response.returned_rows").or_else(|| a.get("db.rows_affected")).and_then(as_number));
+        if s.status_code == 2 {
+            p["error"] = json!(if s.status_message.is_empty() { "query failed" } else { &s.status_message });
         }
-        ("sql.query".to_owned(), p, None, error_level(s))
+        ("sql.query".to_owned(), p, None, (s.status_code == 2).then_some(Level::Error))
+    } else if let Some(h) = http.as_ref().filter(|h| s.kind == 3 && (h.status >= 400 || s.status_code == 2)) {
+        // An outgoing call that failed, as the framework integrations report one.
+        let mut p = json!({ "method": h.method, "url": h.url, "duration_ms": duration_ms(s) });
+        if h.status > 0 {
+            p["status"] = json!(h.status);
+        }
+        let error = str_attr(a, &["error.type"]).map(str::to_owned).or_else(|| (!s.status_message.is_empty()).then(|| s.status_message.clone()));
+        put(&mut p, "error", error.map(Value::String));
+        let level = if (400..500).contains(&h.status) { Level::Warn } else { Level::Error };
+        ("http.request".to_owned(), p, None, Some(level))
     } else {
+        let root = s.parent.is_none();
+        let name = http.as_ref().map_or_else(|| s.name.clone(), |h| h.name(s));
         let mut p = json!({
-            "name": s.name,
-            "kind": SPAN_KINDS.get(usize::try_from(s.kind).unwrap_or(0)).copied().unwrap_or("unspecified"),
+            "name": name,
             "duration_ms": duration_ms(s),
-            "status": match s.status_code { 1 => "ok", 2 => "error", _ => "unset" },
+            "span_kind": SPAN_KINDS.get(usize::try_from(s.kind).unwrap_or(0)).copied().unwrap_or("unspecified"),
         });
-        if !s.status_message.is_empty() {
-            p["status_message"] = json!(s.status_message);
+        if let Some(h) = &http {
+            p["method"] = json!(h.method);
+            put(&mut p, "url", (!h.url.is_empty()).then(|| json!(h.url)));
+            put(&mut p, "route", h.route.as_ref().map(|r| json!(r)));
+            if h.status > 0 {
+                p["status"] = json!(h.status);
+            }
+        }
+        if s.status_code == 2 {
+            p["error"] = json!(if s.status_message.is_empty() { "error" } else { &s.status_message });
         }
         let attrs: Map<String, Value> = a.iter().filter(|(k, _)| !k.starts_with("code.")).map(|(k, v)| (k.clone(), v.clone())).collect();
         if !attrs.is_empty() {
@@ -43,38 +118,160 @@ pub fn span(s: &Span) -> Vec<IncomingEnvelope> {
         if !events.is_empty() {
             p["events"] = clip_value(&Value::Array(events));
         }
-        ("core.span".to_owned(), p, Some(s.name.clone()), error_level(s))
+        let label = root.then(|| runtime_label(&s.resource));
+        ("core.measure".to_owned(), p, label, error_level(root))
     };
     let mut e = envelope(s, &kind, payload);
     e.id = Some(format!("otel-{}", s.span_id));
     e.meta = Meta { label, level, ..Meta::default() };
-    out.push(e);
+    e
+}
 
-    // Exceptions recorded on the span (`span.recordException`) are first-class events too.
-    for ev in s.events.iter().filter(|e| e.name == "exception") {
-        let stack = str_attr(&ev.attrs, &["exception.stacktrace"]);
-        let p = json!({
-            "class": str_attr(&ev.attrs, &["exception.type"]).unwrap_or("Exception"),
-            "message": str_attr(&ev.attrs, &["exception.message"]).unwrap_or(""),
-            "frames": stack.map(frames_from_text).unwrap_or_default(),
-            "stacktrace": stack,
+
+/// What an HTTP span says, in the current conventions or the older ones.
+struct Http {
+    method: String,
+    url: String,
+    route: Option<String>,
+    status: u64,
+}
+
+impl Http {
+    fn of(s: &Span) -> Option<Self> {
+        let a = &s.attrs;
+        let method = str_attr(a, &["http.request.method", "http.method"])?.to_owned();
+        let status = ["http.response.status_code", "http.status_code"].iter().find_map(|k| a.get(*k)).and_then(|v| match v {
+            Value::Number(n) => n.as_u64(),
+            Value::String(t) => t.parse().ok(),
+            _ => None,
         });
-        let mut x = envelope(s, "core.exception", p);
-        x.ts = Some(ts(ev.time_ns));
-        x.parent = Some(format!("otel-{}", s.span_id));
-        out.push(x);
+        let path = str_attr(a, &["url.path"]).map(|p| match str_attr(a, &["url.query"]) {
+            Some(q) => format!("{p}?{q}"),
+            None => p.to_owned(),
+        });
+        let url = str_attr(a, &["url.full", "http.url"])
+            .map(str::to_owned)
+            .or(path)
+            .or_else(|| str_attr(a, &["http.target"]).map(str::to_owned))
+            .unwrap_or_default();
+        Some(Self { method, url, route: str_attr(a, &["http.route"]).map(str::to_owned), status: status.unwrap_or(0) })
+    }
+
+    /// `GET /orders/{id} → 500` for a request; `GET api.example.com/v1/x → 200` for a call.
+    fn name(&self, s: &Span) -> String {
+        let target = if s.kind == 3 {
+            let u = self.url.split(['?', '#']).next().unwrap_or("");
+            u.split_once("://").map_or(u, |(_, rest)| rest).to_owned()
+        } else {
+            self.route.clone().unwrap_or_else(|| self.url.split(['?', '#']).next().unwrap_or("").to_owned())
+        };
+        let target = if target.is_empty() { s.name.clone() } else { target };
+        if self.status > 0 { format!("{} {target} → {}", self.method, self.status) } else { format!("{} {target}", self.method) }
+    }
+}
+
+/// The root measure's label: which runtime sent it, `Go (OpenTelemetry)`.
+fn runtime_label(resource: &Map<String, Value>) -> String {
+    let lang = match str_attr(resource, &["telemetry.sdk.language"]).unwrap_or("") {
+        "go" => "Go",
+        "java" => "Java",
+        "dotnet" => ".NET",
+        "ruby" => "Ruby",
+        "rust" => "Rust",
+        "python" => "Python",
+        "nodejs" => "Node",
+        "php" => "PHP",
+        "cpp" => "C++",
+        "erlang" => "Erlang",
+        "swift" => "Swift",
+        "webjs" => "Browser",
+        "" => return "OpenTelemetry".to_owned(),
+        other => return format!("{other} (OpenTelemetry)"),
+    };
+    format!("{lang} (OpenTelemetry)")
+}
+
+/// Log records of one export → envelopes. Glint is not a log store: records at ERROR and above
+/// are failures the program caught and logged (`meta.handled`, like the SDKs' logger hooks); INFO
+/// and WARN records are kept only inside a run (a trace), and at most [`RUN_LOGS`] of them per
+/// trace and export; anything below INFO, or outside a trace, is dropped.
+pub fn logs(all: &[LogRec]) -> Vec<IncomingEnvelope> {
+    let mut per_trace: HashMap<&str, usize> = HashMap::new();
+    let mut out = Vec::new();
+    for l in all {
+        let level = log_level(l);
+        if level >= Some(Level::Error) {
+            out.push(log_error(l, level));
+            continue;
+        }
+        let gen_ai_event = l.event_name.starts_with("gen_ai.");
+        let Some(trace) = l.trace_id.as_deref().filter(|_| level >= Some(Level::Info) || gen_ai_event) else { continue };
+        let n = per_trace.entry(trace).or_default();
+        if *n >= RUN_LOGS {
+            continue;
+        }
+        *n += 1;
+        out.push(log(l, level));
     }
     out
 }
 
-pub fn log(l: &LogRec) -> IncomingEnvelope {
+const RUN_LOGS: usize = 100;
+
+fn log_level(l: &LogRec) -> Option<Level> {
+    match l.severity_number {
+        1..=4 => Some(Level::Trace),
+        5..=8 => Some(Level::Debug),
+        9..=12 => Some(Level::Info),
+        13..=16 => Some(Level::Warn),
+        17..=20 => Some(Level::Error),
+        21..=24 => Some(Level::Fatal),
+        _ => match l.severity_text.to_ascii_lowercase().as_str() {
+            "warning" => Some(Level::Warn),
+            "critical" | "severe" | "panic" => Some(Level::Fatal),
+            t => Level::parse(t),
+        },
+    }
+}
+
+/// An error record: a `core.exception` (label `logged`) when it carries one (Java's
+/// `log.error("…", e)`, .NET's `LogError(ex, …)`, Python's `logger.exception()`), else an error log.
+fn log_error(l: &LogRec, level: Option<Level>) -> IncomingEnvelope {
+    let mut e = log(l, level);
+    e.meta.extra.insert("handled".into(), Value::Bool(true));
+    let class = str_attr(&l.attrs, &["exception.type"]);
+    let stack = str_attr(&l.attrs, &["exception.stacktrace"]);
+    if class.is_none() && stack.is_none() {
+        return e;
+    }
+    let frames = stack.map(stack::frames).unwrap_or_default();
+    let message = str_attr(&l.attrs, &["exception.message"]).map_or_else(|| e.payload["message"].clone(), |m| json!(m));
+    let mut context = json!({ "log": e.payload["message"] });
+    put(&mut context, "logger", (!l.scope.is_empty()).then(|| json!(l.scope)));
+    e.kind = "core.exception".into();
+    e.payload = json!({ "class": class.unwrap_or("Error"), "message": message, "frames": frames, "stacktrace": stack, "context": context });
+    e.meta.label = Some("logged".into());
+    if let Some(f) = frames.iter().find(|f| f["vendor"] == false) {
+        e.origin.file = f["file"].as_str().map(str::to_owned);
+        e.origin.line = f["line"].as_u64().and_then(|n| u32::try_from(n).ok());
+        e.origin.function = f["fn"].as_str().map(str::to_owned);
+    }
+    e
+}
+
+fn log(l: &LogRec, level: Option<Level>) -> IncomingEnvelope {
     let message = match &l.body {
         Value::String(s) => s.clone(),
         Value::Null => l.event_name.clone(),
         other => other.to_string(),
     };
-    // code.* attributes become the origin, not fields.
-    let mut fields: Map<String, Value> = l.attrs.iter().filter(|(k, _)| !k.starts_with("code.")).map(|(k, v)| (k.clone(), v.clone())).collect();
+    // code.* and exception.* attributes become the origin and the exception, not fields.
+    let mut fields: Map<String, Value> = l
+        .attrs
+        .iter()
+        .filter(|(k, _)| !k.starts_with("code.") && !k.starts_with("exception."))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
     if !l.event_name.is_empty() {
         fields.insert("event_name".into(), json!(l.event_name));
     }
@@ -82,22 +279,16 @@ pub fn log(l: &LogRec) -> IncomingEnvelope {
     if !fields.is_empty() {
         payload["fields"] = clip_value(&Value::Object(fields));
     }
-    let level = match l.severity_number {
-        1..=4 => Some(Level::Trace),
-        5..=8 => Some(Level::Debug),
-        9..=12 => Some(Level::Info),
-        13..=16 => Some(Level::Warn),
-        17..=20 => Some(Level::Error),
-        21..=24 => Some(Level::Fatal),
-        _ => Level::parse(&l.severity_text.to_ascii_lowercase()),
-    };
+    if !l.scope.is_empty() {
+        payload["logger"] = json!(l.scope);
+    }
     IncomingEnvelope {
         v: None,
         id: None,
         ts: (l.time_ns > 0).then(|| ts(l.time_ns)),
         run: l.trace_id.as_ref().map(|t| format!("otel-{t}")),
         parent: l.span_id.as_ref().map(|s| format!("otel-{s}")),
-        project: str_attr(&l.resource, &["service.name"]).map(str::to_owned),
+        project: project(&l.resource),
         origin: origin(&l.resource, &l.attrs, &l.scope),
         kind: "core.log".into(),
         payload,
@@ -109,6 +300,11 @@ pub fn log(l: &LogRec) -> IncomingEnvelope {
     }
 }
 
+/// `service.name`, unless it is the SDK's placeholder (`unknown_service:java`): then the
+/// normaliser finds the git repository from `origin.cwd` like it does for the SDKs.
+fn project(resource: &Map<String, Value>) -> Option<String> {
+    str_attr(resource, &["service.name"]).filter(|n| !n.starts_with("unknown_service")).map(str::to_owned)
+}
 /// GenAI semantic conventions → `llm.call` (or agent kinds for tool and agent operations).
 fn gen_ai(s: &Span) -> (String, Value, Option<String>, Option<Level>) {
     let a = &s.attrs;
@@ -233,7 +429,7 @@ fn envelope(s: &Span, kind: &str, payload: Value) -> IncomingEnvelope {
         ts: (s.start_ns > 0).then(|| ts(s.start_ns)),
         run: Some(format!("otel-{}", s.trace_id)),
         parent: s.parent.as_ref().map(|p| format!("otel-{p}")),
-        project: str_attr(&s.resource, &["service.name"]).map(str::to_owned),
+        project: project(&s.resource),
         origin: origin(&s.resource, &s.attrs, &s.scope),
         kind: kind.into(),
         payload,
@@ -250,9 +446,10 @@ fn origin(resource: &Map<String, Value>, attrs: &Map<String, Value>, scope: &str
     }
     let runtime = match (r(&["process.runtime.name"]), r(&["process.runtime.version"])) {
         (Some(n), Some(v)) => Some(format!("{n} {v}")),
-        (n, v) => n.or(v),
+        (n, v) => n.or(v).or_else(|| r(&["telemetry.sdk.language"])),
     };
     Origin {
+        cwd: cwd(resource),
         lang: r(&["telemetry.sdk.language"]),
         runtime,
         sdk: r(&["telemetry.sdk.version"]).map(|v| format!("{}/{v}", r(&["telemetry.sdk.name"]).unwrap_or_else(|| "opentelemetry".into()))),
@@ -270,43 +467,19 @@ fn origin(resource: &Map<String, Value>, attrs: &Map<String, Value>, scope: &str
     }
 }
 
-/// Frames from a textual stack trace, innermost first. Understands Python tracebacks and
-/// `at fn (file:line:col)` lines (JS, Java, C#-ish); anything else yields no frames.
-pub(crate) fn frames_from_text(text: &str) -> Vec<Value> {
-    let mut python = Vec::new();
-    let mut at = Vec::new();
-    for line in text.lines() {
-        let t = line.trim();
-        if let Some(rest) = t.strip_prefix("File \"")
-            && let Some((file, rest)) = rest.split_once("\", line ")
-        {
-            let (num, func) = rest.split_once(", in ").unwrap_or((rest, ""));
-            if let Ok(n) = num.trim().parse::<u64>() {
-                python.push(frame(file, n, func.trim()));
-            }
-        } else if let Some(rest) = t.strip_prefix("at ") {
-            let (func, loc) = match rest.rsplit_once(" (") {
-                Some((f, l)) => (f, l.trim_end_matches(')')),
-                None => ("", rest),
-            };
-            let mut parts = loc.rsplitn(3, ':');
-            let (_col, line_no, file) = (parts.next(), parts.next(), parts.next());
-            if let (Some(file), Some(n)) = (file, line_no.and_then(|n| n.parse::<u64>().ok())) {
-                at.push(frame(file, n, func));
-            }
-        }
+/// The program's folder, so the normaliser can name the project after its git repository: the
+/// working directory when the resource says it, else the folder of the executable unless that is
+/// a temporary build (`go run`) or a runtime's own (`/usr/bin/java`).
+fn cwd(resource: &Map<String, Value>) -> Option<String> {
+    if let Some(d) = str_attr(resource, &["process.working_directory", "process.cwd"]) {
+        return Some(d.to_owned());
     }
-    python.reverse(); // Python prints the innermost frame last.
-    if python.is_empty() { at } else { python }
-}
-
-fn frame(file: &str, line: u64, func: &str) -> Value {
-    let vendor = ["site-packages", "dist-packages", "node_modules", "/lib/python", "node:"].iter().any(|v| file.contains(v));
-    let mut f = json!({ "file": file, "line": line, "vendor": vendor });
-    if !func.is_empty() {
-        f["fn"] = json!(func);
-    }
-    f
+    let exe = str_attr(resource, &["process.executable.path"])?;
+    let dir = std::path::Path::new(exe).parent()?.to_str()?;
+    let system = ["/var/folders/", "/private/", "/tmp/", "/usr/", "/bin/", "/sbin/", "/opt/homebrew/", "/Library/", "/System/", "/nix/"];
+    let absolute = dir.starts_with('/') || dir.contains(":\\");
+    let temporary = system.iter().any(|t| dir.starts_with(t)) || ["go-build", "\\Windows\\", "Program Files"].iter().any(|t| dir.contains(t));
+    (absolute && !temporary).then(|| dir.to_owned())
 }
 
 fn str_attr<'a>(m: &'a Map<String, Value>, keys: &[&str]) -> Option<&'a str> {
