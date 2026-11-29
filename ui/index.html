@@ -430,6 +430,9 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 .sib:hover { background: var(--hover); color: var(--text); }
 .sib:active { transform: var(--press); }
 .searching .sibs { display: none; }
+/* Narrow column: the run's siblings and its compare action take their own line under the run switch,
+   so they never run under the search control. */
+@media (max-width: 639px) { .run-head { flex-wrap: wrap; row-gap: var(--sp-1); } .sibs { order: 3; flex: 0 0 100%; overflow-x: auto; scrollbar-width: none; } }
 .runs .glyph, .sib .glyph { width: 15px; height: 15px; }
 .runs .lv-error .glyph, .sib.lv-error .glyph { color: var(--red); }
 .runs .lv-pause .glyph, .sib.lv-pause .glyph { color: var(--amber); }
@@ -2331,7 +2334,7 @@ function pane(e) {
       const sent = frames.find(f => !f.vendor && f.snippet), first = frames.findIndex(f => !f.vendor && isAbs(f.file));
       const [stack, moreStack] = longText(e, "stack", p.stacktrace);
       // Copy for agent sits at the top, next to the full class name when the row shortened it.
-      const head = `<div class="pane-actions exc-head">${p.class && shortClass(p.class) !== p.class ? `<span class="exc-class">${esc(p.class)}</span>` : ""}<span class="pane-actions">${testable(e) ? `<button class="btn" data-act="copytest" data-id="${esc(e.id)}" title="A regression test that calls the failing function with the values Glint recorded">Copy as test</button>` : ""}<button class="btn" data-act="copyexc" data-id="${esc(e.id)}">Copy for agent</button></span></div>`;
+      const head = `<div class="pane-actions exc-head">${p.class && shortClass(p.class) !== p.class ? `<span class="exc-class">${esc(p.class)}</span>` : ""}<span class="pane-actions">${testable(e) ? `<button class="btn" data-act="copytest" data-id="${esc(e.id)}" title="A regression test that calls the failing function with the values Glint recorded">Copy as test</button>${runnerSelect(e.id)}` : ""}<button class="btn" data-act="copyexc" data-id="${esc(e.id)}">Copy for agent</button></span></div>`;
       h = head + (sent ? snippet(sent) : first >= 0 ? srcSlot(e, first) : "") + (frames.length ? frameList(frames, e) : p.stacktrace ? `<div class="code">${esc(stack)}</div>${moreStack}` : "") + h;
       if (p.test) {
         const tv = v => typeof v === "string" ? v : JSON.stringify(v);
@@ -2898,7 +2901,7 @@ function probRow(p, expected = false) {
   const times = `<span class="cnt">${p.count === 1 ? "once" : p.count.toLocaleString() + " times"}</span>${p.runs > 1 ? ` in ${p.runs.toLocaleString()} runs` : ""}`;
   const old = Date.now() - Date.parse(p.last) > 864e5;
   return `<li class="prob${old ? " old" : ""}">${icon(expected ? "check" : "x")}<div><span class="t">${p.new ? `<span class="tag-new">new</span>` : ""}${esc(p.title)}</span><span class="m">${at}${times} · seen ${agoSpan(p.last)}${p.count > 1 ? ` · first ${agoSpan(p.first)}` : ""}${p.system ? " · a system tool" : ""}${p.handled ? " · handled: caught and logged, not a crash" : ""}</span></div>`
-    + `<span class="acts">${expected ? "" : `<button class="link" data-act="prob-diff" data-diff-run="${esc(p.last_run)}" aria-label="Compare the latest with the last good run: ${esc(clip(p.title, 80))}" title="What its run did differently from the last passing run of the same thing">Compare</button>`}<button class="btn" data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}">Open latest</button></span></li>`;
+    + `<span class="acts">${expected ? "" : `<button class="link" data-act="prob-diff" data-diff-run="${esc(p.last_run)}" aria-label="Compare the latest with the last good run: ${esc(clip(p.title, 80))}" title="What its run did differently from the last passing run of the same thing">Compare</button>`}<button class="link" data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}">Open latest</button></span></li>`;
 }
 let probKey = "";
 function drawProblems() {
@@ -2914,7 +2917,7 @@ function drawProblems() {
     + `<ol>${exp.map(p => probRow(p, true)).join("")}</ol><p class="view-foot">Recorded while a test command passed: a mock answering an error, a stub that throws on purpose. They stay out of the status line and the list above. New: no earlier passing run had it, so look once; the test may be checking the wrong thing.</p></details>` : "";
   const FIND = { n_plus_one: "N+1 queries", slow_sql: "Slow SQL", slower: "Slower than usual", flaky: "Flaky" };
   const fRow = f => `<li class="prob">${icon("finding")}<div><span class="t">${esc(f.title)}</span><span class="m">${FIND[f.kind] || esc(f.kind)} · ${esc(f.detail)} · seen ${agoSpan(f.last)}</span></div>`
-    + (f.id ? `<button class="btn" data-act="prob-open" data-id="${esc(f.id)}" aria-label="Open: ${esc(clip(f.title, 80))}">Open</button>` : "") + `</li>`;
+    + (f.id ? `<span class="acts"><button class="link" data-act="prob-open" data-id="${esc(f.id)}" aria-label="Open: ${esc(clip(f.title, 80))}">Open</button></span>` : "") + `</li>`;
   const findHtml = fnd.length ? `<details class="exp-probs findings"${S.findOpen ? " open" : ""}><summary>${plural(fnd.length, "finding")}: nothing failed, worth a look</summary>`
     + `<ol>${fnd.map(fRow).join("")}</ol><p class="view-foot">From what Glint already recorded in the last 7 days: the same query run once per row (N+1), a statement or a run much slower than its usual time, and a test or request that both passed and failed with no code change in between. Thresholds are cautious on purpose; these never reach the status line.</p></details>` : "";
   el.innerHTML = sum + (list.length ? `<ol>${list.map(p => probRow(p)).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`) + expHtml + findHtml
