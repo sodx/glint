@@ -4,7 +4,25 @@
 // Node loads this file through NODE_OPTIONS=--import for every process, so nothing here may ever
 // throw: a missing or broken SDK copy (a deleted ~/.glint, a half-written update) leaves the
 // program running exactly as it would without Glint. Hence the dynamic imports inside try.
+
+// Tools that run on Node but are not the program being debugged: package managers, compilers,
+// linters, language servers, coding agents. They get nothing from Glint, so they load none of it
+// (no start-up cost, no signal handlers). GLINT_NODE_SKIP adds names, comma separated.
+const TOOLS = new Set(["npm", "npm-cli", "npx", "npx-cli", "yarn", "pnpm", "corepack", "tsc", "_tsc", "tsserver", "eslint", "prettier", "node-gyp", "claude", "typescript-language-server", "biome"]);
+const TOOL_PATHS = /[\\/](@anthropic-ai[\\/]claude-code|typescript[\\/]lib|npm[\\/]bin|corepack[\\/]dist)[\\/]/;
+function isTool() {
+  try {
+    const script = (process.argv && process.argv[1]) || "";
+    const name = (script.split(/[\\/]/).pop() || "").replace(/\.[cm]?js$/, "");
+    const extra = (process.env.GLINT_NODE_SKIP || "").split(",").map((s) => s.trim()).filter(Boolean);
+    return TOOLS.has(name) || extra.includes(name) || TOOL_PATHS.test(script);
+  } catch {
+    return false;
+  }
+}
+
 try {
+  if (typeof process !== "undefined" && isTool()) throw "skip";
   const { default: glint, enabled, internal } = await import("./src/index.js");
 
   if (typeof globalThis.glint === "undefined") globalThis.glint = glint;
@@ -42,12 +60,14 @@ try {
   // still queued or unanswered (the 500 a server answered a moment ago) would die with the
   // process. Send it synchronously, then let the signal do what it would have done: when no one
   // else listens, Node's default is to exit by that signal, so ours steps aside and re-raises it.
-  // A program with its own handler keeps it; ours only flushed.
-  if (typeof process !== "undefined" && process.on && process.kill) {
+  // A program with its own handler keeps it; ours only flushed. Added only once the process has
+  // sent something: until then listenerCount("SIGINT") is what the program set, and CLIs that
+  // look at it behave as without Glint. The flush waits at most 300 ms (glintd is on loopback).
+  if (typeof process !== "undefined" && process.on && process.kill && internal && internal.onFirstQueued) internal.onFirstQueued(() => {
     for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
       const onSignal = () => {
         try {
-          glint.flushSync(1000);
+          glint.flushSync(300);
         } catch {
           // a debugging aid never changes what the program does
         }
@@ -62,7 +82,7 @@ try {
         // a platform without this signal
       }
     }
-  }
+  });
 
   // Electron in development: renderers, crashed processes, a name per process, hidden runs
   // (src/electron.js). Plain Node, and Electron run as Node, skip it.

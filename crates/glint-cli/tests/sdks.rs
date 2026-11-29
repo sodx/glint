@@ -214,6 +214,32 @@ fn a_node_process_stopped_by_a_signal_sends_what_it_had_and_still_dies_by_it() {
     let _ = std::fs::remove_dir_all(shim);
 }
 
+/// The shim stays out of the way: a process that has sent nothing keeps Node's own signal
+/// behaviour (no listeners), and tools such as tsc or npm load none of Glint.
+#[test]
+fn the_node_shim_adds_nothing_to_processes_that_do_not_use_it() {
+    if !has("node") {
+        eprintln!("skipping: node not installed");
+        return;
+    }
+    let (url, _got) = collector();
+    let shim = global_shim("quiet");
+    let import = format!("file://{}", shim.join("global.mjs").display());
+    let probe = r#"console.log(typeof globalThis.glint, process.listenerCount("SIGINT")); if (typeof glint === "function") { glint(1); console.log(process.listenerCount("SIGINT")); }"#;
+    let tool = shim.join("tsc.js");
+    std::fs::write(&tool, probe).unwrap();
+    let app = shim.join("server.js");
+    std::fs::write(&app, probe).unwrap();
+    let run = |script: &std::path::Path| {
+        let out = Command::new("node").args(["--import", &import, script.to_str().unwrap()]).env("GLINT_URL", &url).env("NODE_OPTIONS", "").env_remove("GLINT_ENABLED").output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8_lossy(&out.stdout).split_whitespace().map(str::to_owned).collect::<Vec<_>>()
+    };
+    assert_eq!(run(&tool), ["undefined", "0"], "tsc gets nothing");
+    assert_eq!(run(&app), ["function", "0", "1"], "signal handler only after the first event");
+    let _ = std::fs::remove_dir_all(shim);
+}
+
 /// An uncaught error is placed where the program threw, not in the shim that reports it: two
 /// different crashes of one class must stay two problems.
 #[test]

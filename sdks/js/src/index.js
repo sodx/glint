@@ -296,7 +296,21 @@ function goDown() {
   }
 }
 
+// Called once, when this process first has something to send (global.mjs adds its signal
+// handlers then, so a process that never uses Glint keeps Node's own Ctrl-C behaviour).
+const firstQueued = [];
+function onFirstQueued(fn) {
+  firstQueued.push(fn);
+}
+
 function enqueue(envelope) {
+  while (firstQueued.length) {
+    try {
+      firstQueued.shift()();
+    } catch {
+      // never hurts the host program
+    }
+  }
   if (queue.length >= MAX_QUEUE) {
     queue.shift();
     dropped++;
@@ -655,6 +669,7 @@ export const internal = {
   exceptionPayload,
   encode,
   SDK_PATH,
+  onFirstQueued,
 };
 
 export default glint;
