@@ -41,6 +41,19 @@ per plugin and theme. No callback is wrapped, so `remove_action()` keeps working
 `user()`, `query()`, `hooks('save_post')`, `template()`, `conditionals()`, `options()` and
 `queries()` for code. A production site is left alone, and `GLINT_WP` chooses what to report.
 
+Django, Flask, FastAPI and Starlette requests are call trees of their phases too
+([request trace](design/request-trace.md)): Django's middleware, the view by its dotted path, the
+first template it renders and response middleware; Flask's before request, the view, rendering,
+after request and teardown; Starlette's middleware, FastAPI's dependencies (when the route has
+any), the endpoint and the response. Every query, exception and log record names its component:
+`app shop` for the project's own code (a Django app by its label, otherwise the top-level module),
+`package name` for a third-party package in site-packages, none for the framework itself. An
+exception goes under the phase it escaped from. The request's root, and the root of each Celery
+task and RQ job, sums up per component (`components`: queries, query time, warnings and errors,
+busiest first). Phases come from Django's own handler methods and Template.render, Flask's
+dispatch and teardown methods and its `before_render_template` signal, Starlette's `Route.handle`
+and FastAPI's `solve_dependencies`; no view, receiver or middleware of the app is wrapped.
+
 ### Replaying a request, and a test from it
 
 Each request run also keeps the request's headers and body (up to 64 KB, multipart uploads left

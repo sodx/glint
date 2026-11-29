@@ -158,7 +158,19 @@ class Checker:
 
 
 def roots(evs: List[Dict[str, Any]], label: str) -> List[Dict[str, Any]]:
-    return [e for e in evs if e["kind"] == "core.measure" and (e.get("meta") or {}).get("label") == label]
+    # a request's phases carry the framework's label too, but have the root as their parent
+    return [e for e in evs if e["kind"] == "core.measure" and (e.get("meta") or {}).get("label") == label and not e.get("parent")]
+
+
+def phases_of(evs: List[Dict[str, Any]], root: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The request's phases (docs/design/request-trace.md): measures right under its root."""
+    return [e for e in evs if e["kind"] == "core.measure" and e.get("parent") == root["id"] and e["run"] == root["run"]]
+
+
+def under(evs: List[Dict[str, Any]], root: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """What a request sent: right under its root, or under one of its phases."""
+    ids = {root["id"]} | {e["id"] for e in phases_of(evs, root)}
+    return [e for e in evs if e.get("parent") in ids and e["run"] == root["run"] and e["id"] not in ids]
 
 
 def common(evs: List[Dict[str, Any]], label: str, app_file: str, orders: str, boom: str, sql: bool = True) -> List[Tuple[bool, str]]:
@@ -168,7 +180,7 @@ def common(evs: List[Dict[str, Any]], label: str, app_file: str, orders: str, bo
     order_root = next((r for r in rs if orders in (r["payload"].get("route") or r["payload"].get("url") or "") and r["payload"].get("status") == 200), None)
     out.append((order_root is not None, f"request summary for {orders} with status 200 ({label})"))
     if order_root is not None:
-        kids = [e for e in evs if e.get("parent") == order_root["id"] and e["run"] == order_root["run"]]
+        kids = under(evs, order_root)
         q = [e for e in kids if e["kind"] == "sql.query"]
         out.append((not sql or (len(q) >= 2 and order_root["payload"].get("queries", 0) >= 2), f"{len(q)} queries nest under it, summary counts {order_root['payload'].get('queries')}"))
         if sql:
@@ -181,7 +193,7 @@ def common(evs: List[Dict[str, Any]], label: str, app_file: str, orders: str, bo
     exc = [e for e in evs if e["kind"] == "core.exception" and boom in json.dumps((e["payload"].get("context") or {}))]
     out.append((len(exc) == 1, f"the exception arrives once with its request ({len(exc)} found)"))
     if exc and boom_root is not None:
-        out.append((exc[0].get("parent") == boom_root["id"], "the exception nests under its request"))
+        out.append((exc[0].get("parent") in {boom_root["id"]} | {e["id"] for e in phases_of(evs, boom_root)}, "the exception nests under its request"))
         out.append(((exc[0].get("origin") or {}).get("file", "").endswith(app_file), f"the exception points at the app ({os.path.basename((exc[0].get('origin') or {}).get('file', ''))}:{(exc[0].get('origin') or {}).get('line')})"))
     http = [e for e in evs if e["kind"] == "http.request" and "127.0.0.1:59999" in e["payload"].get("url", "")]
     # Nothing listens on that port of this machine: since refused local calls stopped counting as
@@ -230,6 +242,17 @@ def check_python(c: Checker, name: str, label: str, packages: List[str], cmd: Ca
     checks = common(evs, label, app, "/orders/", "/boom")
     logs = [e for e in evs if e["kind"] == "core.log" and "has" in e["payload"].get("message", "")]
     checks.append((bool(logs) and (logs[0].get("origin") or {}).get("file") == app, "logging records arrive with their line"))
+    # The request trace: phases under the root, the queries under a phase with their component,
+    # and the per-component summary on the root.
+    order_root = next((r for r in roots(evs, label) if "/orders/" in (r["payload"].get("url") or "") and r["payload"].get("status") == 200), None)
+    if order_root is not None:
+        names = [e["payload"]["name"] for e in phases_of(evs, order_root)]
+        checks.append((len(names) >= 3, f"the request is a call tree of its phases ({', '.join(names)})"))
+        q = [e for e in under(evs, order_root) if e["kind"] == "sql.query"]
+        comps = sorted({e["payload"].get("component") or "-" for e in q})
+        checks.append((bool(q) and all(e.get("parent") != order_root["id"] for e in q) and "app app" in comps, f"its queries nest under a phase and name their component ({', '.join(comps)})"))
+        summary = order_root["payload"].get("components") or []
+        checks.append((any(r.get("name") == "app app" and r.get("queries", 0) >= 1 for r in summary), f"the root sums up per component ({', '.join(r.get('name', '?') + ' ' + str(r.get('queries')) for r in summary)})"))
     return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
 
 

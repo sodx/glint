@@ -43,10 +43,16 @@ def _now() -> str:
 _PARENT: "contextvars.ContextVar[Optional[str]]" = contextvars.ContextVar("glint_parent", default=None)
 # Framework integrations give each request its own run (glint/_frameworks.py).
 _RUN: "contextvars.ContextVar[str]" = contextvars.ContextVar("glint_run", default=RUN)
+# A framework request split into phases (docs/design/request-trace.md): glint/_frameworks.py sets
+# this to a function that turns the request's root id into the id of the phase running now. The
+# phase lives on the request object, not in a context var, so a sync view run in a thread pool or a
+# middleware's child task still finds it.
+_phase_of: Optional[Any] = None
 
 
-def _emit(kind: str, payload: Any, meta: Optional[Dict[str, Any]] = None, site: Optional[Dict[str, Any]] = None, event_id: Optional[str] = None) -> Optional[str]:
-    """Builds and queues one envelope. Returns its id, or None when disabled or on any failure."""
+def _emit(kind: str, payload: Any, meta: Optional[Dict[str, Any]] = None, site: Optional[Dict[str, Any]] = None, event_id: Optional[str] = None, parent: Optional[str] = None) -> Optional[str]:
+    """Builds and queues one envelope. Returns its id, or None when disabled or on any failure.
+    `parent` overrides the parent of the context (a request's phase names its root)."""
     settings = _config.settings
     if not settings.enabled:
         return None
@@ -62,7 +68,10 @@ def _emit(kind: str, payload: Any, meta: Optional[Dict[str, Any]] = None, site: 
             "payload": payload,
             "origin": _origin.origin(site),
         }
-        parent = _PARENT.get()
+        if parent is None:
+            parent = _PARENT.get()
+            if parent and _phase_of is not None:
+                parent = _phase_of(parent)
         if parent and parent != event_id:
             envelope["parent"] = parent
         if meta:

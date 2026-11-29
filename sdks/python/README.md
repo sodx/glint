@@ -81,6 +81,13 @@ its SQL and the exception, and Celery and RQ workers report each task or job as 
 with no middleware or signal handler to add. Celery retries are not failures. `GLINT_FRAMEWORKS=off`
 turns all of it off.
 
+Each request is a call tree of its phases (Django: middleware, the view, its template, response
+middleware; Flask: before request, the view, rendering, after request, teardown; FastAPI and
+Starlette: middleware, dependencies, the endpoint, the response), and every query, exception and
+log names whose code it came from (`app shop`, `package rest_framework`). The root of a request,
+task or job sums up queries, query time and problems per component. See
+[the request trace](../../docs/design/request-trace.md).
+
 ## When Glint is down
 
 Calls never raise and never wait on the network. Events go into a bounded queue (10 000); a
