@@ -194,7 +194,7 @@ handled error, and a 5,000-event `bench` run), Chrome in the desktop app's brows
 | | Before (main 1294718) | After |
 | --- | --- | --- |
 | Row implementations for lists | 8 (12 counting the four menu grid templates) | 1 (`row()`, modifiers `r-stack`, menu density, `r-dense`, `r-fold`) |
-| Lines of CSS in rules that style a list row ¹ | 147 | 116, of which 52 are the shared block |
+| Lines of CSS in rules that style a list row ¹ | 147 | 116, of which 59 are the shared block |
 | Whole stylesheet | 1,123 lines | 1,107 lines |
 | Focus treatments on list rows | 4 (inset ring, ring + tint, outline -2, outline +2) | 1 (inset ring) |
 | Lists with arrow-key movement | Runs only | Runs, Problems, Code (fragile files, code map), Agents sessions |
