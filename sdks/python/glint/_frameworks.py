@@ -680,13 +680,19 @@ def _already_reported(exc: Any) -> bool:
 
 
 # Log records of the app (INFO and up; WARNING and up from the frameworks' own loggers) become
-# core.log. Glint listens through the log record factory, not a handler: a handler on the root
+# core.log. Glint listens in Logger.callHandlers, not through a handler: a handler on the root
 # logger would count as the app's own, so an app that never configured logging would stop printing
-# its warnings (logging.lastResort) and a later logging.basicConfig() would do nothing.
+# its warnings (logging.lastResort) and a later logging.basicConfig() would do nothing. callHandlers
+# runs only for a record its logger let through: below the logger's level, filtered out by the
+# logger's filters, or from a disabled logger, nothing is sent.
 _LEVELS = {logging.DEBUG: "debug", logging.INFO: "info", logging.WARNING: "warn", logging.ERROR: "error", logging.CRITICAL: "fatal"}
 _QUIET = ("django.server", "werkzeug", "uvicorn.access", "glint", "urllib3", "httpx", "httpcore", "asyncio")
 _FRAMEWORK_LOGGERS = ("django", "flask", "uvicorn", "fastapi", "starlette", "sqlalchemy", "celery", "kombu", "amqp", "billiard", "rq.")
 _in_capture = contextvars.ContextVar("glint_in_log_capture", default=False)
+# A loop that logs the same exception over and over pays for walking its stack and reading values
+# at most this often per second; the rest are counted in the next report.
+_EXC_PER_SECOND = 20
+_exc_window = [0.0, 0, 0]  # window start, reported in it, skipped since the last report
 
 
 def _capture(record: logging.LogRecord) -> None:
@@ -706,9 +712,20 @@ def _capture(record: logging.LogRecord) -> None:
             return  # RQ logs a failed job's traceback as text: already reported from inside the job
         exc = record.exc_info[1] if record.exc_info else None
         if exc is not None:
+            now = time.monotonic()
+            if now - _exc_window[0] >= 1.0:
+                _exc_window[0], _exc_window[1] = now, 0
+            if _exc_window[1] >= _EXC_PER_SECOND:
+                _exc_window[2] += 1
+                return
+            _exc_window[1] += 1
             # once: the framework logs what it already reported. Outside a request it was caught
             # and logged by the program, which then went on: the log line says how it saw it.
-            report(exc, {"log": record.getMessage(), "logger": name} if _REQ.get() is None else None, "logged")
+            extra = {"log": record.getMessage(), "logger": name} if _REQ.get() is None else None
+            if _exc_window[2]:
+                extra = dict(extra or {}, skipped_since=_exc_window[2])
+                _exc_window[2] = 0
+            report(exc, extra, "logged")
             return
         payload: Dict[str, Any] = {"message": record.getMessage(), "logger": name}
         component = component_of(record.pathname) if record.pathname else None
@@ -736,14 +753,13 @@ def capture_error(record: logging.LogRecord) -> None:
         pass
 
 
-def _record_factory(previous: Callable[..., logging.LogRecord]) -> Callable[..., logging.LogRecord]:
-    def factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
-        record = previous(*args, **kwargs)
+def _call_handlers(previous: Callable[..., None]) -> Callable[..., None]:
+    def callHandlers(self: logging.Logger, record: logging.LogRecord) -> None:
         _capture(record)
-        return record
+        return previous(self, record)
 
-    factory._glint = True  # type: ignore[attr-defined]
-    return factory
+    callHandlers._glint = True  # type: ignore[attr-defined]
+    return callHandlers
 
 
 _logging_attached = False
@@ -755,9 +771,9 @@ def _attach_logging() -> None:
         return
     _logging_attached = True
     try:
-        current = logging.getLogRecordFactory()
+        current = logging.Logger.callHandlers
         if not getattr(current, "_glint", False):
-            logging.setLogRecordFactory(_record_factory(current))
+            logging.Logger.callHandlers = _call_handlers(current)  # type: ignore[method-assign]
     except Exception:
         pass
 
