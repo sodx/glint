@@ -483,7 +483,7 @@ final class Transport
             return $v;
         }
         foreach ($v as $k => $x) {
-            if (is_string($k) && preg_match('/pass|secret|token|api_?key|auth|cookie|session|credential|private/i', $k) && !($x === null || is_bool($x) || is_int($x) || is_float($x))) {
+            if (is_string($k) && preg_match('/pass|pwd|secret|token|api_?key|auth(?!ors?(?![a-z]))|cookie|session|credential|private|dsn|csrf|xsrf/i', $k) && !($x === null || is_bool($x) || is_int($x) || is_float($x))) {
                 $v[$k] = '[redacted]';
             } else {
                 $v[$k] = self::scrub($x, $depth + 1);

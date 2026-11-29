@@ -12,7 +12,7 @@
 export const VARS = Symbol.for("glint.vars");
 const TOTAL = 300;
 const ONE = 160;
-const SECRET = /pass|secret|token|api_?key|auth|cookie|session|credential|private/i;
+const SECRET = /pass|pwd|secret|token|api_?key|auth(?!ors?(?![a-z]))|cookie|session|credential|private|dsn|csrf|xsrf/i;
 const MAX_PER_SECOND = 200;
 
 // Previews and native code. To build an object's preview V8 calls every getter that has no script

@@ -20,7 +20,7 @@ const TIMEOUT_MS = 2000;
 // Sent to another machine (a container to its host, GLINT_URL elsewhere), events leave this one
 // with secrets already replaced; glintd redacts again before storing. Numbers and booleans stay
 // (token counts of an LLM call).
-const SECRET_KEY = /pass|secret|token|api_?key|auth|cookie|session|credential|private/i;
+const SECRET_KEY = /pass|pwd|secret|token|api_?key|auth(?!ors?(?![a-z]))|cookie|session|credential|private|dsn|csrf|xsrf/i;
 const LOOPBACK = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/i;
 export function scrubReplacer(key, value) {
   return key && SECRET_KEY.test(key) && value !== null && typeof value !== "number" && typeof value !== "boolean" ? "[redacted]" : value;

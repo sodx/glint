@@ -31,7 +31,7 @@ from . import _config
 # Sent to another machine (a container to its host, GLINT_URL elsewhere), events leave this one
 # with secrets already replaced; glintd redacts again before storing. Numbers and booleans stay
 # (token counts of an LLM call).
-_SECRET_KEY = re.compile(r"pass|secret|token|api_?key|auth|cookie|session|credential|private", re.I)
+_SECRET_KEY = re.compile(r"pass|pwd|secret|token|api_?key|auth(?!ors?(?![a-z]))|cookie|session|credential|private|dsn|csrf|xsrf", re.I)
 
 
 def _remote(url: str) -> bool:

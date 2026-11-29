@@ -187,7 +187,7 @@ final class Glint
         return self::exceptionPayload($e);
     }
 
-    private const SECRET = '/pass|secret|token|api_?key|auth|cookie|session|credential|private/i';
+    private const SECRET = '/pass|pwd|secret|token|api_?key|auth(?!ors?(?![a-z]))|cookie|session|credential|private|dsn|csrf|xsrf/i';
 
     /**
      * Arguments of one traced call as {name: short repr}, within $budget bytes (shared, reduced).

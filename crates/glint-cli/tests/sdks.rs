@@ -610,3 +610,32 @@ fn every_sdk_scrubs_secrets_before_they_leave_this_machine() {
         }
     }
 }
+
+/// What a release must change together: every SDK names this build's version, and every SDK
+/// hides the same keys (spec/secret-keys.txt). A version bumped in one place only, or a secret
+/// pattern edited in one SDK, fails here instead of shipping.
+#[test]
+fn every_sdk_has_this_version_and_the_same_secret_keys() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
+    let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+    let v = env!("CARGO_PKG_VERSION");
+    for (file, want) in [
+        ("sdks/js/package.json", format!("\"version\": \"{v}\"")),
+        ("sdks/js/src/index.js", format!("export const VERSION = \"{v}\"")),
+        ("sdks/python/glint/__init__.py", format!("__version__ = \"{v}\"")),
+        ("sdks/python/pyproject.toml", format!("version = \"{v}\"")),
+        ("sdks/php/src/Transport.php", format!("glint-php/{v}")),
+        ("sdks/python/glint/_origin.py", format!("glint-python/{v}")),
+        ("sdks/js/src/react-native-core.js", format!("glint-react-native/{v}")),
+        ("sdks/js/src/metro.cjs", format!("glint-metro/{v}")),
+        ("sdks/browser/glint.js", format!("glint-browser/{v}")),
+        ("app/Cargo.toml", format!("version = \"{v}\"")),
+        ("app/tauri.conf.json", format!("\"version\": \"{v}\"")),
+    ] {
+        assert!(read(file).contains(&want), "{file} does not say {want}: run app/release.sh, which sets every one");
+    }
+    let keys = read("spec/secret-keys.txt").trim().to_owned();
+    for file in ["sdks/js/src/index.js", "sdks/js/src/locals.js", "sdks/js/src/react-native-core.js", "sdks/python/glint/_values.py", "sdks/python/glint/_transport.py", "sdks/php/src/Glint.php", "sdks/php/src/Transport.php"] {
+        assert!(read(file).contains(&keys), "{file} does not use the keys of spec/secret-keys.txt");
+    }
+}
