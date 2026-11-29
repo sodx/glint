@@ -1431,7 +1431,8 @@ curl -s &quot;localhost:23600/v1/ctl/p-42?timeout_s=25&quot;</code></pre></div><
 <p>A failing test is not a crash: the runner catches it, prints <code>FAIL</code> and goes on. Glint reads the results from the runner itself, with no reporter, plugin or config in your project:</p>
 <table class="ref">
 <tr><td>Python</td><td>pytest (pytest-xdist too) and unittest (<code>python -m unittest</code>, Django's test runner)</td></tr>
-<tr><td>Node</td><td>jest, vitest, mocha and <code>node --test</code></td></tr>
+<tr><td>Node</td><td>jest, vitest, mocha, <code>node --test</code> and Playwright Test</td></tr>
+<tr><td>Browser runners</td><td>Cypress, with one line of opt-in in <code>cypress.config</code> (see the docs)</td></tr>
 <tr><td>PHP</td><td>PHPUnit 10 and later, and Pest. For PHPUnit 9, run it with <code>glint run</code>.</td></tr>
 </table>
 <p>Each failing test arrives as one failure: the test's name, the file and line of the assertion that failed, expected and actual when it compared two values, and the error with its stack. Passing tests are not sent one by one; the run ends with one summary that names it, such as <code>pytest: 2 failed, 41 passed in 3.2 s</code>, and the run is listed under Test runs. Workers and the servers a test starts report into the same run. <code>GLINT_TESTS=off</code> turns this off.</p>

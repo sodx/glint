@@ -244,6 +244,8 @@ runner itself. No reporter, plugin or config goes into your project:
 | vitest | the Node shim, when the script is vitest | the built-in reporters' end-of-run |
 | mocha | the Node shim, when the script is mocha | the runner's `fail`, `pass` and `end` events |
 | `node --test` | the Node shim, in each test file's process | the results that process streams to the runner |
+| Playwright Test | the Node shim, when the command is `playwright test` | each worker sends its finished attempts to the runner, which decides per test and sends at exit |
+| Cypress | opt-in, one line in `cypress.config` (below) | `after:spec` for each failure and `after:run` for the summary |
 | PHPUnit 10+, Pest | the PHP prepend file, when the script is phpunit or pest | the results PHPUnit keeps, read when it exits |
 
 Each failing test becomes a `core.exception` labelled `test failed`, with `payload.test`: the test's
@@ -255,6 +257,32 @@ show it like any other. Passing tests are not sent one by one: the run ends with
 `payload.test`. Runs named that way are of kind `test` (Test runs in the run menu). The runner
 sets `GLINT_RUN` for the processes it starts, so workers and a server a test starts report into the
 same run. `GLINT_TESTS=off` turns it off.
+
+Playwright names each failure by its title path (`cart › total is wrong`), with the file and line,
+the failing step (`test.step` title), the retry number and the project. Expected and actual come from
+the matcher. A test that fails and then passes on a retry is flaky, not failed: it is counted in the
+summary (`playwright: 1 failed, 1 flaky, 2 passed, 1 skipped in 3.1 s`) and not sent as a failure.
+Passing tests are not sent. A test that opens a browser is captured the same way.
+
+Cypress runs its specs in a browser, and its Node side runs in a process the global shim does not
+reach, so it needs an opt-in in `cypress.config.js`: a few lines in `setupNodeEvents`, which load the
+installed SDK copy and call `cypressEvents(on)`:
+
+```js
+const { homedir } = require("node:os");
+const { join } = require("node:path");
+const { pathToFileURL } = require("node:url");
+
+module.exports = defineConfig({
+  e2e: {
+    async setupNodeEvents(on, config) {
+      const { cypressEvents } = await import(pathToFileURL(join(homedir(), ".glint/sdk/js/src/tests.js")).href);
+      cypressEvents(on);
+      return config;
+    },
+  },
+});
+```
 
 For any other runner, or PHPUnit 9, run the command with `glint run` (below), or send JUnit XML
 files you already have with `glint junit build/test-results/test/*.xml`.
@@ -327,7 +355,7 @@ glint run --timeout 30 -- npx electron-vite dev
 - Everything the program and the processes it starts send goes into one Glint run.
 - For a test command, the runners Glint hooks into report each failing test themselves. For any
   other, when the command ends Glint reads the JUnit XML files it wrote under the current folder,
-  else the common `FAIL` and summary lines of its output (pytest, jest, vitest, go test, cargo
+  else the common `FAIL` and summary lines of its output (pytest, jest, vitest, Playwright, Cypress, go test, cargo
   test, PHPUnit, `node --test`, mocha, rspec), and the run gets a test summary. Output is passed
   through byte for byte; `--no-parse` leaves it unread, and the program keeps your terminal.
 
