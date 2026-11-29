@@ -59,6 +59,7 @@ pub(crate) const PYTHON: &[(&str, &str)] = sdk_files![
 pub(crate) const PHP: &[(&str, &str)] = sdk_files![
     "php/src/Transport.php", "php/src/Encoder.php", "php/src/Entry.php", "php/src/Glint.php", "php/src/GlintStop.php", "php/src/WordPress.php",
     "php/src/Laravel.php", "php/src/LaravelServiceProvider.php", "php/src/LaravelServeCommand.php",
+    "php/src/Symfony.php", "php/src/SymfonyRuntime.php", "php/src/SymfonyDoctrine.php",
     "php/src/laravel-env.php", "php/src/laravel-server.php", "php/src/helpers.php", "php/src/PHPUnit.php", "php/src/MonologHandler.php",
 ];
 

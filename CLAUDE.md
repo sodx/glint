@@ -63,8 +63,10 @@ agent detection, `glint report` and uninstall; locally it runs in a sandbox HOME
 "Save diagnostics report" (`POST /v1/report`) and `glint report` share `glint-server::report`.
 
 Framework integrations with no code, hooked in by the global shims: Laravel (`sdks/php/src/Laravel.php`,
-via an `env()` defined before Laravel's), Django, Flask, FastAPI, SQLAlchemy, requests and httpx
-(`sdks/python/glint/_frameworks.py`, via a `sys.meta_path` hook), Node servers, Express, Next.js,
+via an `env()` defined before Laravel's), Symfony (`sdks/php/src/Symfony.php`: requests, Doctrine DBAL
+SQL, Messenger messages, via `APP_RUNTIME` naming `Glint\SymfonyRuntime` when the app uses the default
+runtime), Django, Flask, FastAPI, SQLAlchemy, requests, httpx, and Celery and RQ workers (a run per
+task or job) (`sdks/python/glint/_frameworks.py`, via a `sys.meta_path` hook), Node servers, Express, Next.js,
 fetch, pg, mysql2 and node:sqlite (`sdks/js/src/frameworks.js`), plus a Vite plugin
 (`sdks/js/src/vite.js`), and React Native/Expo through Metro (`withGlint()` in
 `sdks/js/src/metro.cjs` appends `react-native-core.js` to InitializeCore in dev bundles only; it

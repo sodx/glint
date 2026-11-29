@@ -13,8 +13,8 @@ markers sent with `window.glint()`:
 
 ## Frameworks
 
-Laravel, Django, Flask, FastAPI, Express, Next.js and WordPress need no package, middleware or
-settings: the global install hooks into them when they load. Each request becomes a run with one
+Laravel, Symfony, Django, Flask, FastAPI, Express, Next.js and WordPress need no package,
+middleware or settings: the global install hooks into them when they load. Each request becomes a run with one
 summary at its root (method, route, controller or view, status, time, memory, number of queries),
 and under it every SQL query with the line in your code that ran it, the framework's exceptions
 with their request, log records, and outgoing HTTP calls that failed.
@@ -22,8 +22,10 @@ with their request, log records, and outgoing HTTP calls that failed.
 | Framework | Hooked through | SQL from |
 | --- | --- | --- |
 | Laravel (also `artisan serve` and queue workers, one run per job) | the PHP prepend file, as the app boots | every connection (`DB::listen`) |
+| Symfony 5.3+ (also `bin/console` and `messenger:consume`, one run per message) | the PHP prepend file names Glint's copy of the default `SymfonyRuntime`, which hands it the kernel | Doctrine DBAL 3.2+ and 4 (a driver middleware) |
 | Django | the Python shim, when the request handler loads | every connection (`execute_wrapper`) |
 | Flask, FastAPI, Starlette | the Python shim | SQLAlchemy |
+| Celery, RQ workers (one run per task or job, no request) | the Python shim: Celery's task signals, RQ's `Job.perform` | Django, SQLAlchemy |
 | Express, Next.js, any `node:http` server | the Node shim (`NODE_OPTIONS`) | `pg`, `mysql2`, `node:sqlite` |
 | WordPress, Gutenberg included | the PHP prepend file, before WordPress loads | `$wpdb`, with the theme or plugin line behind each query |
 

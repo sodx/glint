@@ -7,6 +7,8 @@ framework module is imported, and this module hooks in.
 - FastAPI and Starlette: each HTTP request through Starlette.__call__; unhandled exceptions.
 - SQLAlchemy: every statement of every Engine (Flask-SQLAlchemy, SQLModel, plain SQLAlchemy).
 - requests and httpx: failed outgoing calls (connection errors, 4xx and 5xx).
+- Celery and RQ: each task or job a worker runs is a run of its own, through Celery's task
+  signals and RQ's Job.perform; its exception, SQL and logs belong to that run.
 
 The root event of a request is a core.measure named like "GET /orders/<id> → 500 · shop.views.order"
 with the method, route, view, status, time, memory and number of queries; everything sent while
@@ -23,7 +25,7 @@ import sys
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import _config, _encode, _ids, _origin
+from . import _config, _encode, _ids, _origin, _transport
 
 _SHIM = os.path.join("python-shim", "glint_builtin.py")
 
@@ -61,6 +63,31 @@ class _Req:
 
 
 _REQ: "contextvars.ContextVar[Optional[_Req]]" = contextvars.ContextVar("glint_request", default=None)
+
+
+class _Job:
+    """A Celery task or an RQ job being run (begin_job, end_job)."""
+
+    __slots__ = ("framework", "kind", "name", "job_id", "info", "func", "root", "run", "t0", "queries", "sql_ms", "failed", "nested", "tokens")
+
+    def __init__(self, framework: str, kind: str, name: str, job_id: Any, info: Dict[str, Any], func: Any) -> None:
+        self.framework = framework
+        self.kind = kind  # "task" or "job": the first word of the root's name
+        self.name = name
+        self.job_id = None if job_id is None else str(job_id)
+        self.info = info
+        self.func = func
+        self.root = _ids.ulid()
+        self.run = "python-job-" + self.root
+        self.t0 = time.perf_counter()
+        self.queries = 0
+        self.sql_ms = 0.0
+        self.failed = False
+        self.nested = False
+        self.tokens: Tuple[Any, ...] = ()
+
+
+_JOB: "contextvars.ContextVar[Optional[_Job]]" = contextvars.ContextVar("glint_job", default=None)
 
 # An exception is reported once: report() marks the exception object itself. Exceptions cannot be
 # weakly referenced, and a bare id() is reused as soon as one is freed, which used to drop a later,
@@ -328,12 +355,16 @@ def report(exc: BaseException, extra: Optional[Dict[str, Any]] = None, label: st
         return
     _mark_reported(exc)
     req = _REQ.get()
+    job = _JOB.get()
     try:
         g = _glint()
         payload = g._exception_payload(exc, None)
         ctx: Dict[str, Any] = {}
         if req is not None:
             ctx = {"method": req.method, "url": req.url, "route": req.route, "view": req.view}
+        if job is not None:
+            ctx[job.kind] = job.name
+            ctx[job.kind + "_id"] = job.job_id
         if extra:
             ctx.update(extra)
         ctx = {k: v for k, v in ctx.items() if v is not None}
@@ -344,7 +375,7 @@ def report(exc: BaseException, extra: Optional[Dict[str, Any]] = None, label: st
             if not f.get("vendor") and f.get("file") and not _is_ours(f["file"]):
                 site = {"file": f["file"], "line": f.get("line"), "fn": f.get("fn")}
                 break
-        meta: Dict[str, Any] = {"level": "error", "label": req.framework if req else label}
+        meta: Dict[str, Any] = {"level": "error", "label": req.framework if req else job.framework if job else label}
         if label == "logged":
             meta["handled"] = True  # caught and logged by the program, which went on
         _emit("core.exception", payload, meta, site)
@@ -382,7 +413,7 @@ def _already_reported(exc: Any) -> bool:
 # its warnings (logging.lastResort) and a later logging.basicConfig() would do nothing.
 _LEVELS = {logging.DEBUG: "debug", logging.INFO: "info", logging.WARNING: "warn", logging.ERROR: "error", logging.CRITICAL: "fatal"}
 _QUIET = ("django.server", "werkzeug", "uvicorn.access", "glint", "urllib3", "httpx", "httpcore", "asyncio")
-_FRAMEWORK_LOGGERS = ("django", "flask", "uvicorn", "fastapi", "starlette", "sqlalchemy")
+_FRAMEWORK_LOGGERS = ("django", "flask", "uvicorn", "fastapi", "starlette", "sqlalchemy", "celery", "kombu", "amqp", "billiard", "rq.")
 _in_capture = contextvars.ContextVar("glint_in_log_capture", default=False)
 
 
@@ -399,6 +430,8 @@ def _capture(record: logging.LogRecord) -> None:
             return
         if name.startswith(_FRAMEWORK_LOGGERS) and levelno < logging.WARNING:
             return
+        if name.startswith("rq.") and _rq_failed and any(i in record.getMessage() for i in _rq_failed):
+            return  # RQ logs a failed job's traceback as text: already reported from inside the job
         exc = record.exc_info[1] if record.exc_info else None
         if exc is not None:
             # once: the framework logs what it already reported. Outside a request it was caught
@@ -456,10 +489,10 @@ def _attach_logging() -> None:
 
 
 def _sql(sql: Any, params: Any, conn: str, duration_ms: float, rows: Any, error: Optional[BaseException], site: Dict[str, Any]) -> None:
-    req = _REQ.get()
-    if req is not None:
-        req.queries += 1
-        req.sql_ms += duration_ms
+    for owner in (_REQ.get(), _JOB.get()):
+        if owner is not None:
+            owner.queries += 1
+            owner.sql_ms += duration_ms
     payload: Dict[str, Any] = {"sql": str(sql), "duration_ms": round(duration_ms, 3), "conn": conn}
     if params:
         try:
@@ -550,13 +583,39 @@ def _django_handler(mod: Any) -> None:
         if exc is not None:
             report(exc)
 
-    def on_connection(sender: Any, connection: Any, **kw: Any) -> None:
-        wrappers = getattr(connection, "execute_wrappers", None)
-        if isinstance(wrappers, list) and _django_sql not in wrappers:
-            wrappers.append(_django_sql)
-
     core_signals.got_request_exception.connect(on_exception, weak=False, dispatch_uid="glint")
-    db_signals.connection_created.connect(on_connection, weak=False, dispatch_uid="glint")
+    db_signals.connection_created.connect(_django_on_connection, weak=False, dispatch_uid="glint")
+
+
+def _django_on_connection(sender: Any, connection: Any, **kw: Any) -> None:
+    wrappers = getattr(connection, "execute_wrappers", None)
+    if isinstance(wrappers, list) and _django_sql not in wrappers:
+        wrappers.append(_django_sql)
+
+
+_django_db_hooked = False
+
+
+def _django_db() -> None:
+    """Django's SQL where no request handler loads (a Celery or RQ worker of a Django project):
+    the connections open now and every one opened later."""
+    global _django_db_hooked
+    if _django_db_hooked:
+        return
+    try:
+        from django.db import connections
+        from django.db.backends import signals as db_signals
+
+        db_signals.connection_created.connect(_django_on_connection, weak=False, dispatch_uid="glint")
+        try:
+            opened = connections.all(initialized_only=True)
+        except TypeError:  # Django before 4.1
+            opened = connections.all()
+        for conn in opened:
+            _django_on_connection(None, conn)
+        _django_db_hooked = True
+    except Exception:
+        pass  # settings not configured yet: the next task tries again
 
 
 def _django_sql(execute: Callable, sql: Any, params: Any, many: bool, context: Dict[str, Any]) -> Any:
@@ -840,6 +899,181 @@ def _httpx(mod: Any) -> None:
     AsyncClient.send = patched_asend
 
 
+# ---------------------------------------------------------------- jobs: Celery tasks, RQ jobs
+
+
+def begin_job(framework: str, kind: str, name: str, job_id: Any, info: Dict[str, Any], func: Any) -> Optional[_Job]:
+    """Starts a task or job. A worker runs many: each is a run of its own. One run inline inside a
+    request or another job (Celery's eager mode, an RQ queue with is_async=False) nests under it
+    instead, like a sync Laravel job inside a request."""
+    if not _on():
+        return None
+    try:
+        g = _glint()
+        job = _Job(framework, kind, name, job_id, info, func)
+        job.nested = _REQ.get() is not None or _JOB.get() is not None
+        run_token = None if job.nested else g._RUN.set(job.run)
+        job.tokens = (run_token, g._PARENT.set(job.root), _JOB.set(job))
+        _attach_logging()
+        if "django.db" in sys.modules:
+            _django_db()
+        return job
+    except Exception:
+        return None
+
+
+def end_job(job: Optional[_Job], status: str) -> None:
+    """Sends the root of a task or job: "task shop.tasks.send_mail → failed"."""
+    if job is None:
+        return
+    g = _glint()
+    run_token, parent_token, job_token = job.tokens
+    _reset(g._PARENT, parent_token)
+    try:
+        failed = job.failed or status == "failed"
+        name = f"{job.kind} {job.name}" + (f" → {status}" if failed or status == "retry" else "")
+        payload: Dict[str, Any] = {
+            "name": name,
+            "duration_ms": round((time.perf_counter() - job.t0) * 1000, 1),
+            job.kind: job.name,
+            "id": job.job_id,
+            "status": "failed" if failed else status,
+            "queries": job.queries,
+            "sql_ms": round(job.sql_ms, 2),
+        }
+        for k, v in job.info.items():
+            if v is not None and v != () and v != {}:
+                try:
+                    payload[k] = _encode.encode(v) if k in ("args", "kwargs") else v
+                except Exception:
+                    pass
+        mem = _peak_memory()
+        if mem:
+            payload["memory_bytes"] = mem
+        meta: Dict[str, Any] = {"label": f"{job.framework} {job.kind}"}
+        if failed:
+            meta["level"] = "error"
+        site = _func_site(job.func) if job.func is not None else {}
+        _emit("core.measure", {k: v for k, v in payload.items() if v is not None}, meta, site, job.root)
+    except Exception:
+        pass
+    _reset(_JOB, job_token)
+    if run_token is not None:
+        _reset(g._RUN, run_token)
+        # A worker can end the process right after a job (RQ's work horse calls os._exit, Celery's
+        # pool replaces children), so what the job sent goes now. Bounded, and at once when glintd
+        # is down.
+        try:
+            _transport.flush(1.0)
+        except Exception:
+            pass
+
+
+def _reset(var: "contextvars.ContextVar[Any]", token: Any) -> None:
+    try:
+        var.reset(token)
+    except Exception:
+        # ended in another context than it began (a signal sent elsewhere): put the old value back
+        try:
+            if token.old_value is not contextvars.Token.MISSING:
+                var.set(token.old_value)
+        except Exception:
+            pass
+
+
+def _celery(signals: Any) -> None:
+    """celery.signals: task_prerun, task_failure and task_postrun are sent by the worker process
+    (or thread, or greenlet) that runs the task, around it."""
+    if getattr(signals, "_glint", False):
+        return
+    signals._glint = True
+    running: Dict[Any, _Job] = {}
+
+    def prerun(sender: Any = None, task_id: Any = None, task: Any = None, args: Any = None, kwargs: Any = None, **kw: Any) -> None:
+        try:
+            t = task if task is not None else sender
+            request = getattr(t, "request", None)
+            delivery = getattr(request, "delivery_info", None) or {}
+            info = {
+                "queue": delivery.get("routing_key") if isinstance(delivery, dict) else None,
+                "retries": getattr(request, "retries", None) or None,
+                "eager": True if getattr(request, "is_eager", False) is True else None,
+                "args": tuple(args) if isinstance(args, (list, tuple)) else args,
+                "kwargs": kwargs,
+            }
+            job = begin_job("Celery", "task", str(getattr(t, "name", None) or "task"), task_id, info, getattr(t, "run", None))
+            if job is not None:
+                running[task_id] = job
+                if len(running) > 1000:  # postruns that never came: keep it small
+                    running.pop(next(iter(running)), None)
+        except Exception:
+            pass
+
+    def failure(sender: Any = None, task_id: Any = None, exception: Any = None, **kw: Any) -> None:
+        try:
+            job = running.get(task_id)
+            if job is not None:
+                job.failed = True
+            if isinstance(exception, BaseException):
+                # inside the task, before the worker logs it (that log line is then the same error)
+                report(exception, None if job is not None else {"task": getattr(sender, "name", None), "task_id": task_id}, "Celery")
+        except Exception:
+            pass
+
+    def postrun(sender: Any = None, task_id: Any = None, state: Any = None, **kw: Any) -> None:
+        try:
+            job = running.pop(task_id, None)
+            state = str(state or "").upper()
+            end_job(job, {"SUCCESS": "done", "FAILURE": "failed", "RETRY": "retry"}.get(state, state.lower() or "done"))
+        except Exception:
+            pass
+
+    signals.task_prerun.connect(prerun, weak=False, dispatch_uid="glint")
+    signals.task_failure.connect(failure, weak=False, dispatch_uid="glint")
+    signals.task_postrun.connect(postrun, weak=False, dispatch_uid="glint")
+
+
+_rq_failed: List[str] = []  # ids of the last jobs that raised
+
+
+def _rq(mod: Any) -> None:
+    """rq.job: Job.perform runs the job's function, in the work horse of a Worker, in a
+    SimpleWorker, or inline for a queue with is_async=False."""
+    Job = mod.Job
+    if getattr(Job, "_glint", False):
+        return
+    Job._glint = True
+    perform = Job.perform
+
+    def patched_perform(self: Any, *a: Any, **k: Any) -> Any:
+        job = None
+        try:
+            func = None
+            try:
+                func = self.func
+            except Exception:
+                pass
+            info = {"queue": getattr(self, "origin", None), "args": tuple(self.args or ()), "kwargs": self.kwargs}
+            job = begin_job("RQ", "job", str(getattr(self, "func_name", None) or "job"), getattr(self, "id", None), info, func)
+        except Exception:
+            pass
+        status = "done"
+        try:
+            return perform(self, *a, **k)
+        except BaseException as e:
+            if isinstance(e, Exception):  # a timeout is one; a stop request or Ctrl-C is not
+                status = "failed"
+                report(e, None, "RQ")
+                if job is not None and job.job_id:
+                    _rq_failed.append(job.job_id)
+                    del _rq_failed[:-20]
+            raise
+        finally:
+            end_job(job, status)
+
+    Job.perform = patched_perform
+
+
 # ---------------------------------------------------------------- entry point
 
 WATCH: Dict[str, Callable[[Any], None]] = {
@@ -849,6 +1083,8 @@ WATCH: Dict[str, Callable[[Any], None]] = {
     "sqlalchemy": _sqlalchemy,
     "requests": _requests,
     "httpx": _httpx,
+    "celery.signals": _celery,
+    "rq.job": _rq,
 }
 
 

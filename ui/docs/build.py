@@ -385,7 +385,7 @@ def sections():
 <p>Only pages on <code>localhost</code>, <code>127.0.0.1</code>, <code>*.localhost</code> or <code>*.test</code> can send. Leave the tag out of production builds.</p>
 <p>A wrapper around <code>fetch</code> or a logger that only passes its arguments on is skipped, so an event names the line that called it, and requests and logs keep the next five callers. Name a wrapper the SDK misses with <code>GLINT_ORIGIN_SKIP=ledgered,withRetry</code> (in the browser: <code>data-origin-skip</code> on the tag).</p>
 <p>A request to this machine that finds nothing listening (a script polling a server that is still starting) is recorded as a warning, not a failure.</p>
-<p class="aside">Frameworks catch exceptions to render an error page, so those are never uncaught. Glint hooks into WordPress, Laravel, Django, Flask, FastAPI, Express and Next.js to report them anyway (see each one's page). For another framework, call <code>glint($e)</code> in its error handler.</p>
+<p class="aside">Frameworks catch exceptions to render an error page, so those are never uncaught. Glint hooks into WordPress, Laravel, Symfony, Django, Flask, FastAPI, Celery, RQ, Express and Next.js to report them anyway (see each one's page). For another framework, call <code>glint($e)</code> in its error handler.</p>
 """))
     s.append(("d-tests", "Tests and logged errors", """
 <h2>Test runs and errors a program logs</h2>
@@ -411,7 +411,7 @@ def sections():
 """))
     s.append(("d-replay", "Replay and tests", f"""
 <h2>Replay a request, and a test from it</h2>
-<p>Every request a framework served (Laravel, Django, Flask, FastAPI, Express, Next.js, a <code>node:http</code> server, WordPress, or an OpenTelemetry server span) keeps its method, URL, headers and body, the body up to 64 KB and without multipart uploads. Secrets are redacted before storing, like everywhere else. A request run's actions sit in one row under its title, and act on the whole request:</p>
+<p>Every request a framework served (Laravel, Symfony, Django, Flask, FastAPI, Express, Next.js, a <code>node:http</code> server, WordPress, or an OpenTelemetry server span) keeps its method, URL, headers and body, the body up to 64 KB and without multipart uploads. Secrets are redacted before storing, like everywhere else. A request run's actions sit in one row under its title, and act on the whole request:</p>
 <ul>
 <li><b>Copy as curl</b> gives it as a command. A redacted value is a shell variable, so the command stops with <code>redacted by Glint, set PASSWORD</code> until you export it.</li>
 <li><b>Replay</b> sends it again and shows the answer as a new run, listed under the original with its status. Glint asks for each redacted value first (it goes to the app in that request only and is not stored) and asks before sending anything but GET, HEAD or OPTIONS again.</li>
@@ -494,6 +494,18 @@ WordPress::queries();               // every query of this request as a table (n
 {cmd("composer require --dev glint/glint")}
 <p>An app with <code>APP_ENV=production</code> is left alone. <code>GLINT_LARAVEL=off</code> in the environment turns the integration off.</p>
 """))
+    s.append(("d-symfony", "Symfony", f"""
+<h2>Symfony</h2>
+<p>A Symfony app needs no bundle and no code. When <code>public/index.php</code>, <code>bin/console</code> or <code>messenger:consume</code> runs inside a Symfony app, Glint hooks into the kernel once it boots and reports:</p>
+<table class="ref">
+<tr><td>the request</td><td>one run per request with a summary at its root: method, route pattern, controller, response code, time, memory and number of queries. Everything else nests under it.</td></tr>
+<tr><td>SQL</td><td>every Doctrine DBAL query (DBAL 3.2 and later, also under the ORM) with its bindings, time, connection and the line in your app that ran it; a failed query counts as a failure</td></tr>
+<tr><td>exceptions</td><td>what the kernel turns into an error page, with the request: URL, route and controller. 404, 403 and other 4xx answers are left out. Errors of console commands too.</td></tr>
+<tr><td>Messenger</td><td>in a worker each message is a run of its own, named <code>job App\\Message\\SendInvoice</code>, with its SQL and the handler's exception under it; a failed message counts as a failure. The worker's polling between messages is not sent.</td></tr>
+</table>
+<p>How it gets in: <code>public/index.php</code> and <code>bin/console</code> start through Symfony Runtime, which creates the runtime class named in <code>APP_RUNTIME</code>. When the app uses the default runtime and <code>APP_RUNTIME</code> is not set, Glint names its own copy of it, which hands the kernel to Glint before running it. An app with another runtime (FrankenPHP worker mode, Swoole, RoadRunner, Bref) or without Symfony Runtime (before Symfony 5.3) gets uncaught errors only.</p>
+<p>An app with <code>APP_ENV=prod</code> or <code>production</code> is left alone. <code>GLINT_SYMFONY=off</code> in the environment turns the integration off.</p>
+"""))
     s.append(("d-django", "Django", f"""
 <h2>Django</h2>
 <p>A Django project needs no middleware and no settings. Glint hooks in when Django's request handler loads, under <code>runserver</code>, gunicorn, uvicorn or any other server, sync or async:</p>
@@ -517,6 +529,16 @@ WordPress::queries();               // every query of this request as a table (n
 <tr><td>HTTP calls</td><td>calls made with <code>requests</code> or <code>httpx</code> that failed</td></tr>
 </table>
 <p>Async endpoints keep their request: what an awaited function sends still nests under it.</p>
+"""))
+    s.append(("d-workers", "Celery and RQ", f"""
+<h2>Celery and RQ</h2>
+<p>Task queues need no code either. When a worker imports Celery or RQ, Glint hooks in, and each task or job the worker runs is a run of its own:</p>
+<table class="ref">
+<tr><td>the task</td><td>a summary at the root of the run, named <code>task shop.tasks.send_mail</code> for Celery and <code>job shop.jobs.resize</code> for RQ, with <code>→ failed</code> when it raised: id, queue, arguments, time, memory and number of queries</td></tr>
+<tr><td>exceptions</td><td>what the task raised, once, with the task name and id; the worker's own log line of it is not sent again. A Celery retry (<code>self.retry()</code>) is named <code>→ retry</code> and is not a failure.</td></tr>
+<tr><td>SQL and logs</td><td>queries through Django or SQLAlchemy and records of your own loggers belong to the task's run. The worker's own chatter below warnings is left out.</td></tr>
+</table>
+<p>Celery is hooked through its task signals (<code>task_prerun</code>, <code>task_failure</code>, <code>task_postrun</code>), in every pool: prefork, threads, solo, gevent. RQ is hooked in <code>Job.perform</code>, so forking workers, <code>SimpleWorker</code> and queues with <code>is_async=False</code> all report. A task run inline (Celery's eager mode, an RQ queue with <code>is_async=False</code>) inside a request nests under that request instead. <code>GLINT_FRAMEWORKS=off</code> turns these hooks off, like the other Python ones.</p>
 """))
     s.append(("d-express", "Express", f"""
 <h2>Express and other Node servers</h2>

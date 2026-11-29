@@ -110,6 +110,18 @@ fn wordpress_reports_only_on_development_sites() {
     }
 }
 
+#[test]
+fn symfony_hooks_in_only_where_it_should() {
+    if !has("php") {
+        return eprintln!("skipping: php not installed");
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for mode in ["preload", "dev", "prod", "broken"] {
+        let out = Command::new("php").arg("-n").arg(root.join("sdks/php/tests/symfony_kernel.php")).arg(mode).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ok", "{mode}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
 /// A glintd stand-in that answers every POST with `{}` and keeps the bodies.
 fn collector() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
     use std::io::{BufRead, BufReader, Read, Write};
