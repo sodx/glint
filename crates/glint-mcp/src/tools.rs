@@ -125,7 +125,7 @@ pub fn definitions() -> Value {
         {
             "name": "glint_last_error",
             "title": "Last error",
-            "description": "Call this after a program you ran failed, crashed or answered an error, or when a Glint hook named a failure: the newest failure's stack, the failing frame's values and the events of the same run before it, which the terminal usually does not show. Never a coding agent's own failed tool call. action=test: a regression test to paste (runner=pytest|jest|vitest|phpunit|laravel, id=, run=).",
+            "description": "Call this after a program you ran failed, crashed or answered an error, or when a Glint hook named a failure: the newest failure's stack, its frame's values and what ran before it. Not an agent's own failed tool call. action=test: a regression test to paste (runner=pytest|jest|vitest|phpunit|laravel, id=, run=).",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
                 "context": { "type": "integer", "minimum": 0, "maximum": 100, "default": 20, "description": "Earlier events of the run to include." },
@@ -161,12 +161,12 @@ pub fn definitions() -> Value {
         {
             "name": "glint_runs",
             "title": "Recent runs",
-            "description": "Call this to find a program run (a request, job, script, test or browser page) and its failure count, newest first; pass its run name to glint_events run=. With diff=<run>: how it differs from its last passing run. run= + action=curl|replay: resend its request here (ask the user; confirm=true unless GET; fill={NAME:value} for redacted).",
+            "description": "Call this to find runs (requests, jobs, scripts, tests, pages) and their failures, newest first; pass a run to glint_events run=. diff=<run>: what changed since its last passing run. run= action=curl|replay: resend it here (ask first; confirm=true unless GET; fill={NAME:value} for redacted).",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 15 },
-                "diff": { "type": "string", "description": "A failed run." },
-                "base": { "type": "string", "description": "Other side." },
+                "diff": { "type": "string" },
+                "base": { "type": "string" },
                 "action": { "enum": ["curl", "replay"] },
                 "run": { "type": "string" }
             }}
@@ -174,7 +174,7 @@ pub fn definitions() -> Value {
         {
             "name": "glint_wait_for",
             "title": "Wait for what a program did",
-            "description": "Call this right after you run a program (or ask the user to) to read what it did instead of its terminal output: the newest event matching the filters from the last lookback_s seconds, else the next one to arrive. With expect=[...]: wait until every expectation holds and no program failed, then PASS or FAIL with event ids.",
+            "description": "Call this right after you run a program (or ask the user to) to read what it did: the newest matching event from the last lookback_s seconds, else the next to arrive. With expect=[...]: wait until every expectation holds and no program failed, then PASS or FAIL with event ids.",
             "inputSchema": { "type": "object", "properties": with(json!({
                 "expect": { "type": "array", "items": { "type": "string" }, "description": "Expectations, each space-separated terms one event must meet: label:cart, kind:sql.*, text:refund, payload.value.total>0 (= != > >= < <=), has:payload.value.email, count>=2. E.g. [\"label:cart payload.value.total>0\", \"kind:sql.query text:insert\"]." },
                 "ordered": { "type": "boolean", "default": true },
@@ -200,7 +200,7 @@ pub fn definitions() -> Value {
         {
             "name": "glint_fragile",
             "title": "Fragile code map",
-            "description": "Call this before changing unfamiliar code or to choose what to test: files ranked by where programs failed at runtime, slow queries, git churn, use and missing tests; path=<file> gives its weak functions and failing event ids. tree=true: every file as a folder tree with the fragile ones marked.",
+            "description": "Call this before changing unfamiliar code or to choose what to test: files ranked by runtime failures, slow queries, churn, use and missing tests; path=<file>: its weak functions and failing events. tree=true: all files as a tree, fragile ones marked.",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
                 "path": { "type": "string", "description": "A file or folder, relative to the repository." },
