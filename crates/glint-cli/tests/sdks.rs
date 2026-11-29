@@ -116,8 +116,20 @@ fn symfony_hooks_in_only_where_it_should() {
         return eprintln!("skipping: php not installed");
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for mode in ["preload", "dev", "prod", "broken"] {
+    for mode in ["preload", "dev", "trace", "prod", "broken"] {
         let out = Command::new("php").arg("-n").arg(root.join("sdks/php/tests/symfony_kernel.php")).arg(mode).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ok", "{mode}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
+#[test]
+fn laravel_sends_phases_and_components() {
+    if !has("php") {
+        return eprintln!("skipping: php not installed");
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for mode in ["web", "worker", "prod", "broken"] {
+        let out = Command::new("php").arg("-n").arg(root.join("sdks/php/tests/laravel_app.php")).arg(mode).output().unwrap();
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ok", "{mode}: {}", String::from_utf8_lossy(&out.stderr));
     }
 }

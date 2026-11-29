@@ -178,6 +178,12 @@ final class Transport
         }
     }
 
+    /** The innermost open scope (what new events name as their parent), or null. */
+    public static function current(): ?string
+    {
+        return self::$scopes === [] ? null : self::$scopes[count(self::$scopes) - 1];
+    }
+
     /** A fresh event id, or null when sending is off. */
     public static function newId(): ?string
     {

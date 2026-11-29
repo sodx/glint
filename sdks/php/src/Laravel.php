@@ -25,13 +25,21 @@ use Throwable;
  * - exceptions the exception handler reports, with the request they happened in;
  * - everything written with Log::, at its level;
  * - failed calls of the HTTP client (Http::get() and friends): 4xx, 5xx and connection errors;
- * - queue jobs: in a worker each job is a run of its own, with the job as root.
+ * - queue jobs: in a worker each job is a run of its own, with the job as root;
+ * - the request's phases as a call tree under its root (bootstrap, global middleware, controller,
+ *   render, send response, terminating), each the parent of what ran in it, marked by Laravel's
+ *   own events (no callback is wrapped, so Event::forget() keeps working);
+ * - with every query, exception and log: the component whose code it was (`package vendor/name`,
+ *   `app`, none for Laravel itself), and on the root (requests and jobs) per component its
+ *   queries, query time and problems (docs/design/request-trace.md).
  *
  * GLINT_LARAVEL=off (environment) turns it off. An app with APP_ENV=production is left alone.
  */
 final class Laravel
 {
     private static bool $preloaded = false;
+    /** A web request (each one a run with a root and phases); a console process otherwise. */
+    private static bool $web = PHP_SAPI !== 'cli';
     private static bool $attached = false;
     private static bool $off = false;
     private static ?string $base = null;
@@ -46,8 +54,17 @@ final class Laravel
     private static array $views = [];
     /** @var array<int, true> spl_object_id of exceptions already sent */
     private static array $reported = [];
-    /** @var list<array{root: string, run: ?string, t0: float, queries: int, name: string}> */
+    /** @var list<array{root: string, run: ?string, t0: float, queries: int, name: string, cli: bool, trace: Trace}> */
     private static array $jobs = [];
+    /** The request's phases and per-component summary. */
+    private static ?Trace $trace = null;
+    private static bool $routed = false;
+
+    /**
+     * Vendor packages that count as Laravel: its own, and the ones it runs on (an event that
+     * fires inside Guzzle or Symfony's HttpFoundation is still Laravel's doing).
+     */
+    private const FRAMEWORK = ['laravel/framework', 'illuminate/', 'symfony/', 'guzzlehttp/', 'monolog/monolog', 'nesbot/carbon', 'psr/', 'doctrine/'];
 
     /**
      * Called by the prepend file when the script belongs to a Laravel app at $base. Defines the
@@ -114,10 +131,14 @@ final class Laravel
             if (self::$t0 === 0.0) {
                 self::$t0 = (float) ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true));
             }
-            if (PHP_SAPI !== 'cli') {
+            if (self::$web) {
                 self::$root = Transport::newId();
                 if (self::$root !== null) {
                     Transport::pushScope(self::$root);
+                    // The first phase starts with the request: everything before Laravel's
+                    // kernel has the app in hand is bootstrap too.
+                    self::$trace = new Trace(self::$root, 'Laravel');
+                    self::$trace->phase('bootstrap', self::$t0);
                 }
                 register_shutdown_function([self::class, 'shutdown']);
             }
@@ -133,6 +154,16 @@ final class Laravel
             $events->listen('Illuminate\Queue\Events\JobProcessing', [self::class, 'onJobStart']);
             $events->listen('Illuminate\Queue\Events\JobProcessed', [self::class, 'onJobDone']);
             $events->listen('Illuminate\Queue\Events\JobFailed', [self::class, 'onJobDone']);
+            if (self::$trace !== null) {
+                // Phase marks: Laravel's own events only, nothing of the app's is wrapped.
+                $events->listen('bootstrapped: Illuminate\Foundation\Bootstrap\BootProviders', [self::class, 'onBooted']);
+                if (class_exists('Illuminate\Foundation\Events\Terminating')) {
+                    $events->listen('Illuminate\Foundation\Events\Terminating', [self::class, 'onTerminating']); // Laravel 11+
+                } elseif (method_exists($app, 'terminating')) {
+                    $app->terminating([self::class, 'onTerminating']);
+                }
+                Glint::contextProvider(static fn (Throwable $e): array => array_filter(['component' => self::componentOfThrowable($e)]));
+            }
 
             // `php artisan serve`: the server it starts must load Glint (LaravelServeCommand).
             $serve = 'Illuminate\Foundation\Console\ServeCommand';
@@ -200,26 +231,31 @@ final class Laravel
             if ($bindings !== []) {
                 $payload['bindings'] = array_map(static fn ($b) => $b instanceof \DateTimeInterface ? $b->format('Y-m-d H:i:s') : Encoder::encode($b), array_values($bindings));
             }
-            [$site, $caller] = self::appSite();
+            [$site, $caller, $component] = self::appSite();
             if ($caller !== '') {
                 $payload['caller'] = $caller;
             }
+            if ($component !== null) {
+                $payload['component'] = $component;
+            }
+            self::tally($component, 1, $ms, 0);
             Transport::emitAt('sql.query', $payload, [], $site);
         } catch (Throwable) {
         }
     }
 
     /**
-     * The app line that led here (the first frame outside vendor/ and Glint), and a short chain
-     * of the app functions above it.
+     * The app line that led here (the first frame outside vendor/ and Glint), a short chain of
+     * the app functions above it, and the component whose code it was (Trace::componentOf).
      *
-     * @return array{0: array<string, mixed>, 1: string}
+     * @return array{0: array<string, mixed>, 1: string, 2: ?string}
      */
     private static function appSite(): array
     {
         $bt = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 60);
         $site = [];
         $chain = [];
+        $component = Trace::componentOf(array_map(static fn ($f) => (string) ($f['file'] ?? ''), $bt), self::FRAMEWORK);
         foreach ($bt as $i => $frame) {
             $file = $frame['file'] ?? '';
             if ($file === '' || str_contains($file, '/vendor/') || str_starts_with($file, __DIR__ . '/') || str_contains($file, '/storage/framework/views/') && $site !== []) {
@@ -234,7 +270,22 @@ final class Laravel
                 $chain[] = $fn;
             }
         }
-        return [$site, implode(' ← ', $chain)];
+        return [$site, implode(' ← ', $chain), $component];
+    }
+
+    /** The component of the innermost frame of $e that is not Laravel's. */
+    private static function componentOfThrowable(Throwable $e): ?string
+    {
+        return Trace::componentOf(Trace::filesOf($e), self::FRAMEWORK);
+    }
+
+    /** Counts for the request's summary, and for every job running (a sync job nests in it). */
+    private static function tally(?string $component, int $queries, float $ms, int $problems): void
+    {
+        self::$trace?->tally($component, $queries, $ms, $problems);
+        foreach (self::$jobs as $j) {
+            $j['trace']->tally($component, $queries, $ms, $problems);
+        }
     }
 
     /** A compiled Blade view names its template in a trailing comment: point at the template. */
@@ -273,10 +324,14 @@ final class Laravel
                 default => 'info',
             };
             $payload = ['message' => is_scalar($e->message ?? null) ? (string) $e->message : json_encode($e->message)];
+            [$site, , $component] = self::appSite();
+            if ($component !== null && !array_key_exists('component', $context)) {
+                $context['component'] = $component;
+            }
             if ($context !== []) {
                 $payload['fields'] = Encoder::encode($context);
             }
-            [$site] = self::appSite();
+            self::tally($component, 0, 0.0, in_array($level, ['warn', 'error', 'fatal'], true) ? 1 : 0);
             Transport::emitAt('core.log', $payload, ['level' => $level, 'label' => 'Log'], $site);
         } catch (Throwable) {
         }
@@ -291,7 +346,12 @@ final class Laravel
         self::$reported[spl_object_id($e)] = true;
         try {
             $payload = Glint::exceptionData($e);
+            $component = self::componentOfThrowable($e);
             $context = self::requestContext();
+            if ($component !== null) {
+                $context['component'] = $component;
+            }
+            self::tally($component, 0, 0.0, 1);
             if (self::$jobs !== []) {
                 $context['job'] = self::$jobs[count(self::$jobs) - 1]['name'];
             }
@@ -313,7 +373,7 @@ final class Laravel
     /** @return array<string, mixed> */
     private static function requestContext(): array
     {
-        if (PHP_SAPI === 'cli') {
+        if (!self::$web) {
             return [];
         }
         $c = [
@@ -354,8 +414,30 @@ final class Laravel
                 'name' => method_exists($r, 'getName') ? $r->getName() : null,
                 'action' => $action === 'Closure' ? 'closure' : $action,
             ]);
+            if (!self::$routed) {
+                // Route middleware and the controller, until something renders.
+                self::$routed = true;
+                self::$trace?->phase('controller ' . (self::shortAction(self::$route['action'] ?? null) ?? 'closure'));
+            }
         } catch (Throwable) {
         }
+    }
+
+    /** "OrderController@show" for App\Http\Controllers\OrderController@show. */
+    private static function shortAction(mixed $action): ?string
+    {
+        return is_string($action) ? preg_replace('#^App\\\\Http\\\\Controllers\\\\#', '', $action) : null;
+    }
+
+    /** After the last bootstrapper (BootProviders): the request enters the global middleware. */
+    public static function onBooted(mixed ...$args): void
+    {
+        self::$trace?->phase('global middleware');
+    }
+
+    public static function onTerminating(mixed ...$args): void
+    {
+        self::$trace?->phase('terminating');
     }
 
     public static function onHandled(object $e): void
@@ -365,6 +447,7 @@ final class Laravel
             if (is_object($res) && method_exists($res, 'getStatusCode')) {
                 self::$status = (int) $res->getStatusCode();
             }
+            self::$trace?->phase('send response');
         } catch (Throwable) {
         }
     }
@@ -375,7 +458,13 @@ final class Laravel
         try {
             $view = is_array($data) ? ($data[0] ?? null) : null;
             if (is_object($view) && method_exists($view, 'name') && count(self::$views) < 50) {
-                self::$views[(string) $view->name()] = method_exists($view, 'getPath') ? (string) $view->getPath() : '';
+                $name = (string) $view->name();
+                self::$views[$name] = method_exists($view, 'getPath') ? (string) $view->getPath() : '';
+                // The first view composed starts rendering; the partials it includes stay in it.
+                $phase = self::$trace?->current();
+                if ($phase !== null && !str_starts_with($phase, 'render ') && $phase !== 'send response' && $phase !== 'terminating') {
+                    self::$trace->phase('render ' . $name);
+                }
             }
         } catch (Throwable) {
         }
@@ -387,16 +476,18 @@ final class Laravel
             return;
         }
         try {
+            $end = microtime(true);
+            self::$trace?->finish($end);
             Transport::popScope();
             $status = self::$status ?? (http_response_code() ?: null);
             $method = (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET');
             $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
             $action = self::$route['action'] ?? null;
-            $short = is_string($action) ? preg_replace('#^App\\\\Http\\\\Controllers\\\\#', '', $action) : null;
+            $short = self::shortAction($action);
             $name = trim("{$method} " . (self::$route['uri'] ?? $path) . ($status ? " → {$status}" : '') . ($short ? " · {$short}" : ''));
             $payload = array_filter([
                 'name' => $name,
-                'duration_ms' => round((microtime(true) - self::$t0) * 1000, 1),
+                'duration_ms' => round(($end - self::$t0) * 1000, 1),
                 'memory_bytes' => memory_get_peak_usage(true),
                 'method' => $method,
                 'url' => self::url(),
@@ -407,6 +498,7 @@ final class Laravel
                 'status' => $status,
                 'queries' => self::$queries,
                 'sql_ms' => round(self::$sqlMs, 2),
+                'components' => self::$trace?->components() ?: null,
                 'request' => Transport::request(),
                 'replay_of' => Transport::replayOf(),
             ], static fn ($v) => $v !== null);
@@ -494,9 +586,9 @@ final class Laravel
             }
             // A worker handles many jobs: each is a run of its own. A sync job inside a request
             // nests under the request instead.
-            $run = PHP_SAPI === 'cli' ? Transport::setRun('php-job-' . $root) : null;
+            $run = !self::$web ? Transport::setRun('php-job-' . $root) : null;
             Transport::pushScope($root);
-            self::$jobs[] = ['root' => $root, 'run' => $run, 't0' => microtime(true), 'queries' => 0, 'name' => $name, 'cli' => PHP_SAPI === 'cli'];
+            self::$jobs[] = ['root' => $root, 'run' => $run, 't0' => microtime(true), 'queries' => 0, 'name' => $name, 'cli' => !self::$web, 'trace' => new Trace($root, 'Laravel')];
         } catch (Throwable) {
         }
     }
@@ -524,6 +616,7 @@ final class Laravel
                 'queue' => is_object($job) && method_exists($job, 'getQueue') ? $job->getQueue() : null,
                 'attempts' => is_object($job) && method_exists($job, 'attempts') ? $job->attempts() : null,
                 'queries' => $j['queries'],
+                'components' => $j['trace']->components() ?: null,
                 'status' => $failed ? 'failed' : 'done',
             ];
             $meta = ['label' => 'Laravel job'];

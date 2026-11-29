@@ -37,6 +37,18 @@ its phases (core, plugins, theme setup, init, the main query, template_redirect,
 their times; every query, error, warning and uncaught exception names the hook that was running
 and the plugin or theme behind it; and the request summary counts queries, query time and problems
 per plugin and theme. No callback is wrapped, so `remove_action()` keeps working.
+
+Laravel and Symfony requests are call trees of their phases too
+([request trace](design/request-trace.md)). Laravel: bootstrap, global middleware, the controller
+(route middleware included), rendering from the first view, sending the response, terminating,
+marked by Laravel's own events (`bootstrapped: …BootProviders`, `RouteMatched`, `composing: *`,
+`RequestHandled`, `Terminating`). Symfony: boot, `kernel.request`, the controller, rendering from
+the first Twig template, `kernel.view`, `kernel.exception`, `kernel.response`, `kernel.terminate`,
+marked by Glint's own first listener on each kernel event and a Twig profiler extension. Every
+query, exception and log says whose code it was (`component`: `package vendor/name`, `app`, absent
+for the framework), and the root of each request, queue job and Messenger message lists queries,
+query time and problems per component. Nothing of the app's is wrapped, so `Event::forget()` and
+`removeListener()` keep working.
 `Glint\WordPress` adds `post()`,
 `user()`, `query()`, `hooks('save_post')`, `template()`, `conditionals()`, `options()` and
 `queries()` for code. A production site is left alone, and `GLINT_WP` chooses what to report.

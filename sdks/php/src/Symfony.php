@@ -25,13 +25,23 @@ use Throwable;
  * - exceptions the kernel catches (kernel.exception, 4xx HTTP exceptions left out) and the
  *   errors of console commands (console.error), once each;
  * - Messenger: in a worker (messenger:consume) each message is a run of its own, with the message
- *   as root ("job App\Message\SendMail → failed").
+ *   as root ("job App\Message\SendMail → failed");
+ * - the request's phases as a call tree under its root (boot, kernel.request, controller, render
+ *   of the first Twig template, kernel.view, kernel.response, kernel.exception, kernel.terminate),
+ *   each the parent of what ran in it, marked by listeners of the kernel's own events at the
+ *   highest priority and, for Twig, a profiler extension (no listener of the app is wrapped, so
+ *   removeListener() keeps working);
+ * - with every query and exception: the component whose code it was (`package vendor/name`, `app`,
+ *   none for Symfony and Doctrine), and on the root (requests and messages) per component its
+ *   queries, query time and problems (docs/design/request-trace.md).
  *
  * GLINT_SYMFONY=off (environment) turns it off. APP_ENV=prod or production is left alone.
  */
 final class Symfony
 {
     private static bool $preloaded = false;
+    /** A web request (each one a run with a root and phases); a console process otherwise. */
+    private static bool $web = PHP_SAPI !== 'cli';
     private static bool $attached = false;
     private static bool $off = true;
     private static float $t0 = 0.0;
@@ -44,8 +54,15 @@ final class Symfony
     private static bool $consuming = false;
     /** @var array<int, true> spl_object_id of exceptions already sent */
     private static array $reported = [];
-    /** @var list<array{root: string, run: ?string, t0: float, queries: int, sql_ms: float, name: string, transport: ?string, cli: bool}> */
+    /** @var list<array{root: string, run: ?string, t0: float, queries: int, sql_ms: float, name: string, transport: ?string, cli: bool, trace: Trace}> */
     private static array $jobs = [];
+    /** The request's phases and per-component summary. */
+    private static ?Trace $trace = null;
+
+    /** Vendor packages that count as the framework: Symfony, Doctrine, Twig and what they run on. */
+    private const FRAMEWORK = ['symfony/', 'doctrine/', 'twig/twig', 'psr/', 'monolog/monolog', 'friendsofphp/proxy-manager-lts'];
+    /** The framework's generated code (the compiled container, Twig's cache): skipped too. */
+    private const GENERATED = ['/var/cache/'];
 
     /**
      * Called by the prepend file when the script belongs to a Symfony app at $base: names Glint's
@@ -125,13 +142,25 @@ final class Symfony
             $events = $container->get('event_dispatcher');
             self::$off = false;
 
-            if (PHP_SAPI !== 'cli') {
+            if (self::$web) {
                 if (self::$t0 === 0.0) {
                     self::$t0 = (float) ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true));
                 }
                 self::$root = Transport::newId();
                 if (self::$root !== null) {
                     Transport::pushScope(self::$root);
+                    self::$trace = new Trace(self::$root, 'Symfony');
+                    self::$trace->phase('boot', self::$t0);
+                    // Phase marks: our own listeners, first of each kernel event. Closures are
+                    // fine here: nobody removes a listener they did not add.
+                    foreach (['kernel.request', 'kernel.controller', 'kernel.view', 'kernel.response', 'kernel.exception', 'kernel.terminate'] as $name) {
+                        $events->addListener($name, static function (object $e) use ($name): void {
+                            Symfony::mark($name, $e);
+                        }, PHP_INT_MAX);
+                    }
+                    $events->addListener('kernel.controller_arguments', static function (object $e): void {
+                        Symfony::twig($e);
+                    }, PHP_INT_MAX);
                 }
                 register_shutdown_function([self::class, 'shutdown']);
                 $events->addListener('kernel.response', [self::class, 'onResponse'], -4096);
@@ -225,15 +254,23 @@ final class Symfony
                 $payload['error'] = get_class($error) . ': ' . $error->getMessage();
                 $meta['level'] = 'error';
             }
-            Transport::emitAt('sql.query', $payload, $meta, self::appSite());
+            $bt = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 60);
+            $component = Trace::componentOf(array_map(static fn ($f) => (string) ($f['file'] ?? ''), $bt), self::FRAMEWORK, self::GENERATED);
+            if ($component !== null) {
+                $payload['component'] = $component;
+            }
+            self::tally($component, 1, $ms, $error !== null ? 1 : 0);
+            Transport::emitAt('sql.query', $payload, $meta, self::appSite($bt));
         } catch (Throwable) {
         }
     }
 
-    /** @return array<string, mixed> the first frame of the app's own code */
-    private static function appSite(): array
+    /**
+     * @param list<array<string, mixed>> $bt
+     * @return array<string, mixed> the first frame of the app's own code
+     */
+    private static function appSite(array $bt): array
     {
-        $bt = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 60);
         foreach ($bt as $i => $frame) {
             $file = $frame['file'] ?? '';
             if ($file === '' || str_contains($file, '/vendor/') || str_contains($file, '/var/cache/') || str_starts_with($file, __DIR__ . '/')) {
@@ -244,6 +281,100 @@ final class Symfony
             return ['file' => $file, 'line' => (int) ($frame['line'] ?? 0), 'fn' => $fn];
         }
         return [];
+    }
+
+    /** Counts for the request's summary, and for the message being handled. */
+    private static function tally(?string $component, int $queries, float $ms, int $problems): void
+    {
+        self::$trace?->tally($component, $queries, $ms, $problems);
+        foreach (self::$jobs as $j) {
+            $j['trace']->tally($component, $queries, $ms, $problems);
+        }
+    }
+
+    // ------------------------------------------------------------------ phases
+
+    /** First listener of a kernel event: the main request enters the next phase. */
+    public static function mark(string $event, object $e): void
+    {
+        try {
+            if (self::$trace === null) {
+                return;
+            }
+            $main = method_exists($e, 'isMainRequest') ? $e->isMainRequest() : (method_exists($e, 'isMasterRequest') ? $e->isMasterRequest() : true);
+            if (!$main) {
+                return; // sub-requests (fragments, forwards) stay in the phase that made them
+            }
+            if ($event === 'kernel.controller') {
+                self::$trace->phase('controller ' . (self::controllerName($e) ?? 'closure'));
+                return;
+            }
+            self::$trace->phase($event);
+        } catch (Throwable) {
+        }
+    }
+
+    /** "OrderController::show" for the controller of a ControllerEvent. */
+    private static function controllerName(object $e): ?string
+    {
+        $req = method_exists($e, 'getRequest') ? $e->getRequest() : null;
+        $c = is_object($req) && isset($req->attributes) ? $req->attributes->get('_controller') : null;
+        if (!is_string($c) && method_exists($e, 'getController')) {
+            $c = $e->getController();
+            $c = is_array($c) && count($c) === 2 ? (is_object($c[0]) ? get_class($c[0]) : (string) $c[0]) . '::' . $c[1]
+                : (is_object($c) && !$c instanceof \Closure ? get_class($c) : null);
+        }
+        return is_string($c) ? preg_replace('#^App\\\\Controller\\\\#', '', $c) : null;
+    }
+
+    /**
+     * kernel.controller_arguments of the main request, when Twig is there: an extension that
+     * marks the first template rendered in a phase (the profiler's hooks, which Twig compiles
+     * into templates; Twig keeps a separate cache per set of extensions, so templates compiled
+     * with it never run without it). The "twig" service is private, so it is found where the
+     * controller finds it: the AbstractController's service locator, a property, an argument.
+     */
+    public static function twig(object $e): void
+    {
+        try {
+            if (self::$trace === null || !class_exists('Twig\Environment') || (method_exists($e, 'isMainRequest') && !$e->isMainRequest())) {
+                return;
+            }
+            $candidates = method_exists($e, 'getArguments') ? (array) $e->getArguments() : [];
+            $controller = method_exists($e, 'getController') ? $e->getController() : null;
+            $object = is_array($controller) ? ($controller[0] ?? null) : $controller;
+            if (is_object($object) && !$object instanceof \Closure) {
+                foreach ((array) $object as $value) { // every property, private ones too, without calling anything
+                    $candidates[] = $value;
+                }
+            }
+            if (self::$container !== null && self::$container->has('twig')) {
+                $candidates[] = self::$container->get('twig');
+            }
+            foreach ($candidates as $c) {
+                if (is_object($c) && !is_a($c, 'Twig\Environment') && is_a($c, 'Psr\Container\ContainerInterface') && $c->has('twig')) {
+                    $c = $c->get('twig');
+                }
+                if (is_object($c) && is_a($c, 'Twig\Environment')) {
+                    require_once __DIR__ . '/SymfonyTwig.php';
+                    if (!$c->hasExtension(TwigMarks::class)) {
+                        $c->addExtension(new TwigMarks());
+                    }
+                    return;
+                }
+            }
+        } catch (Throwable) {
+            // extensions already initialized: no render phase
+        }
+    }
+
+    /** A template starts rendering (TwigMarks): the first one in a phase starts "render <name>". */
+    public static function rendering(string $template): void
+    {
+        $phase = self::$trace?->current();
+        if ($phase !== null && !str_starts_with($phase, 'render ') && $phase !== 'kernel.terminate') {
+            self::$trace->phase('render ' . $template);
+        }
     }
 
     // ------------------------------------------------------------------ exceptions
@@ -302,7 +433,9 @@ final class Symfony
             }
             self::$reported[spl_object_id($e)] = $e; // kept alive, so the id is not reused
             $payload = Glint::exceptionData($e);
-            $context = self::requestContext() + $extra;
+            $component = Trace::componentOf(Trace::filesOf($e), self::FRAMEWORK, self::GENERATED);
+            self::tally($component, 0, 0.0, 1);
+            $context = self::requestContext() + $extra + ['component' => $component];
             if (self::$jobs !== []) {
                 $context['job'] = self::$jobs[count(self::$jobs) - 1]['name'];
             }
@@ -325,7 +458,7 @@ final class Symfony
     /** @return array<string, mixed> */
     private static function requestContext(): array
     {
-        if (PHP_SAPI === 'cli') {
+        if (!self::$web) {
             return [];
         }
         [$route, $controller] = self::route();
@@ -397,6 +530,8 @@ final class Symfony
             return;
         }
         try {
+            $end = microtime(true);
+            self::$trace?->finish($end);
             Transport::popScope();
             $status = self::$status ?? (http_response_code() ?: null);
             $method = (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET');
@@ -406,7 +541,7 @@ final class Symfony
             $name = trim("{$method} " . ($route ?? $path) . ($status ? " → {$status}" : '') . ($short ? " · {$short}" : ''));
             $payload = array_filter([
                 'name' => $name,
-                'duration_ms' => round((microtime(true) - self::$t0) * 1000, 1),
+                'duration_ms' => round(($end - self::$t0) * 1000, 1),
                 'memory_bytes' => memory_get_peak_usage(true),
                 'method' => $method,
                 'url' => self::url(),
@@ -415,6 +550,7 @@ final class Symfony
                 'status' => $status,
                 'queries' => self::$queries,
                 'sql_ms' => round(self::$sqlMs, 2),
+                'components' => self::$trace?->components() ?: null,
                 'request' => Transport::request(),
                 'replay_of' => Transport::replayOf(),
             ], static fn ($v) => $v !== null);
@@ -474,7 +610,7 @@ final class Symfony
                 return;
             }
             // A worker handles many messages: each is a run of its own.
-            $cli = PHP_SAPI === 'cli';
+            $cli = !self::$web;
             $run = $cli ? Transport::setRun('php-job-' . $root) : null;
             Transport::pushScope($root);
             self::$jobs[] = [
@@ -482,6 +618,7 @@ final class Symfony
                 'name' => is_object($message) ? get_class($message) : 'message',
                 'transport' => method_exists($e, 'getReceiverName') ? (string) $e->getReceiverName() : null,
                 'cli' => $cli,
+                'trace' => new Trace($root, 'Symfony'),
             ];
         } catch (Throwable) {
         }
@@ -526,6 +663,7 @@ final class Symfony
                 'will_retry' => $retry,
                 'queries' => $j['queries'],
                 'sql_ms' => round($j['sql_ms'], 2),
+                'components' => $j['trace']->components() ?: null,
                 'status' => $failed ? 'failed' : 'done',
             ], static fn ($v) => $v !== null);
             $meta = ['label' => 'Symfony job'];
