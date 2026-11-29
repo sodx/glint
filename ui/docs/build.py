@@ -705,6 +705,7 @@ export OTEL_SERVICE_NAME=shop""")}
 <table class="ref">
 <tr><td><kbd>⌘K</kbd></td><td>jump to a run, project or action; it also finds what events say, in every project, and opens a match in its run</td></tr>
 <tr><td><kbd>E</kbd>, <kbd>C</kbd></td><td>show the failure on top; answer the paused program on top</td></tr>
+<tr><td><kbd>A</kbd></td><td>copy the failure on top for your coding agent (class, message, frames, run and event id) from any screen; a toast confirms it</td></tr>
 <tr><td><kbd>P</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>G</kbd></td><td>Problems, Runs, Code (fragile files and the code map), Agents</td></tr>
 <tr><td><kbd>/</kbd></td><td>search this run, this project or every project (the menu in the search field): words, <code>kind:sql</code>, <code>level:warn</code>. Words also match inside values: opening a match unfolds the value to it. A big value has a path field: type <code>orders[3].sku</code> to go there</td></tr>
 <tr><td><kbd>j</kbd> <kbd>k</kbd>, <kbd>[</kbd> <kbd>]</kbd></td><td>move between events (the arrow keys do too), between runs</td></tr>

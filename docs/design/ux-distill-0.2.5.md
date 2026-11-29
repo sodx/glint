@@ -51,3 +51,57 @@ Most of the load came from saying the same thing twice, not from long text.
 - Problem rows are one target each: the whole row opens the latest occurrence. The nine repeated "Open latest" buttons are gone, so titles get the full width (all nine problems fit at 480 px instead of eight).
 - Meta lines say only what changes a decision: the file, the count when it is more than one (`3× in 2 runs`), and how recent. "once", "seen" and "first …" are gone.
 - The run action row shows two actions; Copy as test, Replay and Copy as curl sit behind More when there are more than three.
+
+## Third pass: working memory, one key for the main task, response time
+
+Measured on the same window (glint project for the look, a seeded `bench` project for load).
+
+Visible elements per collapsed event row, at rest (counted from the DOM):
+
+| Row | Before | After |
+| --- | --- | --- |
+| Log or failure (has file:line) | icon, text, read-by pill, time (file:line hidden) | icon, text, file:line (read-by pill only for failures; time on hover) |
+| Measure in a call tree | icon, text, duration bar, duration, time | icon, text, duration bar (kept: it compares siblings) and duration |
+| Measure, root or leaf | icon, text, duration bar, duration, time | icon, text, duration |
+| Other (value, SQL, note) | icon, text, time | icon, text |
+
+Time shows on hover and when the row is open. The file:line of a measure, the time of every other row and
+the duration bar outside a call tree come up on hover or open. Focus adds nothing but the inset ring.
+
+Keys for the main task (see the top failure, give it to a coding agent):
+
+| Start | Before | After |
+| --- | --- | --- |
+| Problems | click the problem row, click Copy for agent in the run head: 2 clicks (about 4 s by KLM) | `A`: 1 key from any screen (about 1.5 s) |
+| Runs, failure open | click Copy for agent: 1 click (about 2.7 s) | `A` |
+
+`A` copies the failure on top (the status line's, else the latest) with its class, message, frames, run and event id,
+and a toast says so. It is in the keys strip, the ⌘K palette ("Needs you") and Docs.
+
+Response time, 20,100 events over 301 runs in the seeded project, plus a 5,001-event run (the window draws 500 rows
+at a time). The browser pane throttles animation frames, so the numbers come from a MutationObserver: the time
+from the hash change to the last DOM change.
+
+| Interaction | Before (ms) | After (ms) |
+| --- | --- | --- |
+| Open a run (67 events) | 9 to 20 | about 0 to 20 |
+| Switch to Problems | 9 to 20 | about 0 to 15 |
+| Open the run menu | 35 | 6 |
+| Expand the root of the 5,001-event run | 80 | 59 |
+| Search "row 4" in that run | 68 | not reproduced (inconclusive) |
+
+Nothing measured is over 100 ms, so no virtualisation was added. The closest are the root expansion and search on the
+5,001-event run; the 500-row cap already bounds them.
+
+Row anatomy: focus on code-map files now uses the same inset ring as event, problem, and menu rows (it had an outline).
+Other rows keep their own spacing and meta lines; one anatomy for all of them is not done yet (see below).
+
+## Left, and why
+
+- Row anatomy is only partly unified: problem rows keep a meta line with an icon (file, age), menu items and
+  agent sessions keep their own padding. A single shared row class needs its own pass with each list's pane.
+- Tesler: the choices the window still asks for are the Settings editor select, the three Agents selects
+  (window, project, read-within), and the test runner select on a failed run (it defaults to "Project's runner").
+  None were changed: each needs a decision on the project's own detection first.
+- The `A` shortcut copies the top failure, not the one the user has open. Opening a failure and copying it from its
+  pane still copies that one.

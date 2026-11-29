@@ -644,6 +644,13 @@ ol.entries:has(.empty)::before, ol.entries:has(.onboard)::before { display: none
 .rmeta > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rmeta .loc { font-family: var(--mono); font-size: var(--fs-2); opacity: 0; transition: opacity var(--d-fast) var(--ease-std); flex-shrink: 2; }
 .row:hover .loc, .row:focus-visible .loc, .open .loc { opacity: 1; }
+/* A collapsed row shows its icon, its text and one secondary: file:line for a failure, log or
+   warning (.has-loc), the duration for a measure. The time and the file:line of other rows come
+   up on hover, focus or open, in the same place, so nothing moves. */
+.entry.has-loc .rmeta .loc { opacity: 1; }
+.right .when { opacity: 0; transition: opacity var(--d-fast) var(--ease-std); }
+.row:hover .when, .open > .row .when { opacity: 1; }
+.dur.nobar i { display: none; }
 /* An open row is the selected one: the tint stays and the summary wraps. Code-like summaries keep
    one line: the pane below shows them whole. */
 .open > .row { background: var(--hover); align-items: start; }
@@ -998,7 +1005,8 @@ dialog.confirm .row-btns { display: flex; justify-content: flex-end; gap: var(--
 .cm-dir > details > summary, .cm-f { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--ctl-sm); padding: 0 var(--sp-2); border-radius: var(--r-md);
   font: var(--fs-3) var(--mono); color: var(--text); cursor: pointer; transition: background-color var(--d-fast); }
 .cm-dir > details > summary:hover, .cm-f:hover { background: var(--hover); }
-.cm-dir > details > summary:focus-visible, .cm-f:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Focus is the same inset ring on every list row (event, problem, menu item, code file). */
+.cm-dir > details > summary:focus-visible, .cm-f:focus-visible { outline: none; box-shadow: var(--ring-inset); }
 .cm-dir > details > summary .i { width: var(--icon-sm); height: var(--icon-sm); color: var(--faint); transform: rotate(-90deg); transition: transform var(--d-fast) var(--ease-out); flex: none; }
 .cm-dir > details[open] > summary .i { transform: none; }
 .cm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1303,7 +1311,7 @@ ol.gal-list { margin: 0; }
   </main>
 </div>
 
-<footer class="keys" aria-label="Keyboard shortcuts"><span><kbd>⌘K</kbd>jump</span><span><kbd>p</kbd><kbd>r</kbd><kbd>f</kbd><kbd>g</kbd>sections</span><span><kbd>/</kbd>search</span><span><kbd>j</kbd><kbd>k</kbd>move</span><span><kbd>o</kbd>open in editor</span><span><kbd>m</kbd>mute</span><span><kbd>[</kbd><kbd>]</kbd>runs</span><span><kbd>,</kbd>settings</span><span><kbd>?</kbd>docs</span><span><kbd>esc</kbd>back</span></footer>
+<footer class="keys" aria-label="Keyboard shortcuts"><span><kbd>⌘K</kbd>jump</span><span><kbd>a</kbd>copy failure for agent</span><span><kbd>p</kbd><kbd>r</kbd><kbd>f</kbd><kbd>g</kbd>sections</span><span><kbd>/</kbd>search</span><span><kbd>j</kbd><kbd>k</kbd>move</span><span><kbd>o</kbd>open in editor</span><span><kbd>m</kbd>mute</span><span><kbd>[</kbd><kbd>]</kbd>runs</span><span><kbd>,</kbd>settings</span><span><kbd>?</kbd>docs</span><span><kbd>esc</kbd>back</span></footer>
 <div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
   <div class="box"><input id="pq" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-label="Jump to a run, or type an action" placeholder="Jump to a run, or type an action…" aria-controls="plist" autocomplete="off"><ul id="plist" role="listbox" aria-label="Runs and actions" tabindex="-1"></ul></div>
 </div>
@@ -1710,6 +1718,7 @@ export OTEL_SERVICE_NAME=shop</code><button class="cc" data-cc aria-label="Copy"
 <table class="ref">
 <tr><td><kbd>⌘K</kbd></td><td>jump to a run, project or action; it also finds what events say, in every project, and opens a match in its run</td></tr>
 <tr><td><kbd>E</kbd>, <kbd>C</kbd></td><td>show the failure on top; answer the paused program on top</td></tr>
+<tr><td><kbd>A</kbd></td><td>copy the failure on top for your coding agent (class, message, frames, run and event id) from any screen; a toast confirms it</td></tr>
 <tr><td><kbd>P</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>G</kbd></td><td>Problems, Runs, Code (fragile files and the code map), Agents</td></tr>
 <tr><td><kbd>/</kbd></td><td>search this run, this project or every project (the menu in the search field): words, <code>kind:sql</code>, <code>level:warn</code>. Words also match inside values: opening a match unfolds the value to it. A big value has a path field: type <code>orders[3].sku</code> to go there</td></tr>
 <tr><td><kbd>j</kbd> <kbd>k</kbd>, <kbd>[</kbd> <kbd>]</kbd></td><td>move between events (the arrow keys do too), between runs</td></tr>
@@ -3044,8 +3053,11 @@ function rowHtml(e, t0, span, open) {
   const twig = e.kidCount ? `<button class="twig" tabindex="-1" data-act="twig" data-id="${esc(e.id)}" aria-expanded="${!S.collapsed.has(e.id)}" aria-label="${S.collapsed.has(e.id) ? "Show" : "Hide"} ${e.kidCount} inside" title="${e.kidCount} inside"><svg class="i"><use href="#i-down"/></svg></button>` : "";
   const canOpen = isAbs(e.origin?.file);
   const meta = readBy(e) + (e.meta?.expected ? `<span class="exp" title="Recorded while a test command that passed ran">expected in tests</span>` : "") + (l ? `<span class="loc">${esc(l)}</span>` : "");
-  return `<li class="entry${canOpen ? " qa2" : ""} lv-${lv}${open ? " open" : ""}${e.isNew ? " new" : ""}${e.hiddenByUser || isMuted(e) ? " muted" : ""}${e.depth ? " child" : ""}" style="--depth:${e.depth || 0}" data-id="${esc(e.id)}"${e.meta?.color ? ` data-color="${esc(e.meta.color)}"` : ""}>${twig}
-      <button class="row" aria-expanded="${open}"${rowA11y(e, s, lv)}><span class="node" aria-hidden="true"><svg><use href="#k-${KIND_ICON[e.kind] || "job"}"/></svg></span><span class="sum">${s.tag ? `<span class="tag">${esc(s.tag)}</span>` : ""}${s.lead ? `<span class="soft">${esc(s.lead)}</span> ` : ""}${body}${e.meta?.note ? ` <span class="has-note" title="Agent note">note</span>` : ""}${e.kidCount && S.collapsed.has(e.id) ? ` <span class="kids">+${e.kidCount}</span>` : ""}</span>${meta ? `<span class="rmeta">${meta}</span>` : ""}<span class="right">${d ? `<span class="dur" title="${durTitle(e, t0)}"><i style="${durStyle(e, t0, span)}"></i><b>${d < 1000 ? d + " ms" : (d / 1000).toFixed(2) + " s"}</b></span>` : ""}<span class="when">${clock(e.ts)}</span></span>${rowDesc(e)}</button>
+  // The secondary at rest: file:line for a failure, warning or log; the bar only for a measure that sits in a call tree.
+  const hasLoc = !!l && (lv === "error" || lv === "warn" || e.kind === "core.log");
+  const bar = e.kind === "core.measure" && !!(e.depth || e.kidCount);
+  return `<li class="entry${canOpen ? " qa2" : ""}${hasLoc ? " has-loc" : ""} lv-${lv}${open ? " open" : ""}${e.isNew ? " new" : ""}${e.hiddenByUser || isMuted(e) ? " muted" : ""}${e.depth ? " child" : ""}" style="--depth:${e.depth || 0}" data-id="${esc(e.id)}"${e.meta?.color ? ` data-color="${esc(e.meta.color)}"` : ""}>${twig}
+      <button class="row" aria-expanded="${open}"${rowA11y(e, s, lv)}><span class="node" aria-hidden="true"><svg><use href="#k-${KIND_ICON[e.kind] || "job"}"/></svg></span><span class="sum">${s.tag ? `<span class="tag">${esc(s.tag)}</span>` : ""}${s.lead ? `<span class="soft">${esc(s.lead)}</span> ` : ""}${body}${e.meta?.note ? ` <span class="has-note" title="Agent note">note</span>` : ""}${e.kidCount && S.collapsed.has(e.id) ? ` <span class="kids">+${e.kidCount}</span>` : ""}</span>${meta ? `<span class="rmeta">${meta}</span>` : ""}<span class="right">${d ? `<span class="dur${bar ? "" : " nobar"}" title="${durTitle(e, t0)}"><i style="${durStyle(e, t0, span)}"></i><b>${d < 1000 ? d + " ms" : (d / 1000).toFixed(2) + " s"}</b></span>` : ""}<span class="when">${clock(e.ts)}</span></span>${rowDesc(e)}</button>
       <div class="detail"><div><div class="pane">${open ? pane(e) : ""}</div></div></div></li>`;
 }
 // Timeline of the run, for the duration bars: each bar sits where its work started.
@@ -3752,6 +3764,12 @@ function copyException(id) {
   copy(`${p.class || "Error"}: ${p.message || ""}\n${frames}\nrun ${e.run} · project ${e.project} · glint event ${e.id}`);
   toast("Failure copied for your agent");
 }
+/* A (from anywhere): the failure on top goes to the clipboard as text for a coding agent. */
+function copyTopFailure() {
+  const f = unseenFail() || S.fail;
+  if (!f) return toast("No failure to copy");
+  copyException(f.id);
+}
 function copyRow(id) {
   const e = S.byId.get(id); if (!e) return;
   const s = summary(e); copy([s.tag, s.lead, s.preview ? s.find : s.body].filter(Boolean).join(" ") + (loc(e) ? `  (${loc(e)})` : "")); toast("Copied");
@@ -4414,6 +4432,7 @@ function commands() {
   const c = [];
   const uf = unseenFail(); // the status line's failure: never one from a folder elsewhere
   if (uf) c.push({ g: "Needs you", label: `Show the failure in ${runTitle(uf.run)}`, key: "e", word: "show", ico: "x", run: () => showFailure(uf) });
+  if (uf) c.push({ g: "Needs you", label: "Copy the failure on top for your coding agent", key: "a", word: "copy for agent", ico: "copy", run: () => copyTopFailure() });
   S.pauses.forEach((p, i) => {
     c.push({ g: "Needs you", label: `Continue ${runTitle(p.run)}`, ...(i === 0 ? { key: "c", word: "continue" } : {}), ico: "play", run: () => answer(p.id, "continue") });
     c.push({ g: "Needs you", label: `Stop ${runTitle(p.run)}`, ico: "pause", run: () => answer(p.id, "stop") });
@@ -4505,6 +4524,7 @@ document.addEventListener("keydown", e => {
   }
   if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
     if (e.key === "e" && unseenFail()) return showFailure();
+    if (e.key === "a") { e.preventDefault(); return copyTopFailure(); }
     if (e.key === "c" && S.pauses.length) { e.preventDefault(); return openAnswer((needs().find(x => x.t === "pause") || {}).e?.id, true); }
     const sec = { p: "problems", r: "runs", f: "code", g: "agents" }[e.key];
     if (sec && S.project) { e.preventDefault(); return goSection(sec); }
