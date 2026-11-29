@@ -262,7 +262,7 @@ pub fn install(a: &Args) -> Vec<Step> {
     // A note, not a failure: setup itself worked, and `glint doctor` (which the window reads) keeps
     // naming them until they restart.
     if !a.dry_run
-        && let Some(say) = glint_core::stale::say(&glint_core::stale::find())
+        && let Some(say) = glint_env::stale::say(&glint_env::stale::find())
     {
         steps.push(skip("running", format!("restart these to record them: {say}")));
     }
@@ -270,12 +270,12 @@ pub fn install(a: &Args) -> Vec<Step> {
 }
 
 /// The first time setup covered each language, for telling programs started before it from
-/// the ones started after (`glint_core::stale`). A language set up again keeps its first time.
+/// the ones started after (`glint_env::stale`). A language set up again keeps its first time.
 fn record_setup_times(a: &Args, before: &[Written], now: &[Written]) {
     if a.dry_run {
         return;
     }
-    let path = a.glint_dir().join(glint_core::stale::TIMES);
+    let path = a.glint_dir().join(glint_env::stale::TIMES);
     let mut v: serde_json::Value = fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| serde_json::json!({}));
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let mut changed = false;
@@ -1408,7 +1408,7 @@ pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
     });
     // Programs that started before setup run without Glint until they restart (php-fpm, Apache,
     // gunicorn, a Celery worker, next dev, pm2): the terminal works and the app records nothing.
-    steps.push(match glint_core::stale::say(&glint_core::stale::find()) {
+    steps.push(match glint_env::stale::say(&glint_env::stale::find()) {
         Some(say) => fail("running", say),
         None => done("running", "no program here started before Glint was set up".into()),
     });

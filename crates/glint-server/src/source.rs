@@ -116,7 +116,7 @@ pub async fn source(State(hub): State<Hub>, QueryParams(w): QueryParams<Where>) 
 }
 
 /// `POST /v1/open?event=&frame=&editor=` → opens the file at its line in the editor. Without
-/// `editor`, the one Glint decides for the file's project (`glint_core::detect::editor`).
+/// `editor`, the one Glint decides for the file's project (`glint_env::detect::editor`).
 pub async fn open(State(hub): State<Hub>, QueryParams(w): QueryParams<Where>) -> Response {
     let (path, line) = match locate(&hub, &w).await {
         Ok(x) => x,
@@ -129,7 +129,7 @@ pub async fn open(State(hub): State<Hub>, QueryParams(w): QueryParams<Where>) ->
                 Some(id) => hub.get(id.clone()).await.ok().flatten().map(|e| e.project),
                 None => w.project.clone(),
             };
-            let root = glint_core::detect::checkout_of(&path);
+            let root = glint_env::detect::checkout_of(&path);
             crate::defaults::editor_for(&hub, project.as_deref(), root.as_deref()).await.value
         }
     };
@@ -152,9 +152,9 @@ pub async fn editors() -> Json<Value> {
 }
 
 /// Editors with an app bundle (macOS) or a command on PATH (elsewhere), in
-/// `glint_core::detect::EDITORS` order.
+/// `glint_env::detect::EDITORS` order.
 pub fn installed() -> Vec<String> {
-    glint_core::detect::probe_env().installed
+    glint_env::detect::probe_env().installed
 }
 
 fn editor_url(editor: &str, path: &Path, line: u32) -> Option<String> {

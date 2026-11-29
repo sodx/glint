@@ -11,6 +11,7 @@ rust-version = "1.88"  # let-chains
 [workspace.dependencies]
 glint-protocol = { path = "crates/glint-protocol" }
 glint-core = { path = "crates/glint-core" }
+glint-env = { path = "crates/glint-env" }
 glint-store-sqlite = { path = "crates/glint-store-sqlite" }
 glint-ingest = { path = "crates/glint-ingest" }
 glint-server = { path = "crates/glint-server" }

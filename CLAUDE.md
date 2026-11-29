@@ -151,7 +151,7 @@ calls saved as cases, exported as JSONL, replayed by `glint eval replay` (the on
 a model; user's key, asks first, never run by tests).
 
 Crates that exist: `glint-protocol`, `glint-core`, `glint-store-sqlite`, `glint-ingest` (native, otlp, agent hooks),
-`glint-server`, `glintd`, `glint-cli` (binary `glint`), `glint-mcp`, `glint-index`; SDKs in `sdks/{js,python,php}`. The rest of the layout in ARCHITECTURE §10 is planned, not present.
+`glint-server`, `glintd`, `glint-cli` (binary `glint`), `glint-mcp`, `glint-index`, `glint-env` (project markers, test runners, editors, php-fpm, programs started before setup); SDKs in `sdks/{js,python,php}`. The rest of the layout in ARCHITECTURE §10 is planned, not present.
 
 ## Stack
 
@@ -169,11 +169,11 @@ Crates that exist: `glint-protocol`, `glint-core`, `glint-store-sqlite`, `glint-
    schema first, then Rust types, renderer, SDKs. Kinds change additively; a breaking change is a
    new kind name.
 2. **The core knows no language or framework.** Nothing in `glint-core` / `glint-protocol` may
-   mention PHP, Laravel, Django, etc. Language knowledge lives in `glint-ingest` adapters, `sdks/`
-   and `integrations/`.
+   mention PHP, Laravel, Django, etc. Language knowledge lives in `glint-ingest` adapters, `glint-env`
+   (detection on this machine), `sdks/` and `integrations/`.
 3. **Unknown is fine.** Unknown kinds and unknown `meta` keys are stored and rendered generically,
    never rejected.
-4. **Dependency direction:** `glint-protocol ← glint-core ← {store-sqlite, ingest, index ← mcp, ai} ←
+4. **Dependency direction:** `glint-protocol ← glint-core ← {store-sqlite, env ← ingest, index ← mcp, ai} ←
    glint-server ← {glintd, app, glint-cli}`. `glint-core` must not depend on axum, Tauri, SQLite or
    any LLM client.
 5. **Read-your-writes.** `POST /v1/events` answers only after the events are stored; the writer

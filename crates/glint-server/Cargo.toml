@@ -17,6 +17,7 @@ extra-languages = ["glint-index/extra-languages"]
 [dependencies]
 glint-protocol.workspace = true
 glint-core.workspace = true
+glint-env.workspace = true
 glint-index.workspace = true
 glint-ingest.workspace = true
 glint-mcp.workspace = true

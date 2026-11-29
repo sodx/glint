@@ -51,9 +51,9 @@ pub fn run(base: &str, agent: &str) -> Result<(), String> {
     let raw_event = raw["hook_event_name"].as_str().unwrap_or("").to_owned();
     let Some(mut hook) = adapt::normalize(agent, &raw) else { return Ok(()) };
     // At session start, the app the agent runs in (its terminal's or editor's bundle id), so
-    // Open in editor follows it (glint_core::detect::editor). Nothing else of the environment.
+    // Open in editor follows it (glint_env::detect::editor). Nothing else of the environment.
     if hook["hook_event_name"] == "SessionStart"
-        && let Some(h) = glint_core::detect::Host::from_env()
+        && let Some(h) = glint_env::detect::Host::from_env()
         && let Ok(h) = serde_json::to_value(h)
     {
         hook["glint_host"] = h;
