@@ -22,7 +22,14 @@ use Throwable;
  * - REST API responses with an error status (the block editor talks to WordPress over REST, so
  *   "Updating failed" shows up here with the reason);
  * - in the browser (front end, admin, login): the browser script, so JavaScript errors arrive too,
- *   and in the block editor: invalid blocks and the editor's error notices.
+ *   and in the block editor: invalid blocks and the editor's error notices;
+ * - the request's phases (plugins, theme setup, init, the main query, template_redirect, render)
+ *   as a call tree with their times, from marks at the start of WordPress's own actions;
+ * - with every query, WP_Error, notice, warning and uncaught exception: the hook that was running
+ *   (`init → my_plugin_setup`) and the plugin or theme whose code it was;
+ * - in the request summary: per plugin and theme, queries, query time when SAVEQUERIES is on,
+ *   and warnings or errors.
+ * No callback is wrapped: `remove_action()` keeps working.
  *
  * Opt out per feature with GLINT_WP (environment variable or constant), a comma list of what to
  * keep: `requests,queries,errors,mail,http,rest,notices,browser,editor`, plus `hooks` (off by
@@ -52,6 +59,26 @@ final class WordPress
     private static bool $off = false;
     /** @var array<string, true> WP_Errors already reported in this request */
     private static array $seenErrors = [];
+    /** @var list<array{0: string, 1: float, 2: string}> phases so far: label, start, event id */
+    private static array $marks = [];
+    /** The request's root measure, parent of the phases. */
+    private static ?string $rootId = null;
+    /** @var array<string, array{queries: int, ms: float, problems: int}> per plugin or theme */
+    private static array $byComponent = [];
+
+    /**
+     * Where a phase starts: WordPress's own action, and what runs from there to the next mark.
+     * Absent ones (admin, REST, AJAX run fewer) merge into the phase before.
+     */
+    private const PHASES = [
+        'muplugins_loaded' => 'plugins',
+        'plugins_loaded' => 'theme setup',
+        'after_setup_theme' => 'init',
+        'wp_loaded' => 'request and main query',
+        'admin_init' => 'admin',
+        'rest_api_init' => 'REST',
+        'template_redirect' => 'template_redirect',
+    ];
 
     // ------------------------------------------------------------------ start
 
@@ -79,6 +106,17 @@ final class WordPress
                 ['muplugins_loaded', 0, 'boot', 0],
                 ['shutdown', PHP_INT_MAX, 'shutdown', 0],
             ];
+            if (in_array('requests', self::$features, true)) {
+                foreach (array_keys(self::PHASES) as $action) {
+                    $hooks[] = [$action, PHP_INT_MIN, 'mark', 0];
+                }
+                // Everything sent from here on belongs to the phase it happened in.
+                self::$rootId = Transport::newId();
+                if (self::$rootId !== null) {
+                    Transport::enter(self::$rootId);
+                    self::startPhase('WordPress core');
+                }
+            }
             $on = static fn (string $f) => in_array($f, self::$features, true);
             if ($on('queries')) {
                 $hooks[] = ['query', PHP_INT_MAX, 'onQuery', 1];
@@ -124,6 +162,7 @@ final class WordPress
             Transport::hold();
             if ($on('errors')) {
                 self::catchWarnings();
+                Glint::contextProvider(static fn (Throwable $e): array => array_filter(['hook' => self::hookChain(), 'plugin' => self::componentOfThrowable($e)]));
             }
             if ($on('requests')) {
                 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -218,6 +257,101 @@ final class WordPress
         return $file === '' ? [] : ['file' => $file, 'line' => 1];
     }
 
+    // ------------------------------------------------------------------ phases, hooks, plugins
+
+    /** At the start of a phase action (priority PHP_INT_MIN): the next phase begins. */
+    public static function mark(): void
+    {
+        try {
+            $action = function_exists('current_action') ? (string) current_action() : '';
+            if (isset(self::PHASES[$action])) {
+                self::startPhase(self::PHASES[$action]);
+            }
+        } catch (Throwable) {
+        }
+    }
+
+    /** Closes the running phase and opens $label: what is sent next names it as its parent. */
+    private static function startPhase(string $label): void
+    {
+        if (self::$rootId === null) {
+            return;
+        }
+        $last = self::$marks[count(self::$marks) - 1] ?? null;
+        if ($last !== null) {
+            Transport::leave($last[2]);
+        }
+        $id = Transport::newId();
+        if ($id === null) {
+            return;
+        }
+        self::$marks[] = [$label, microtime(true), $id];
+        Transport::enter($id);
+    }
+
+    /** The hooks running now, outermost first, without Glint's own: "init → my_setup". */
+    private static function hookChain(): ?string
+    {
+        $stack = $GLOBALS['wp_current_filter'] ?? null;
+        if (!is_array($stack) || $stack === []) {
+            return null;
+        }
+        $names = array_values(array_filter($stack, static fn ($h) => is_string($h) && !in_array($h, ['query', 'all', 'wp_error_added', 'doing_it_wrong_run', 'deprecated_function_run', 'deprecated_argument_run', 'deprecated_hook_run', 'deprecated_file_included'], true)));
+        return $names === [] ? null : implode(' → ', array_slice($names, -4));
+    }
+
+    /** "plugin woocommerce", "theme twentytwentyfour", "mu-plugin x", or null for core and others. */
+    private static function componentOf(string $file): ?string
+    {
+        if (preg_match('#/wp-content/(plugins|themes|mu-plugins)/([^/]+)#', $file, $m)) {
+            $kind = ['plugins' => 'plugin', 'themes' => 'theme', 'mu-plugins' => 'mu-plugin'][$m[1]];
+            return $kind . ' ' . preg_replace('/\.php$/', '', $m[2]);
+        }
+        return null;
+    }
+
+    /** The plugin or theme of the innermost frame of $e that is in wp-content. */
+    private static function componentOfThrowable(Throwable $e): ?string
+    {
+        foreach (array_merge([['file' => $e->getFile()]], $e->getTrace()) as $f) {
+            $c = self::componentOf((string) ($f['file'] ?? ''));
+            if ($c !== null) {
+                return $c;
+            }
+        }
+        return null;
+    }
+
+    private static function tally(?string $component, int $queries, float $ms, int $problems): void
+    {
+        $c = $component ?? 'WordPress core';
+        $row = self::$byComponent[$c] ?? ['queries' => 0, 'ms' => 0.0, 'problems' => 0];
+        $row['queries'] += $queries;
+        $row['ms'] += $ms;
+        $row['problems'] += $problems;
+        self::$byComponent[$c] = $row;
+    }
+
+    /**
+     * At shutdown: each phase as a measure with the id its events already name as parent, under
+     * the request's root measure. A call tree of where the time went and what ran in each phase.
+     */
+    private static function emitPhases(float $end, ?string $name): void
+    {
+        $root = self::$rootId;
+        if ($root === null || self::$marks === []) {
+            return;
+        }
+        Transport::leave(self::$marks[count(self::$marks) - 1][2]);
+        foreach (self::$marks as $i => [$label, $at, $id]) {
+            $until = self::$marks[$i + 1][1] ?? $end;
+            Transport::emit('core.measure', ['name' => $label, 'duration_ms' => round(($until - $at) * 1000, 2)], [], $id);
+        }
+        Transport::leave($root);
+        self::$rootId = null;
+        Transport::emit('core.measure', ['name' => $name ?? 'WordPress request', 'duration_ms' => round(($end - self::$t0) * 1000, 2)], ['label' => 'WordPress'], $root);
+    }
+
     // ------------------------------------------------------------------ SQL
 
     /** `query` filter: runs before each query; the previous one has finished by now. */
@@ -228,7 +362,7 @@ final class WordPress
         }
         try {
             self::finishQuery();
-            self::$pending = ['sql' => $sql, 'site' => self::themeOrPluginSite()];
+            self::$pending = ['sql' => $sql, 'site' => self::themeOrPluginSite(), 'hook' => self::hookChain()];
         } catch (Throwable) {
         }
         return $sql;
@@ -264,6 +398,14 @@ final class WordPress
             $payload['caller'] = $q['site']['stack'];
             unset($q['site']['stack']);
         }
+        if (isset($q['hook'])) {
+            $payload['hook'] = $q['hook'];
+        }
+        $component = self::componentOf((string) ($q['site']['file'] ?? ''));
+        if ($component !== null) {
+            $payload['plugin'] = $component;
+        }
+        self::tally($component, 1, (float) ($payload['duration_ms'] ?? 0), isset($payload['error']) ? 1 : 0);
         Transport::emitAt('sql.query', $payload, $meta, $q['site']);
     }
 
@@ -312,7 +454,9 @@ final class WordPress
             $site = self::themeOrPluginSite();
             $stack = $site['stack'] ?? null;
             unset($site['stack']);
-            $payload = ['code' => is_scalar($code) ? (string) $code : 'error', 'message' => is_scalar($message) ? (string) $message : '', 'caller' => $stack];
+            $component = self::componentOf((string) ($site['file'] ?? ''));
+            self::tally($component, 0, 0.0, 1);
+            $payload = array_filter(['code' => is_scalar($code) ? (string) $code : 'error', 'message' => is_scalar($message) ? (string) $message : '', 'caller' => $stack, 'hook' => self::hookChain(), 'plugin' => $component], static fn ($v) => $v !== null);
             if ($data !== null && $data !== '') {
                 $payload['data'] = Encoder::encode($data);
             }
@@ -340,7 +484,9 @@ final class WordPress
         try {
             $site = self::themeOrPluginSite();
             unset($site['stack']);
-            Transport::emitAt('core.log', ['message' => $message, 'fields' => array_filter(['since' => $version])], ['level' => 'warn', 'label' => $label], $site);
+            $component = self::componentOf((string) ($site['file'] ?? ''));
+            self::tally($component, 0, 0.0, 1);
+            Transport::emitAt('core.log', ['message' => $message, 'fields' => array_filter(['since' => $version, 'hook' => self::hookChain(), 'plugin' => $component])], ['level' => 'warn', 'label' => $label], $site);
         } catch (Throwable) {
         }
     }
@@ -359,7 +505,10 @@ final class WordPress
                 if (!$deprecation || str_contains($file, '/wp-content/')) {
                     try {
                         $level = $no & (E_WARNING | E_USER_WARNING | E_USER_ERROR | E_RECOVERABLE_ERROR) ? 'warn' : 'info';
-                        Transport::emitAt('core.log', ['message' => $msg], ['level' => $level, 'label' => $deprecation ? 'PHP deprecated' : 'PHP ' . ($level === 'warn' ? 'warning' : 'notice')], ['file' => $file, 'line' => $line]);
+                        $component = self::componentOf($file);
+                        self::tally($component, 0, 0.0, 1);
+                        $fields = array_filter(['hook' => self::hookChain(), 'plugin' => $component]);
+                        Transport::emitAt('core.log', $fields === [] ? ['message' => $msg] : ['message' => $msg, 'fields' => $fields], ['level' => $level, 'label' => $deprecation ? 'PHP deprecated' : 'PHP ' . ($level === 'warn' ? 'warning' : 'notice')], ['file' => $file, 'line' => $line]);
                     } catch (Throwable) {
                     }
                 }
@@ -538,6 +687,10 @@ JS);
     {
         if (is_string($template)) {
             self::$template = $template;
+            try {
+                self::startPhase('render ' . basename($template));
+            } catch (Throwable) {
+            }
         }
         return $template;
     }
@@ -571,7 +724,20 @@ JS);
                     $summary['query'] = array_filter((array) $q->query, static fn ($v) => $v !== '' && $v !== null);
                     $summary['found_posts'] = (int) ($q->found_posts ?? 0);
                 }
+                // Per plugin and theme: who ran the queries and raised the warnings, busiest first.
+                $by = self::$byComponent;
+                uasort($by, static fn ($a, $b) => [$b['queries'], $b['problems']] <=> [$a['queries'], $a['problems']]);
+                $rows = [];
+                foreach (array_slice($by, 0, 8, true) as $name => $c) {
+                    $rows[] = array_filter(['name' => $name, 'queries' => $c['queries'], 'query_ms' => $c['ms'] > 0 ? round($c['ms'], 1) : null, 'problems' => $c['problems'] ?: null], static fn ($v) => $v !== null);
+                }
+                if ($rows !== []) {
+                    $summary['plugins'] = $rows;
+                }
                 Transport::emitAt('x-wp.request', array_filter($summary, static fn ($v) => $v !== null && $v !== []), ['label' => 'WordPress'], self::$template ? ['file' => self::$template, 'line' => 1] : []);
+                $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+                $path = strtok((string) ($_SERVER['REQUEST_URI'] ?? '/'), '?') ?: '/';
+                self::emitPhases(microtime(true), "{$method} {$path}");
             }
             if (self::$hookCounts) {
                 arsort(self::$hookCounts);

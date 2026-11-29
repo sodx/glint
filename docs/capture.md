@@ -32,7 +32,12 @@ with their request, log records, and outgoing HTTP calls that failed.
 WordPress also reports database errors, `WP_Error`s, `_doing_it_wrong()` and deprecation notices,
 mail sent with `wp_mail()`, HTTP API calls and REST responses with an error status. The browser
 script goes into the front end, wp-admin and the login page, and in the block editor invalid blocks
-and notices such as "Updating failed" arrive with the reason. `Glint\WordPress` adds `post()`,
+and notices such as "Updating failed" arrive with the reason. Each request is also a call tree of
+its phases (core, plugins, theme setup, init, the main query, template_redirect, rendering) with
+their times; every query, error, warning and uncaught exception names the hook that was running
+and the plugin or theme behind it; and the request summary counts queries, query time and problems
+per plugin and theme. No callback is wrapped, so `remove_action()` keeps working.
+`Glint\WordPress` adds `post()`,
 `user()`, `query()`, `hooks('save_post')`, `template()`, `conditionals()`, `options()` and
 `queries()` for code. A production site is left alone, and `GLINT_WP` chooses what to report.
 

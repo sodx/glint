@@ -160,6 +160,24 @@ final class Transport
         }
     }
 
+    /**
+     * Framework integrations whose spans have no single callable (WordPress's phases): from now
+     * on, $id is the parent of what is sent, until leave($id).
+     */
+    public static function enter(string $id): void
+    {
+        self::$scopes[] = $id;
+    }
+
+    /** Ends enter($id): drops it and anything opened inside it and not closed. */
+    public static function leave(string $id): void
+    {
+        $at = array_search($id, self::$scopes, true);
+        if ($at !== false) {
+            array_splice(self::$scopes, (int) $at);
+        }
+    }
+
     /** A fresh event id, or null when sending is off. */
     public static function newId(): ?string
     {
@@ -404,6 +422,9 @@ final class Transport
 
     public static function shutdown(): void
     {
+        // Events sent after this (WordPress's `shutdown` action runs after a shutdown function
+        // registered this early) register another flush instead of being lost.
+        self::$shutdownRegistered = false;
         try {
             self::flush(2.0);
         } catch (Throwable) {

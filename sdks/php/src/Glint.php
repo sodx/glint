@@ -322,6 +322,29 @@ final class Glint
         if ($previous !== null && $depth < 5) {
             $payload['cause'] = self::exceptionPayload($previous, $depth + 1);
         }
+        if ($depth === 0 && self::$context !== null) {
+            try {
+                $extra = (self::$context)($e);
+                if (is_array($extra) && $extra !== []) {
+                    $payload['context'] = $extra;
+                }
+            } catch (Throwable) {
+            }
+        }
         return $payload;
+    }
+
+    /** @var (callable(Throwable): array<string, mixed>)|null what a framework adds to every exception */
+    private static $context = null;
+
+    /**
+     * Framework integrations: a function whose array is added to every exception as `context`
+     * (WordPress: the hook that was running and the plugin that ran it).
+     *
+     * @internal
+     */
+    public static function contextProvider(?callable $f): void
+    {
+        self::$context = $f;
     }
 }

@@ -426,9 +426,11 @@ def sections():
 <h2>WordPress</h2>
 <p>A WordPress site on this machine needs no plugin. Glint recognises a WordPress request and hooks in before WordPress loads, so every page, admin screen, REST call and cron run reports on its own:</p>
 <table class="ref">
-<tr><td>the request</td><td>method and path first, and at the end a summary: response code, time, number of queries, memory, the template file, the conditional tags that were true, and the main query</td></tr>
+<tr><td>the request</td><td>method and path first, and at the end a summary: response code, time, number of queries, memory, the template file, the conditional tags that were true, the main query, and per plugin and theme how many queries it ran, their time and its warnings and errors</td></tr>
+<tr><td>phases</td><td>the request as a call tree: WordPress core, plugins, theme setup, init, request and main query, admin or REST, template_redirect and rendering the template, each with its time, so a slow page shows where the time went. Nothing is wrapped: <code>remove_action()</code> keeps working.</td></tr>
 <tr><td>SQL</td><td>every <code>$wpdb</code> query with the theme or plugin line that caused it and the rows it returned; database errors count as failures. Timings appear when <code>SAVEQUERIES</code> is on in <code>wp-config.php</code>.</td></tr>
 <tr><td>errors</td><td>each <code>WP_Error</code> as it is created, <code>_doing_it_wrong()</code>, deprecation notices from themes and plugins, and PHP warnings</td></tr>
+<tr><td>which hook</td><td>every query, error, notice, warning and uncaught exception says which hook was running (<code>save_post → my_plugin_sync</code>) and which plugin or theme the code belongs to</td></tr>
 <tr><td>mail</td><td>what <code>wp_mail()</code> sends (to, subject, body) and mail that failed, with the reason</td></tr>
 <tr><td>HTTP</td><td>calls made with <code>wp_remote_get()</code> and friends; failed ones count as failures</td></tr>
 <tr><td>REST</td><td>responses with an error status, with the route and WordPress's error code. The block editor saves over REST, so "Updating failed" arrives here with the reason.</td></tr>
