@@ -387,7 +387,7 @@ async fn runs(hub: &Hub, a: RunsArgs, ctx: &Ctx) -> Result<String, String> {
     let runs = hub.runs_of(project, Some(false), a.limit.unwrap_or(15).clamp(1, 100)).await.map_err(store_err)?;
     if runs.is_empty() {
         // The usual reason on a PHP site: php-fpm started before setup and never loaded Glint.
-        let fpm = glint_core::fpm::stale().first().map(|f| format!(" {}.", f.say())).unwrap_or_default();
+        let fpm = glint_core::stale::say(&glint_core::stale::find()).map(|s| format!(" Programs {s}.")).unwrap_or_default();
         return Ok(format!("{head}No runs recorded yet.{fpm}"));
     }
     let mut out = format!("{head}run · kind · project · last activity · events · failures · last event id\n");

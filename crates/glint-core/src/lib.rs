@@ -11,6 +11,7 @@ pub mod config;
 pub mod diff;
 pub mod findings;
 pub mod fpm;
+pub mod stale;
 pub mod evals;
 pub mod expect;
 pub mod grouping;

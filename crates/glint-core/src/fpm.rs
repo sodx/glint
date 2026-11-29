@@ -29,9 +29,18 @@ pub const INI: &str = "99-glint.ini";
 
 /// Every stale php-fpm master on this machine (empty when there is none, or `ps` fails).
 pub fn stale() -> Vec<Stale> {
-    let Ok(out) = std::process::Command::new("ps").args(["-axo", "etime=,command="]).output() else { return Vec::new() };
+    let Ok(out) = std::process::Command::new("ps").args(["-axo", "pid=,etime=,command="]).output() else { return Vec::new() };
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    parse(&String::from_utf8_lossy(&out.stdout), SystemTime::now(), &|p| std::fs::metadata(p).and_then(|m| m.modified()).ok(), &|p| p.exists(), &home)
+    stale_since(&String::from_utf8_lossy(&out.stdout), SystemTime::now(), crate::stale::setup_time(&home, "php"))
+}
+
+/// The stale masters of `ps` output. `setup_at`: when setup first covered PHP; without it, the
+/// age of each master's `99-glint.ini` (setup run again rewrites it, so that can over-report).
+pub fn stale_since(ps: &str, now: SystemTime, setup_at: Option<SystemTime>) -> Vec<Stale> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let ini_age = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let written = |p: &Path| if p.exists() { setup_at.or_else(|| ini_age(p)) } else { None };
+    parse(ps, now, &written, &|p| p.exists(), &home)
 }
 
 /// `ps -axo etime=,command=` output to the stale masters. Pure, for tests: `mtime` and `exists`
@@ -39,7 +48,15 @@ pub fn stale() -> Vec<Stale> {
 pub fn parse(ps: &str, now: SystemTime, mtime: &dyn Fn(&Path) -> Option<SystemTime>, exists: &dyn Fn(&Path) -> bool, home: &Path) -> Vec<Stale> {
     let mut found = Vec::new();
     for line in ps.lines() {
-        let line = line.trim();
+        let mut line = line.trim();
+        // `pid=,etime=,command=` or `etime=,command=`.
+        if let Some((first, rest)) = line.split_once(char::is_whitespace)
+            && first.chars().all(|c| c.is_ascii_digit())
+            && rest.trim_start().chars().next().is_some_and(|c| c.is_ascii_digit())
+            && !first.contains(':')
+        {
+            line = rest.trim_start();
+        }
         let Some((etime, cmd)) = line.split_once(char::is_whitespace) else { continue };
         let Some(conf) = cmd.split_once("php-fpm: master process (").and_then(|(_, r)| r.strip_suffix(')')).map(PathBuf::from) else { continue };
         let Some(age) = elapsed(etime) else { continue };
@@ -61,7 +78,7 @@ pub fn parse(ps: &str, now: SystemTime, mtime: &dyn Fn(&Path) -> Option<SystemTi
 }
 
 /// `ps` etime: `mm:ss`, `hh:mm:ss` or `d-hh:mm:ss`.
-fn elapsed(s: &str) -> Option<Duration> {
+pub(crate) fn elapsed(s: &str) -> Option<Duration> {
     let (days, rest) = match s.split_once('-') {
         Some((d, r)) => (d.parse::<u64>().ok()?, r),
         None => (0, s),

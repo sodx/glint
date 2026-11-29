@@ -1810,7 +1810,7 @@ export OTEL_SERVICE_NAME=shop</code><button class="cc" data-cc aria-label="Copy"
 </section><section id="d-help">
 <h2>When something is off</h2>
 <table class="ref">
-<tr><td><code>glint()</code> is undefined</td><td>Open a new terminal: Node reads it from your shell profile. Code run with <code>php -r</code> never gets it; run it as <code>glint run -- php -r '…'</code> or use a script file. Web pages send nothing while the terminal does: php-fpm started before setup; <code>glint doctor</code> names the command that restarts it (<code>valet restart</code>, <code>brew services restart php@8.2</code>). In code that may run without Glint, write <code>function_exists('glint') &amp;&amp; glint($x);</code>. Run <code>glint doctor</code>.</td></tr>
+<tr><td><code>glint()</code> is undefined</td><td>Open a new terminal: Node reads it from your shell profile. Code run with <code>php -r</code> never gets it; run it as <code>glint run -- php -r '…'</code> or use a script file. A server or worker sends nothing while the terminal does: it was running before setup (php-fpm, Apache, gunicorn, a Celery worker, <code>next dev</code>, pm2); <code>glint doctor</code> and the line above the sections name each one with the command that restarts it (<code>valet restart</code>, <code>brew services restart php@8.2</code>, <code>pm2 update</code>). In code that may run without Glint, write <code>function_exists('glint') &amp;&amp; glint($x);</code>. Run <code>glint doctor</code>.</td></tr>
 <tr><td>nothing arrives</td><td>Check that glintd answers with <code>glint doctor</code>. Production mode and <code>GLINT_ENABLED=0</code> turn SDKs off.</td></tr>
 <tr><td>a port is taken</td><td>An OpenTelemetry collector may own 4318. Glint then starts without that port and still takes OpenTelemetry on its own port, 23600. Change the main address in Settings.</td></tr>
 <tr><td>the wrong project</td><td>Projects are named after the git repository. Set <code>GLINT_PROJECT</code>, or <code>data-project</code> on the browser tag.</td></tr>
@@ -4488,11 +4488,11 @@ const NOTE_PARTS = { node: "Node", python: "Python", php: "PHP", agents: "some c
 function setupMissing() {
   const steps = S.setup?.steps; if (!steps) return null;
   const fail = n => steps.some(x => x.name === n && x.status === "fail");
-  // PHP set up, but a php-fpm that started before setup still serves pages without it: a restart
-  // fixes that, not setup.
-  const fpm = steps.find(x => x.name === "php" && x.status === "fail" && /php-fpm/.test(x.detail || ""));
-  const parts = Object.keys(NOTE_PARTS).filter(k => fail(k) && !(k === "php" && fpm));
-  return parts.length || fail("service") || fpm ? { parts, service: fail("service"), fpm: fpm ? fpm.detail : null } : null;
+  // Set up, but programs that started before setup (php-fpm, gunicorn, next dev, pm2) still run
+  // without Glint: a restart fixes that, not setup.
+  const run = steps.find(x => x.name === "running" && x.status === "fail");
+  const parts = Object.keys(NOTE_PARTS).filter(fail);
+  return parts.length || fail("service") || run ? { parts, service: fail("service"), fpm: run ? run.detail : null } : null;
 }
 function setupNote(onboard) {
   const el = $("setupNote"), m = setupMissing();
@@ -4501,8 +4501,12 @@ function setupNote(onboard) {
   const hide = !m || onboard || S.setup?.running || !$("settings").hidden || (off && off.key === key && Date.now() - off.at < 7 * 864e5);
   if (hide) { el.hidden = true; return; }
   if (m.fpm && !m.parts.length && !m.service) {
-    const cmd = (m.fpm.match(/restart it: (.+)$/) || [])[1] || "";
-    const html = `<svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span class="t"><b>Web pages run without Glint.</b> php-fpm started before Glint was set up and has not loaded it.${cmd ? `<span class="m"> Restart it: <code>${esc(cmd)}</code></span>` : ""}</span>`
+    // "started before Glint was set up, so they run without it: php-fpm for PHP 8.2 (valet restart); next dev (pid 41) (restart it from a new terminal)"
+    const items = (m.fpm.split(": ").slice(1).join(": ") || "").split("; ").filter(Boolean);
+    const cmds = [...new Set(items.map(i => (i.match(/\(([^()]+)\)$/) || [])[1]).filter(c => c && !/^restart /.test(c)))];
+    const list = items.map(i => esc(i.replace(/ \([^()]+\)$/, ""))).join(", ");
+    const cmd = cmds.length === 1 ? cmds[0] : "";
+    const html = `<svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span class="t"><b>Restart to record.</b> ${list} started before Glint was set up and run without it.${cmd ? `<span class="m"> <code>${esc(cmd)}</code></span>` : `<span class="m"> Restart ${items.length > 1 ? "them" : "it"}; ${esc(cmds.join(", ") || "from a new terminal")}.</span>`}</span>`
       + (cmd ? `<button class="btn" data-act="copy-text" data-text="${esc(cmd)}">Copy command</button>` : "") + `<button class="link" data-act="setup-later">Not now</button>`;
     if (el.innerHTML !== html) el.innerHTML = html;
     el.hidden = false;

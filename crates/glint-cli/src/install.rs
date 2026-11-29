@@ -236,7 +236,8 @@ pub fn print(steps: &[Step]) -> bool {
 
 pub fn install(a: &Args) -> Vec<Step> {
     let mut wrote = Vec::new();
-    let steps = a
+    let before = load_manifest(a);
+    let mut steps: Vec<Step> = a
         .targets
         .iter()
         .flat_map(|t| match t {
@@ -256,7 +257,41 @@ pub fn install(a: &Args) -> Vec<Step> {
         }
     }
     let _ = save_manifest(a, &all);
+    record_setup_times(a, &before, &all);
+    // Programs already running keep running without Glint until they restart: name them now.
+    // A note, not a failure: setup itself worked, and `glint doctor` (which the window reads) keeps
+    // naming them until they restart.
+    if !a.dry_run
+        && let Some(say) = glint_core::stale::say(&glint_core::stale::find())
+    {
+        steps.push(skip("running", format!("restart these to record them: {say}")));
+    }
     steps
+}
+
+/// The first time setup covered each language, for telling programs started before it from
+/// the ones started after (`glint_core::stale`). A language set up again keeps its first time.
+fn record_setup_times(a: &Args, before: &[Written], now: &[Written]) {
+    if a.dry_run {
+        return;
+    }
+    let path = a.glint_dir().join(glint_core::stale::TIMES);
+    let mut v: serde_json::Value = fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| serde_json::json!({}));
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let mut changed = false;
+    for lang in ["php", "python", "node"] {
+        let had = before.iter().any(|w| w.target == lang);
+        let has = now.iter().any(|w| w.target == lang);
+        // Only a language set up now for the first time: an older setup's time is unknown, and
+        // guessing "now" would call programs that had Glint stale.
+        if has && !had && v.get(lang).is_none() {
+            v[lang] = serde_json::json!(secs);
+            changed = true;
+        }
+    }
+    if changed {
+        let _ = write(a, &path, &(v.to_string() + "\n"));
+    }
 }
 
 pub(crate) fn write(a: &Args, path: &Path, contents: &str) -> Result<(), String> {
@@ -860,11 +895,10 @@ fn install_php(a: &Args, wrote: &mut Vec<Written>) -> Step {
     wrote.push(file("php", &ini));
     // php-fpm reads ini files only when it starts: one already running serves pages without Glint
     // until it restarts (the CLI has it at once, which hides this).
-    let fpm: String = if a.dry_run { String::new() } else { glint_core::fpm::stale().iter().map(|s| format!("; php-fpm for PHP {} started before this, restart it: {}", s.version, s.restart)).collect() };
     done(
         "php",
         format!(
-            "glint() in every script of PHP {} via {}{}{fpm}",
+            "glint() in every script of PHP {} via {}{}",
             php.version,
             ini.display(),
             if chained.is_empty() { String::new() } else { format!(" (chains your previous prepend {chained})") }
@@ -1274,10 +1308,7 @@ pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
         Some(bin) => match (check(&bin, &[], PHP_CHECK), php_probe(&bin, &a.home)) {
             (_, Some(p)) if p.version_id < 80000 => skip("php", format!("PHP {} is older than 8.0, which Glint's PHP SDK needs", p.version)),
             // The CLI has it, but a php-fpm that started before setup serves pages without it.
-            (Some(true), _) => match glint_core::fpm::stale().first() {
-                Some(s) => fail("php", s.say()),
-                None => done("php", format!("glint() available without setup{}", php_router_warning(&std::env::current_dir().unwrap_or_default()))),
-            },
+            (Some(true), _) => done("php", format!("glint() available without setup{}", php_router_warning(&std::env::current_dir().unwrap_or_default()))),
             _ => fail("php", "not set up yet: run `glint install --only php`".into()),
         },
     });
@@ -1301,6 +1332,12 @@ pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
                 }
             }
         }
+    });
+    // Programs that started before setup run without Glint until they restart (php-fpm, Apache,
+    // gunicorn, a Celery worker, next dev, pm2): the terminal works and the app records nothing.
+    steps.push(match glint_core::stale::say(&glint_core::stale::find()) {
+        Some(say) => fail("running", say),
+        None => done("running", "no program here started before Glint was set up".into()),
     });
     // Interpreters setup did not reach: other PHP versions, pyenv versions, a venv.
     let mut uncovered = Vec::new();
