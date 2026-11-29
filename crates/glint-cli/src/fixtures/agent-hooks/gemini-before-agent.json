@@ -1,0 +1,8 @@
+{
+  "session_id": "8d3c1f0e-5a2b-4c1d-9e7f-1a2b3c4d5e6f",
+  "transcript_path": "/Users/me/.gemini/tmp/shop/chats/session.json",
+  "cwd": "/work/shop",
+  "hook_event_name": "BeforeAgent",
+  "timestamp": "2026-11-29T09:59:00.000Z",
+  "prompt": "fix the cart total"
+}

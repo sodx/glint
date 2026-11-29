@@ -119,15 +119,18 @@ enum Command {
         #[command(flatten)]
         common: Common,
     },
-    /// Forward a coding-agent hook (JSON on stdin) to Glint; always exits 0. On SessionStart and
-    /// UserPromptSubmit it replies with Glint's news for the agent (recent or new failures).
+    /// Forward a coding-agent hook (JSON on stdin) to Glint; always exits 0. It replies with
+    /// Glint's news for the agent: recent failures at session start, what failed while a shell
+    /// command ran, a file's recent failures, and a Stop guard. Quiet when nothing failed.
     ///
-    /// `glint hook --print-config` prints the Claude Code settings that install it.
+    /// Claude Code, Codex, Gemini CLI and Cursor: `--agent` names the one that runs it, and
+    /// `glint hook --agent codex --print-config` prints the settings that install it.
     Hook {
-        /// Which agent sent the hook.
-        #[arg(long, default_value = "claude-code", value_parser = ["claude-code"])]
+        /// Which agent sent the hook (claude, codex, gemini, cursor).
+        #[arg(long, default_value = "claude", value_parser = ["claude", "claude-code", "codex", "gemini", "gemini-cli", "cursor"])]
         agent: String,
-        /// Print the hook settings to paste into .claude/settings.json, then exit.
+        /// Print the agent's hook settings (.claude/settings.json, ~/.codex/hooks.json, the hooks
+        /// of ~/.gemini/settings.json, ~/.cursor/hooks.json), then exit.
         #[arg(long)]
         print_config: bool,
     },
@@ -611,7 +614,8 @@ fn main() -> ExitCode {
         Command::Junit { files, common } => testrun::junit(&files, &base(common, "junit"), &client),
         Command::Hook { agent, print_config } => {
             if print_config {
-                println!("{}", hook::claude_code_config("glint"));
+                let a = hook::adapt::Agent::parse(&agent).unwrap_or(hook::adapt::Agent::Claude);
+                println!("{}", hook::config(a, "glint"));
                 Ok(())
             } else {
                 hook::run(&cli.url, &agent)

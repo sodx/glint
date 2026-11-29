@@ -1,0 +1,13 @@
+{
+  "session_id": "8d3c1f0e-5a2b-4c1d-9e7f-1a2b3c4d5e6f",
+  "cwd": "/work/shop",
+  "hook_event_name": "AfterTool",
+  "timestamp": "2026-11-29T10:01:00.000Z",
+  "tool_name": "run_shell_command",
+  "tool_input": { "command": "node server.js" },
+  "tool_response": {
+    "llmContent": "Command was cancelled by user before it could start.",
+    "returnDisplay": "Command cancelled",
+    "error": { "message": "Command was cancelled by user before it could start.", "type": "execution_failed" }
+  }
+}

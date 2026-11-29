@@ -4,6 +4,9 @@
 //!   sees it) and the hooks that show the agent's session in Glint (`~/.claude/settings.json`).
 //! - Cursor, VS Code, Windsurf, Gemini CLI: the MCP server in each one's user-level config, over
 //!   HTTP. Codex: over stdio (`glint mcp`), in a marked block of `~/.codex/config.toml`.
+//! - Codex, Gemini CLI, Cursor: Glint's hooks too (`glint hook --agent …`), in
+//!   `~/.codex/hooks.json`, the `hooks` of `~/.gemini/settings.json` and `~/.cursor/hooks.json`
+//!   (docs/design/agent-hooks.md).
 //!
 //! Only agents that are installed are touched; existing settings are kept (keys keep their order)
 //! and a file that is not plain JSON, or cannot be read, is left alone with a hint. Each change
@@ -293,9 +296,15 @@ pub fn shell_quote(s: &str) -> String {
     }
 }
 
+/// A `glint hook` command (`<bin> hook`, or `<bin> hook --agent <name>`).
 fn is_glint_hook(h: &Value) -> bool {
     h.get("command").and_then(Value::as_str).is_some_and(|c| {
-        let Some(bin) = c.trim_end().strip_suffix(" hook") else { return false };
+        let c = c.trim_end();
+        let c = match c.rsplit_once(" hook --agent ") {
+            Some((bin, agent)) if !agent.is_empty() && !agent.contains(' ') => format!("{bin} hook"),
+            _ => c.to_owned(),
+        };
+        let Some(bin) = c.strip_suffix(" hook") else { return false };
         let bin = bin.trim().trim_matches(['\'', '"']);
         bin == "glint" || bin.ends_with("/glint")
     })
@@ -353,6 +362,133 @@ fn remove_hooks(root: &mut Map<String, Value>) -> bool {
     changed
 }
 
+/// Cursor's `hooks.json`: flat entries per event (`{"command": …, "timeout": …}`), no groups.
+/// Adds ours to each event unless a `glint hook` entry is there (then gives it our command).
+fn add_flat_hooks(root: &mut Map<String, Value>, ours: &Value) -> bool {
+    let Some(ours) = ours.get("hooks").and_then(Value::as_object) else { return false };
+    let mut changed = false;
+    if !root.contains_key("version") {
+        root.insert("version".into(), json!(1));
+        changed = true;
+    }
+    let hooks = root.entry("hooks").or_insert_with(|| json!({}));
+    let Some(hooks) = hooks.as_object_mut() else { return false };
+    for (event, entries) in ours {
+        let command = entries.pointer("/0/command").cloned();
+        let list = hooks.entry(event.clone()).or_insert_with(|| json!([]));
+        let Some(list) = list.as_array_mut() else { continue };
+        let mut present = false;
+        for h in list.iter_mut().filter(|h| is_glint_hook(h)) {
+            present = true;
+            if let (Some(c), Some(obj)) = (&command, h.as_object_mut())
+                && obj.get("command") != Some(c)
+            {
+                obj.insert("command".into(), c.clone());
+                changed = true;
+            }
+        }
+        if !present {
+            list.extend(entries.as_array().cloned().unwrap_or_default());
+            changed = true;
+        }
+    }
+    changed
+}
+
+fn remove_flat_hooks(root: &mut Map<String, Value>) -> bool {
+    let Some(hooks) = root.get_mut("hooks").and_then(Value::as_object_mut) else { return false };
+    let mut changed = false;
+    for list in hooks.values_mut() {
+        if let Some(l) = list.as_array_mut() {
+            let before = l.len();
+            l.retain(|h| !is_glint_hook(h));
+            changed |= l.len() != before;
+        }
+    }
+    hooks.retain(|_, v| v.as_array().is_none_or(|l| !l.is_empty()));
+    if hooks.is_empty() {
+        root.remove("hooks");
+    }
+    changed
+}
+
+/// Whether a parsed hooks file has a `glint hook` command anywhere (grouped or flat).
+fn has_glint_hook(root: &Value) -> bool {
+    root.get("hooks").and_then(Value::as_object).is_some_and(|hooks| {
+        hooks.values().filter_map(Value::as_array).flatten().any(|g| is_glint_hook(g) || g.get("hooks").and_then(Value::as_array).is_some_and(|hs| hs.iter().any(is_glint_hook)))
+    })
+}
+
+/// An agent other than Claude Code that gets Glint's hooks: where they go and in which shape.
+struct HookAgent {
+    agent: crate::hook::adapt::Agent,
+    present: bool,
+    config: PathBuf,
+    /// Cursor's flat entries rather than Claude Code's groups.
+    flat: bool,
+}
+
+fn hook_agents(a: &Args) -> Vec<HookAgent> {
+    use crate::hook::adapt::Agent;
+    let h = &a.home;
+    vec![
+        HookAgent { agent: Agent::Codex, present: installed(a, &h.join(".codex"), &[], &["codex"]), config: h.join(".codex/hooks.json"), flat: false },
+        HookAgent { agent: Agent::Gemini, present: installed(a, &h.join(".gemini"), &[], &["gemini"]), config: h.join(".gemini/settings.json"), flat: false },
+        HookAgent { agent: Agent::Cursor, present: installed(a, &h.join(".cursor"), &["Cursor"], &["cursor", "cursor-agent"]), config: h.join(".cursor/hooks.json"), flat: true },
+    ]
+}
+
+/// Adds Glint's hooks for Codex, Gemini CLI and Cursor: the failure report after a shell
+/// command, a file's recent failures, and the Stop guard (docs/design/agent-hooks.md).
+fn install_hooks(a: &Args, steps: &mut Vec<Step>) {
+    for ag in hook_agents(a) {
+        if !ag.present {
+            continue;
+        }
+        let name = ag.agent.name();
+        let ours: Value = serde_json::from_str(&crate::hook::config(ag.agent, &glint_bin(a).display().to_string())).unwrap_or_default();
+        let edit = |root: &mut Map<String, Value>| if ag.flat { add_flat_hooks(root, &ours) } else { add_hooks(root, &ours) };
+        steps.push(match ensure_bin(a).and_then(|()| edit_json(a, &ag.config, edit)) {
+            Ok(true) if ag.agent == crate::hook::adapt::Agent::Codex => {
+                done("agents", format!("{name}: hooks in {} (open /hooks in Codex once and trust them; Codex skips new hooks until then)", ag.config.display()))
+            }
+            Ok(true) => done("agents", format!("{name}: hooks in {} (failures reach the agent as they happen)", ag.config.display())),
+            Ok(false) => skip("agents", format!("{name}: hooks already there")),
+            Err(e) => fail("agents", format!("{name}: {e}")),
+        });
+    }
+}
+
+fn uninstall_hooks(a: &Args, steps: &mut Vec<Step>) {
+    for ag in hook_agents(a) {
+        if !ag.config.exists() {
+            continue;
+        }
+        let edit = |root: &mut Map<String, Value>| if ag.flat { remove_flat_hooks(root) } else { remove_hooks(root) };
+        match edit_json(a, &ag.config, edit) {
+            Ok(true) => steps.push(done("agents", format!("{}: removed Glint's hooks from {}", ag.agent.name(), ag.config.display()))),
+            Ok(false) => {}
+            Err(e) => steps.push(fail("agents", format!("{}: {e}", ag.agent.name()))),
+        }
+    }
+}
+
+/// Per agent found: whether its config runs `glint hook` (Claude Code's settings.json, the
+/// others' hook files).
+fn hooks_status(a: &Args) -> Vec<(&'static str, bool)> {
+    let has = |p: &Path| fs::read_to_string(p).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).is_some_and(|v| has_glint_hook(&v));
+    let mut v = Vec::new();
+    if claude_found(a).is_some() {
+        v.push(("Claude Code", has(&a.home.join(".claude/settings.json"))));
+    }
+    for ag in hook_agents(a) {
+        if ag.present {
+            v.push((ag.agent.name(), has(&ag.config)));
+        }
+    }
+    v
+}
+
 fn install_claude(a: &Args, steps: &mut Vec<Step>) {
     let settings = a.home.join(".claude/settings.json");
     if claude_found(a).is_none() {
@@ -397,6 +533,7 @@ pub fn install(a: &Args) -> Vec<Step> {
             Err(e) => fail("agents", format!("{}: {e}", ag.name)),
         });
     }
+    install_hooks(a, &mut steps);
     let codex = a.home.join(".codex/config.toml");
     if installed(a, &a.home.join(".codex"), &[], &["codex"]) {
         steps.push(match read_config(&codex) {
@@ -439,6 +576,7 @@ pub fn uninstall(a: &Args) -> Vec<Step> {
             Err(e) => steps.push(fail("claude", e)),
         }
     }
+    uninstall_hooks(a, &mut steps);
     for ag in json_agents(a) {
         if !ag.config.exists() {
             continue;
@@ -488,11 +626,22 @@ pub fn doctor(a: &Args) -> Vec<Step> {
         let ok = fs::read_to_string(a.home.join(".codex/config.toml")).is_ok_and(|t| t.contains(&format!("[mcp_servers.{NAME}]")));
         if ok { found.push("Codex".into()) } else { missing.push("Codex".into()) }
     }
-    vec![match (found.is_empty(), missing.is_empty()) {
+    let mut steps = vec![match (found.is_empty(), missing.is_empty()) {
         (true, true) => skip("agents", "no coding agent found; Glint works with Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Codex".into()),
         (_, true) => done("agents", format!("Glint's MCP server is set up in {}", found.join(", "))),
         (_, false) => fail("agents", format!("not set up in {}{}: run `glint install --only agents`", missing.join(", "), if found.is_empty() { String::new() } else { format!(" (set up: {})", found.join(", ")) })),
-    }]
+    }];
+    let hooks = hooks_status(a);
+    let (on, off): (Vec<_>, Vec<_>) = hooks.iter().partition(|(_, ok)| *ok);
+    let names = |l: &[&(&str, bool)]| l.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", ");
+    if !hooks.is_empty() {
+        steps.push(if off.is_empty() {
+            done("agents", format!("Glint's hooks are set up in {}", names(&on)))
+        } else {
+            fail("agents", format!("Glint's hooks are missing in {}{}: run `glint install --only agents`", names(&off), if on.is_empty() { String::new() } else { format!(" (set up: {})", names(&on)) }))
+        });
+    }
+    steps
 }
 
 #[cfg(test)]
@@ -560,6 +709,67 @@ mod tests {
             serde_json::to_string(&root).unwrap(),
             r#"{"model":"opus","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook"}]}]},"theme":"dark"}"#
         );
+    }
+
+    #[test]
+    fn codex_gemini_and_cursor_hooks_merge_install_once_and_uninstall_cleanly() {
+        let home = sandbox("agent-hooks");
+        let a = args(&home);
+        for d in [".codex", ".gemini", ".cursor"] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        let codex_user = r#"{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"python3 ~/.codex/hooks/review.py"}]}]}}"#;
+        let gemini_user = r#"{"theme":"dark","mcpServers":{"other":{"command":"x"}},"hooks":{"BeforeTool":[{"matcher":"write_file","hooks":[{"type":"command","command":"./sec.sh"}]}]}}"#;
+        let cursor_user = r#"{"version":1,"hooks":{"afterFileEdit":[{"command":"./format.sh"}],"stop":[{"command":"./audit.sh","loop_limit":10}]}}"#;
+        fs::write(home.join(".codex/hooks.json"), codex_user).unwrap();
+        fs::write(home.join(".gemini/settings.json"), gemini_user).unwrap();
+        fs::write(home.join(".cursor/hooks.json"), cursor_user).unwrap();
+        let t = |d: &[Step]| d.iter().map(|s| match &s.result { Ok(t) | Err(t) => t.clone() }).collect::<Vec<_>>().join("\n");
+        let doc = t(&doctor(&a));
+        assert!(doc.contains("hooks are missing in Codex, Gemini CLI, Cursor"), "{doc}");
+
+        let first = t(&install(&a));
+        assert!(first.contains("Codex: hooks in") && first.contains("trust them"), "{first}");
+        let read = |f: &str| -> Value { serde_json::from_str(&fs::read_to_string(home.join(f)).unwrap()).unwrap() };
+        let codex = read(".codex/hooks.json");
+        assert_eq!(codex["hooks"]["PostToolUse"][0]["hooks"][0]["command"], "python3 ~/.codex/hooks/review.py", "the user's hook stays first");
+        let ours = codex["hooks"]["PostToolUse"][1]["hooks"][0]["command"].as_str().unwrap();
+        assert!(ours.ends_with(".glint/bin/glint hook --agent codex"), "{ours}");
+        assert_eq!(codex["hooks"]["Stop"][0]["hooks"][0]["timeout"], 5);
+        let gemini = read(".gemini/settings.json");
+        assert_eq!(gemini.as_object().unwrap().keys().collect::<Vec<_>>(), ["theme", "mcpServers", "hooks"]);
+        assert_eq!(gemini["hooks"]["BeforeTool"].as_array().unwrap().len(), 2);
+        assert_eq!(gemini["hooks"]["AfterTool"][0]["hooks"][0]["timeout"], 5000, "milliseconds");
+        assert!(gemini["mcpServers"]["glint"].is_object() && gemini["mcpServers"]["other"].is_object());
+        let cursor = read(".cursor/hooks.json");
+        assert_eq!(cursor["hooks"]["stop"][0]["command"], "./audit.sh");
+        assert!(cursor["hooks"]["stop"][1]["command"].as_str().unwrap().ends_with("hook --agent cursor"));
+        assert_eq!(cursor["hooks"]["afterFileEdit"].as_array().unwrap().len(), 1, "events Glint does not use are untouched");
+        assert!(fs::read_dir(home.join(".cursor")).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("hooks.json.glint-backup-")));
+        let doc = t(&doctor(&a));
+        assert!(doc.contains("hooks are set up in Codex, Gemini CLI, Cursor"), "{doc}");
+
+        let again = t(&install(&a));
+        assert!(again.contains("Codex: hooks already there") && again.contains("Cursor: hooks already there"), "{again}");
+        assert_eq!(read(".cursor/hooks.json"), cursor, "a second install changes nothing");
+
+        t(&uninstall(&a));
+        assert_eq!(read(".codex/hooks.json"), serde_json::from_str::<Value>(codex_user).unwrap());
+        assert_eq!(read(".cursor/hooks.json"), serde_json::from_str::<Value>(cursor_user).unwrap());
+        let g = read(".gemini/settings.json");
+        assert_eq!(g["hooks"], serde_json::from_str::<Value>(gemini_user).unwrap()["hooks"]);
+        assert!(g["mcpServers"].get("glint").is_none());
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn glint_hook_commands_are_recognized_with_or_without_an_agent() {
+        for c in ["glint hook", "/h/.glint/bin/glint hook --agent codex", "'/Users/Jo Doe/.glint/bin/glint' hook --agent cursor"] {
+            assert!(is_glint_hook(&json!({ "command": c })), "{c}");
+        }
+        for c in ["rtk hook", "glint hook --agent", "glint hooks", "./glint-hook.sh"] {
+            assert!(!is_glint_hook(&json!({ "command": c })), "{c}");
+        }
     }
 
     #[test]

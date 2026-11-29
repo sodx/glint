@@ -1,0 +1,9 @@
+{
+  "session_id": "8d3c1f0e-5a2b-4c1d-9e7f-1a2b3c4d5e6f",
+  "cwd": "/work/shop",
+  "hook_event_name": "AfterTool",
+  "timestamp": "2026-11-29T10:02:00.000Z",
+  "tool_name": "read_file",
+  "tool_input": { "absolute_path": "/work/shop/app/cart.py" },
+  "tool_response": { "llmContent": "def total(cart): ...", "returnDisplay": "" }
+}

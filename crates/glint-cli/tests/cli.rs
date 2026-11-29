@@ -529,3 +529,94 @@ async fn a_failure_report_names_the_callers_and_a_new_session_names_the_failure(
     .await;
     let _ = std::fs::remove_dir_all(sandbox_home("code-lines"));
 }
+
+/// One failure in project `shop` while each agent's shell command ran: every agent hears it in
+/// its own format, at the moment, and its turn's end is held once.
+#[tokio::test(flavor = "multi_thread")]
+async fn codex_gemini_and_cursor_hear_failures_in_their_own_format() {
+    let addr = start().await;
+    let url = format!("http://{addr}");
+    let home = sandbox_home("agents");
+    blocking(move || {
+        let run = |agent: &str, body: Value| -> Option<Value> {
+            let out = glint_home(&url, &home, &[], &["hook", "--agent", agent], &body.to_string());
+            assert!(out.status.success());
+            (!out.stdout.is_empty()).then(|| serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("{agent}: {}", String::from_utf8_lossy(&out.stdout))))
+        };
+        let fail = |msg: &str| post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "run": format!("r-{msg}"), "payload": {"class": "KeyError", "message": msg}}));
+        post(addr, serde_json::json!({"kind": "core.log", "project": "shop", "payload": {"message": "before"}}));
+
+        // Codex: Claude Code's shapes both ways; Bash output is a plain string.
+        assert!(run("codex", serde_json::json!({"hook_event_name": "SessionStart", "session_id": "cx1", "cwd": "/a/shop", "source": "startup"})).is_none(), "quiet: nothing failed");
+        fail("codex-eur");
+        let v = run("codex", serde_json::json!({"hook_event_name": "PostToolUse", "session_id": "cx1", "cwd": "/a/shop", "turn_id": "t1", "tool_name": "Bash", "tool_use_id": "c1", "tool_input": {"command": "python app.py"}, "tool_response": "Traceback (most recent call last):\nKeyError: 'codex-eur'"})).unwrap();
+        assert_eq!(v["hookSpecificOutput"]["hookEventName"], "PostToolUse");
+        assert!(v["hookSpecificOutput"]["additionalContext"].as_str().unwrap().contains("KeyError: codex-eur"), "{v}");
+        let v = run("codex", serde_json::json!({"hook_event_name": "Stop", "session_id": "cx1", "cwd": "/a/shop", "stop_hook_active": false})).unwrap();
+        assert_eq!(v["decision"], "block");
+        assert!(run("codex", serde_json::json!({"hook_event_name": "Stop", "session_id": "cx1", "cwd": "/a/shop", "stop_hook_active": true})).is_none(), "never twice");
+
+        // Gemini CLI: AfterTool context, AfterAgent denies once.
+        run("gemini", serde_json::json!({"hook_event_name": "SessionStart", "session_id": "gm1", "cwd": "/a/shop", "source": "startup"}));
+        fail("gemini-gbp");
+        let v = run("gemini", serde_json::json!({"hook_event_name": "AfterTool", "session_id": "gm1", "cwd": "/a/shop", "tool_name": "run_shell_command", "tool_input": {"command": "python app.py"}, "tool_response": {"llmContent": "Output: (empty)\nExit Code: 1", "returnDisplay": ""}})).unwrap();
+        assert_eq!(v["hookSpecificOutput"]["hookEventName"], "AfterTool");
+        assert!(v["hookSpecificOutput"]["additionalContext"].as_str().unwrap().contains("KeyError: gemini-gbp"), "{v}");
+        let v = run("gemini", serde_json::json!({"hook_event_name": "AfterAgent", "session_id": "gm1", "cwd": "/a/shop", "prompt": "fix", "prompt_response": "done", "stop_hook_active": false})).unwrap();
+        assert_eq!(v["decision"], "deny");
+        assert!(v["reason"].as_str().unwrap().starts_with("Before you finish"));
+
+        // Cursor: flat fields; the conversation id is the session; the stop becomes a follow-up.
+        let base = serde_json::json!({"conversation_id": "cu1", "generation_id": "g1", "cursor_version": "3.2.1", "workspace_roots": ["/a/shop"]});
+        let with = |extra: Value| {
+            let mut v = base.clone();
+            for (k, x) in extra.as_object().unwrap() {
+                v[k] = x.clone();
+            }
+            v
+        };
+        run("cursor", with(serde_json::json!({"hook_event_name": "sessionStart", "session_id": "cu1"})));
+        fail("cursor-chf");
+        let v = run("cursor", with(serde_json::json!({"hook_event_name": "postToolUse", "tool_name": "Shell", "tool_use_id": "t1", "cwd": "/a/shop", "tool_input": {"command": "python app.py"}, "tool_output": "{\"exitCode\":1,\"stdout\":\"\"}"}))).unwrap();
+        assert!(v["additional_context"].as_str().unwrap().contains("KeyError: cursor-chf"), "{v}");
+        let v = run("cursor", with(serde_json::json!({"hook_event_name": "stop", "status": "completed", "loop_count": 0}))).unwrap();
+        assert!(v["followup_message"].as_str().unwrap().starts_with("Before you finish"), "{v}");
+
+        // Each agent's hooks are its own run in Glint, and its own name in the Agents view.
+        for (run_id, framework) in [("codex:cx1", "codex"), ("gemini-cli:gm1", "gemini-cli"), ("cursor:cu1", "cursor")] {
+            let got = events(addr, &format!("run={run_id}"));
+            assert!(!got.is_empty() && got.iter().all(|e| e["origin"]["framework"] == framework), "{run_id}");
+        }
+        let stats: Value = ureq::get(&format!("{url}/v1/agents/stats")).set("X-Glint", "1").call().unwrap().into_json().unwrap();
+        let s = stats.to_string();
+        assert!(s.contains("\"codex\"") && s.contains("\"gemini-cli\"") && s.contains("\"cursor\""), "{s}");
+    })
+    .await;
+    let _ = std::fs::remove_dir_all(sandbox_home("agents"));
+}
+
+/// Cursor runs Claude Code's hooks too. With Glint's Cursor hook installed, the Claude Code
+/// one stays out of the way; without it, it speaks Cursor's format.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cursor_payload_through_claude_codes_hook_is_handled_once() {
+    let addr = start().await;
+    let url = format!("http://{addr}");
+    let home = sandbox_home("cursor-claude");
+    blocking(move || {
+        let start = serde_json::json!({"hook_event_name": "sessionStart", "conversation_id": "cc1", "generation_id": "g", "cursor_version": "3.2.1", "workspace_roots": ["/a/shop"], "session_id": "cc1"});
+        let stop = serde_json::json!({"hook_event_name": "stop", "conversation_id": "cc1", "generation_id": "g", "cursor_version": "3.2.1", "workspace_roots": ["/a/shop"], "loop_count": 0});
+        post(addr, serde_json::json!({"kind": "core.log", "project": "shop", "payload": {"message": "before"}}));
+        glint_home(&url, &home, &[], &["hook"], &start.to_string());
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "run": "x", "payload": {"class": "E", "message": "in cursor"}}));
+        std::fs::create_dir_all(home.join(".cursor")).unwrap();
+        std::fs::write(home.join(".cursor/hooks.json"), r#"{"version":1,"hooks":{"stop":[{"command":"/h/.glint/bin/glint hook --agent cursor"}]}}"#).unwrap();
+        assert!(glint_home(&url, &home, &[], &["hook"], &stop.to_string()).stdout.is_empty(), "Glint's Cursor hook handles it");
+        std::fs::remove_file(home.join(".cursor/hooks.json")).unwrap();
+        let out = glint_home(&url, &home, &[], &["hook"], &stop.to_string());
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert!(v["followup_message"].as_str().unwrap().contains("in cursor"), "{v}");
+        assert_eq!(events(addr, "run=cursor:cc1")[0]["origin"]["framework"], "cursor");
+    })
+    .await;
+    let _ = std::fs::remove_dir_all(sandbox_home("cursor-claude"));
+}

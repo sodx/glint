@@ -20,6 +20,16 @@ pub enum HookError {
 }
 
 pub fn decode(body: &[u8]) -> Result<Vec<IncomingEnvelope>, HookError> {
+    decode_as(body, "claude-code")
+}
+
+/// Agents whose hooks `glint hook --agent …` brings into Claude Code's shape before posting them
+/// (`crates/glint-cli/src/hook/adapt.rs`): the same decoder, under the agent's own name.
+pub const AGENTS: &[&str] = &["claude-code", "codex", "gemini-cli", "cursor"];
+
+/// [`decode`] for `agent` (one of [`AGENTS`]): its events are named after it (`framework`, and
+/// the run `<agent>:<session>`).
+pub fn decode_as(body: &[u8], agent: &str) -> Result<Vec<IncomingEnvelope>, HookError> {
     let h: Value = serde_json::from_slice(body).map_err(|e| HookError::InvalidJson(e.to_string()))?;
     let event = h.get("hook_event_name").and_then(Value::as_str).ok_or(HookError::NoEvent)?;
     let s = |k: &str| h.get(k).and_then(Value::as_str).filter(|v| !v.is_empty());
@@ -31,12 +41,12 @@ pub fn decode(body: &[u8]) -> Result<Vec<IncomingEnvelope>, HookError> {
         v: None,
         id: None,
         ts: None,
-        run: Some(format!("claude-code:{session}")),
+        run: Some(format!("{agent}:{session}")),
         parent: None,
         project: None, // the normaliser names it from origin.cwd (git-aware)
         origin: Origin {
             lang: Some("agent".into()),
-            framework: Some("claude-code".into()),
+            framework: Some(agent.to_owned()),
             sdk: Some(SDK.into()),
             cwd: s("cwd").map(str::to_owned),
             ..Origin::default()

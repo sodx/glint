@@ -596,21 +596,23 @@ async fn pump(socket: WebSocket, hub: Hub, mut stop: watch::Receiver<bool>, filt
 
 /// Coding-agent hooks, forwarded raw by `glint hook`. Answers fast: the agent is waiting.
 async fn hook(State(hub): State<Hub>, Path(agent): Path<String>, body: Bytes) -> Response {
+    use glint_ingest::agent::claude_code::{AGENTS, decode_as};
+    // Every agent's hooks arrive in Claude Code's shape: `glint hook --agent …` translates them.
     let decoded = match agent.as_str() {
-        "claude-code" => glint_ingest::agent::claude_code::decode(&body).map_err(|e| e.to_string()),
-        other => return error(StatusCode::NOT_FOUND, format!("no hook adapter for `{other}` (known: claude-code)")),
+        a if AGENTS.contains(&a) => decode_as(&body, a).map_err(|e| e.to_string()),
+        other => return error(StatusCode::NOT_FOUND, format!("no hook adapter for `{other}` (known: {})", AGENTS.join(", "))),
     };
     let incoming = match decoded {
         Ok(v) => v,
         Err(e) => return error(StatusCode::BAD_REQUEST, e),
     };
-    let passed = if agent == "claude-code" { glint_ingest::agent::claude_code::passed_test(&body) } else { None };
+    let passed = glint_ingest::agent::claude_code::passed_test(&body);
     let events = hub.normalise(incoming);
     let n = events.len();
     // Before the result is stored and streamed: a window that reloads on it already sees the
     // failures of a passing test run as expected.
     if let Some(t) = passed {
-        passed_test(&hub, t).await;
+        passed_test(&hub, t, &agent).await;
     }
     match hub.submit(events).await {
         Ok(()) => Json(json!({ "accepted": n })).into_response(),
@@ -620,7 +622,7 @@ async fn hook(State(hub): State<Hub>, Path(agent): Path<String>, body: Bytes) ->
 
 /// A test command passed: what its processes recorded from its start (the stored PreToolUse)
 /// until now is expected in tests. Best effort; the hook's answer never waits on an error here.
-async fn passed_test(hub: &Hub, t: glint_ingest::agent::claude_code::PassedTest) {
+async fn passed_test(hub: &Hub, t: glint_ingest::agent::claude_code::PassedTest, agent: &str) {
     let Ok(Some(call)) = hub.get(t.call_id.clone()).await else { return };
     let at = |d: chrono::DateTime<chrono::Utc>| d.to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
     // A second of slack for an event a process stamped just before it exited.
@@ -631,7 +633,7 @@ async fn passed_test(hub: &Hub, t: glint_ingest::agent::claude_code::PassedTest)
         cwd: t.cwd,
         started: at(call.ts),
         ended: at(chrono::Utc::now() + chrono::Duration::seconds(1)),
-        source: "claude-code".into(),
+        source: agent.to_owned(),
         session: Some(t.session),
         ..glint_core::TestRun::default()
     };

@@ -284,7 +284,12 @@ async fn claude_code_hooks_become_agent_events() {
     assert_eq!(got["events"][2]["parent"], "cc-S9-tu1");
     assert_eq!(got["events"][0]["project"], "shop");
 
-    assert_eq!(http.post(format!("http://{addr}/v1/hooks/cursor")).json(&common).send().await.unwrap().status(), 404);
+    assert_eq!(http.post(format!("http://{addr}/v1/hooks/aider")).json(&common).send().await.unwrap().status(), 404);
+    // Other agents' hooks come in Claude Code's shape (glint hook --agent) under their own run.
+    let codex = with(json!({"hook_event_name": "UserPromptSubmit", "session_id": "X1", "prompt": "fix it"}));
+    assert_eq!(http.post(format!("http://{addr}/v1/hooks/codex")).json(&codex).send().await.unwrap().status(), 200);
+    let got: Value = http.get(format!("http://{addr}/v1/events?run=codex:X1")).send().await.unwrap().json().await.unwrap();
+    assert_eq!(got["events"][0]["origin"]["framework"], "codex");
     assert_eq!(http.post(&url).body("nope").send().await.unwrap().status(), 400);
 }
 

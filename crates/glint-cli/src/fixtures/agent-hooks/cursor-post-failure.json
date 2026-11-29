@@ -1,0 +1,15 @@
+{
+  "conversation_id": "c-42",
+  "generation_id": "g-2",
+  "hook_event_name": "postToolUseFailure",
+  "cursor_version": "3.2.1",
+  "workspace_roots": ["/project"],
+  "tool_name": "Shell",
+  "tool_input": { "command": "npm test" },
+  "tool_use_id": "abc124",
+  "cwd": "/project",
+  "error_message": "Command timed out after 30s",
+  "failure_type": "timeout",
+  "duration": 5000,
+  "is_interrupt": false
+}

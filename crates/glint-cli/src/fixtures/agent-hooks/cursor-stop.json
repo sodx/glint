@@ -1,0 +1,10 @@
+{
+  "conversation_id": "c-42",
+  "generation_id": "g-3",
+  "hook_event_name": "stop",
+  "cursor_version": "3.2.1",
+  "workspace_roots": ["/project"],
+  "transcript_path": null,
+  "status": "completed",
+  "loop_count": 0
+}

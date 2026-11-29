@@ -16,12 +16,19 @@
 //! And when the agent wants to stop, programs of this project that failed during its turn keep
 //! it going once: it is told what failed and asked to fix it or say why it is expected (Claude
 //! Code's Stop `decision: block`; never twice in a row; `GLINT_STOP_GUARD=0` turns it off).
+//!
+//! Codex, Gemini CLI and Cursor run it as `glint hook --agent <name>`: `adapt` turns their
+//! payloads into Claude Code's and the reply into their format, so all of the above works the
+//! same for them (docs/design/agent-hooks.md).
 
 use std::io::Read;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use glint_protocol::Envelope;
+
+pub mod adapt;
+use adapt::Agent;
 use serde_json::{Value, json};
 
 pub fn run(base: &str, agent: &str) -> Result<(), String> {
@@ -29,31 +36,51 @@ pub fn run(base: &str, agent: &str) -> Result<(), String> {
     if std::io::stdin().read_to_end(&mut body).is_err() || body.is_empty() {
         return Ok(());
     }
-    let base = base.trim_end_matches('/');
+    let Some(mut agent) = Agent::parse(agent) else { return Ok(()) };
+    let Ok(raw) = serde_json::from_slice::<Value>(&body) else { return Ok(()) };
+    // Cursor also runs Claude Code's hooks (~/.claude/settings.json), with its own payloads.
+    // When Glint's Cursor hook is installed it handles the event; otherwise this one does, as
+    // Cursor's.
+    if agent == Agent::Claude && adapt::from_cursor(&raw) {
+        if cursor_has_glint() {
+            return Ok(());
+        }
+        agent = Agent::Cursor;
+    }
+    let _ = AGENT.set(agent.id());
+    let raw_event = raw["hook_event_name"].as_str().unwrap_or("").to_owned();
+    let Some(mut hook) = adapt::normalize(agent, &raw) else { return Ok(()) };
     // At session start, the app the agent runs in (its terminal's or editor's bundle id), so
     // Open in editor follows it (glint_core::detect::editor). Nothing else of the environment.
-    if agent == "claude-code"
-        && let Ok(mut v) = serde_json::from_slice::<Value>(&body)
-        && v["hook_event_name"] == "SessionStart"
+    if hook["hook_event_name"] == "SessionStart"
         && let Some(h) = glint_core::detect::Host::from_env()
         && let Ok(h) = serde_json::to_value(h)
     {
-        v["glint_host"] = h;
-        body = serde_json::to_vec(&v).unwrap_or(body);
+        hook["glint_host"] = h;
     }
     let http = crate::client::builder()
         .timeout_connect(Duration::from_millis(300))
         .timeout(Duration::from_secs(1))
         .build();
     // Errors are deliberately ignored: a debugging aid must never block the agent.
-    let _ = http.post(&format!("{base}/v1/hooks/{agent}")).set("Content-Type", "application/json").send_bytes(&body);
-    if agent == "claude-code"
-        && let Ok(hook) = serde_json::from_slice::<Value>(&body)
-        && let Some(out) = context(&http, base, &hook)
-    {
+    let _ = http.post(&format!("{base}/v1/hooks/{}", agent.id())).set("Content-Type", "application/json").send_string(&hook.to_string());
+    if let Some(out) = context(&http, base, &hook).and_then(|reply| adapt::render(agent, &raw_event, &reply)) {
         println!("{out}");
     }
     Ok(())
+}
+
+/// The agent this hook runs for (`claude-code`, `codex`, `gemini-cli`, `cursor`): what
+/// `record` reports to glintd.
+static AGENT: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+fn agent_id() -> &'static str {
+    AGENT.get().copied().unwrap_or("claude-code")
+}
+
+/// Whether `~/.cursor/hooks.json` runs Glint's Cursor hook.
+fn cursor_has_glint() -> bool {
+    std::env::var_os("HOME").is_some_and(|h| std::fs::read_to_string(PathBuf::from(h).join(".cursor/hooks.json")).is_ok_and(|t| t.contains("hook --agent cursor")))
 }
 
 /// How many failures one hook asks glintd for, and how many it lists; the rest are counted.
@@ -549,7 +576,7 @@ fn outcome(http: &ureq::Agent, base: &str, session: &str, project: &str) {
 
 /// Tells glintd what a hook did (`glint stats`, the Agents view). Best effort.
 fn record(http: &ureq::Agent, base: &str, session: &str, project: &str, action: &str, ids: &[String], detail: Value) {
-    let body = json!({ "agent": "claude-code", "session": session, "project": project, "action": action, "events": ids, "detail": detail });
+    let body = json!({ "agent": agent_id(), "session": session, "project": project, "action": action, "events": ids, "detail": detail });
     let _ = http.post(&format!("{base}/v1/agents/activity")).set("Content-Type", "application/json").send_string(&body.to_string());
 }
 
@@ -748,6 +775,48 @@ fn enc(s: &str) -> String {
     s.bytes()
         .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
         .collect()
+}
+
+/// Glint's hook settings for `agent`, in the shape of its config file (see `print_config`).
+pub fn config(agent: Agent, binary: &str) -> String {
+    let command = format!("{} hook --agent {}", crate::agents::shell_quote(binary), agent.flag());
+    let entry = |timeout: u64| json!({ "type": "command", "command": command, "timeout": timeout });
+    let grouped = |events: &[(&str, bool)], timeout: u64, name: bool| {
+        let mut hooks = serde_json::Map::new();
+        for (e, matcher) in events {
+            let mut h = entry(timeout);
+            if name {
+                h["name"] = json!("glint");
+            }
+            let group = if *matcher { json!([{ "matcher": "*", "hooks": [h] }]) } else { json!([{ "hooks": [h] }]) };
+            hooks.insert((*e).into(), group);
+        }
+        json!({ "hooks": hooks })
+    };
+    let v = match agent {
+        Agent::Claude => return claude_code_config(binary),
+        // ~/.codex/hooks.json: Claude Code's shape; timeouts in seconds.
+        Agent::Codex => grouped(
+            &[("SessionStart", false), ("UserPromptSubmit", false), ("PreToolUse", true), ("PostToolUse", true), ("Stop", false), ("SessionEnd", false)],
+            5,
+            false,
+        ),
+        // `hooks` of ~/.gemini/settings.json: timeouts in milliseconds.
+        Agent::Gemini => grouped(
+            &[("SessionStart", false), ("BeforeAgent", false), ("BeforeTool", true), ("AfterTool", true), ("AfterAgent", false), ("SessionEnd", false)],
+            5000,
+            true,
+        ),
+        // ~/.cursor/hooks.json: flat entries; timeouts in seconds.
+        Agent::Cursor => {
+            let mut hooks = serde_json::Map::new();
+            for e in ["sessionStart", "beforeSubmitPrompt", "preToolUse", "postToolUse", "postToolUseFailure", "stop", "sessionEnd"] {
+                hooks.insert(e.into(), json!([{ "command": command, "timeout": 5 }]));
+            }
+            json!({ "version": 1, "hooks": hooks })
+        }
+    };
+    serde_json::to_string_pretty(&v).unwrap_or_default()
 }
 
 /// Hook settings for `.claude/settings.json` (project) or `~/.claude/settings.json` (all).

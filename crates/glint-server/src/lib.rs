@@ -65,7 +65,7 @@ pub use glint_index::set_cache_dir as set_index_cache_dir;
 impl Default for Options {
     fn default() -> Self {
         Self {
-            adapters: vec!["native".to_owned(), "hooks:claude-code".to_owned()],
+            adapters: ["native", "hooks:claude-code", "hooks:codex", "hooks:gemini-cli", "hooks:cursor"].map(str::to_owned).to_vec(),
             admin: None,
             editor: None,
         }
