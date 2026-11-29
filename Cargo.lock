@@ -571,7 +571,6 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "glint-core",
- "glint-env",
  "glint-protocol",
  "prost",
  "serde",

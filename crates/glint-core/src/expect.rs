@@ -273,7 +273,8 @@ mod tests {
     fn a_huge_lookback_is_a_year_not_a_panic() {
         let year_ago = chrono::Utc::now() - chrono::Duration::days(366);
         assert!((super::lookback_cutoff(Some(u64::MAX)) - year_ago).num_seconds().abs() < 5);
-        assert!((chrono::Utc::now() - super::lookback_cutoff(None)).num_seconds() >= 30);
+        let cutoff = super::lookback_cutoff(None);
+        assert!((chrono::Utc::now() - cutoff).num_seconds() >= 30);
     }
 
     fn ev(json: &str) -> Envelope {

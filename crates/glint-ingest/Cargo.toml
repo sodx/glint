@@ -12,7 +12,6 @@ workspace = true
 [dependencies]
 glint-protocol.workspace = true
 glint-core.workspace = true
-glint-env.workspace = true
 serde.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
