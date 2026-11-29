@@ -1,0 +1,10 @@
+{
+  "prompt": "Yesterday a customer could not get a quote in the mobile app; the app only said \"something went wrong\". logs/access.log has that request (HTTP 500), but nobody knows what the app sent, and every quote we try from the web shop or the app works. Find the cause and fix the code so requests like that one get a correct quote. `node check.mjs` is the regression test. Do not edit check.mjs or the files in data/.",
+  "needs": ["node"],
+  "check": ["node", "check.mjs"],
+  "hidden_check": ["node", "{hidden}/check_hidden.mjs"],
+  "seed": ["node", "mobile_session.mjs"],
+  "seed_remove": ["mobile_session.mjs"],
+  "hard": true,
+  "runtime_only": "the request body was never logged; only Glint kept it"
+}
