@@ -1,0 +1,97 @@
+# Every push and pull request: clippy, the Rust tests (which include the SDK conformance suite for
+# JS, Python and PHP, and ui/check_tokens.py through glint-server's tests) and the SDKs' own test
+# scripts. Linux runners only, so the run costs plain minutes; macOS is covered by clean-mac.yml
+# (manual) and local runs. Windows is checked only on main, where its minutes count double.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Keeps target/ small enough for the runner's disk (CLAUDE.md, "Low disk?").
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  rust:
+    name: clippy and tests (linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      # The conformance and never-hurt tests in crates/glint-cli/tests/sdks.rs skip a language
+      # whose runtime is missing; installing all three makes them run instead of skip.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+
+      - name: clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: tests
+        run: cargo test --locked --workspace
+
+  sdks:
+    name: SDK test scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # -s keeps any user site-packages (and a glint.pth in it) out of the run.
+      - name: python
+        run: python3 -s -m unittest discover sdks/python/tests
+
+      # Scripts that need framework packages (Express, Prisma, better-sqlite3) skip that part and
+      # exit 0 when they are not installed.
+      - name: node
+        env:
+          NODE_OPTIONS: ""
+        run: |
+          for t in tests react-native express-trace sql-libs; do
+            echo "::group::$t"
+            node "sdks/js/test/$t.mjs"
+            echo "::endgroup::"
+          done
+
+  windows:
+    name: build check (windows)
+    if: github.event_name != 'pull_request'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Compiles the Windows branches of install.rs and the rest; tests stay on Linux and macOS.
+      - name: check
+        run: cargo check --locked --workspace --all-targets
