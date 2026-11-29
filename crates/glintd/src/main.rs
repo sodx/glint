@@ -121,6 +121,10 @@ async fn main() -> Result<()> {
         let _ = stop_tx.send(true);
     });
 
+    // PHP and Python that lost glint() in an upgrade get it back (only where the user set it up).
+    if std::env::var_os("GLINT_NO_REPAIR").is_none() {
+        tokio::spawn(glint_server::repair_loop());
+    }
     let remote = remote_listener(&settings.remote_addr, hub.clone(), stopped())?;
     let otlp = otlp_listener.map(|l| tokio::spawn(glint_server::serve_otlp(l, hub.clone(), stopped())));
     glint_server::serve(listener, hub, glint_server::Options { adapters, admin: Some(admin), editor: Some(settings.editor.clone()), remote: false }, stopped()).await?;
