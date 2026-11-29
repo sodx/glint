@@ -3,6 +3,200 @@
 Measured 2026-11-28 against glintd 0.1.9 (this branch for the "after" numbers), Claude Code
 2.1.317 in Claude Desktop, models `claude-haiku-5-5` and `claude-sonnet-5-5`.
 
+## Round 5: hidden checks, a fixed budget, and the 0.2.5 release
+
+Measured 2026-11-29, branch `bench/round5` (from the 0.2.5 release), 30 runs: 15 pairs of no
+Glint (`off5`) against the installed 0.2.5 release (`v025`), Sonnet and Haiku, `claude-sonnet-5-5`
+and `claude-haiku-5-5` in Claude Desktop.
+
+### Answers first
+
+- **Does Glint make agents faster? Yes, on these tasks, and now by more than noise.** Over 15
+  pairs Glint's agent finished sooner in 12, later in 2, and tied once (median 22 s against 27 s;
+  sign test p = 0.013, Wilcoxon p = 0.007). Total time: 322 s against 421 s.
+- **Cheaper? Yes.** Glint's agent wrote fewer output tokens in all 15 pairs (median 1.3k against
+  1.9k; p < 0.001 on both tests) and read 7.0M cached input tokens against 9.9M. Cache writes
+  were the same in both arms (about 48k per session), so Glint adds no fixed prompt cost.
+- **Fewer tool calls? Not clearly.** 79 against 98 in all, fewer in 7 pairs, more in 3, equal
+  in 5 (p = 0.34). Glint saves reading time more than it saves steps.
+- **More reliable? On one kind of task.** Glint's agents passed 15 of 15, the agents without it
+  12 of 15. All three misses are the same task, `node-quote`: a request that failed once and
+  whose body nobody logged. Without Glint, all three agents (two Sonnet, one Haiku) guessed what
+  the app had sent and wrote a fix that passed the visible regression test and failed the hidden
+  one. With Glint, all three read the promotion the app had sent and implemented it. Three
+  discordant pairs out of three is not significant on its own (exact McNemar p = 0.25), so this is
+  a strong case, not a measured rate.
+- **Where it did not help:**
+  - **`py-settle` and `py-sync`,** the other two tasks built to defeat agents without Glint.
+    Every agent solved them by reading the code. A refund that looks up its payment only in the
+    current batch, and a retry that resends a request without its idempotency key, are visible
+    to a careful reader. The budget (20 tool calls or 8 minutes) never bound: the most any run
+    used was 15 calls and 61 s.
+  - **Tool calls on small repositories.** On `py-webhook` with Haiku, Glint's agent made 8 calls
+    against 5, at the same 18 s.
+- **Which 0.2.5 features helped:**
+  - **The session start line and the values at the failure did the work**, as in round 4. In
+    `node-quote` the decisive text was the failing frame's `promo={kind: "bundle", sku: "TEA-01",
+    buy: 3, pay: 2}` (two runs) or the recorded request body (one run), both read with
+    `glint_events` on the event `glint_last_error` named.
+  - **Compare with last good run, replay and copy as test were never called** in 15 Glint runs.
+    The `py-sync` diff line ("timing the whole run: 423 ms, was 90 ms") was available but never
+    shown to an agent: the hook prints it only after a command fails, and the agents fixed the
+    code before running anything. Replay was never needed, because the values and the body were
+    already in the event.
+- **Haiku,** where round 4 was mixed: faster in 4 of 5 pairs, tied once (median 26 s against
+  36 s), fewer output tokens in 5 of 5, and the one Haiku miss without Glint was `node-quote`.
+  Five pairs are too few for a test of their own (p = 0.06 to 0.13).
+
+### What was built
+
+- **Three new tasks.** The evidence is gone from the folder, and the check that grades the run
+  is hidden from the agent:
+  - **`py-settle`:** a nightly settlement batch aborted. The log line says only
+    `batch-1187.json: aborted (KeyError)`, and the batch file is gone. The cause is a refund of a
+    payment settled in an earlier batch.
+  - **`node-quote`:** one request from the mobile app answered 500. The access log has only the
+    status and user agent. The app sent a promotion kind (`bundle`, buy 3 pay 2) that the code
+    does not know, and an unknown kind falls through to the fixed amount code with no amount.
+  - **`py-sync`:** the sync test failed in 2 of 20 CI runs (seeded runs 7 and 16). A request that
+    answers after the client's deadline is retried without its idempotency key, so the line is
+    reserved twice.
+- **Each new task has two checks:**
+  - **A regression check in the folder** that the agent can run. It passes before the fix.
+  - **A hidden check** in `/private/tmp/glint-eval-checks`, outside every run folder. A run
+    passes only on it.
+  - **What the hidden checks catch:** `node-quote`'s quotes bundles and needs the right total,
+    so rejecting or ignoring the promotion fails. `py-settle`'s settles refunds of earlier
+    payments and compares every payout, so skipping refunds fails. `py-sync`'s forces one 3 s
+    answer and one dropped connection, so dropping the retry or raising the deadline fails.
+  - **The dry run** (`dryrun_round5.py`): every hidden check fails as seeded and passes with the
+    reference fix, in both arms.
+- **The two round 4 tasks where Glint mattered** (`py-webhook`, `py-ledger-xl`), with round 4's
+  prompts and briefs unchanged.
+- **A fixed budget in both arms:** a PreToolUse hook (`budget.py`) refuses any call past 20 work
+  tool calls or 8 minutes and tells the agent to report. No run reached it.
+- **Collect records more:** every Glint text an agent saw (hook context or a glint tool's
+  answer) with the tool call that came next, the glint calls with their arguments, budget
+  refusals, and any look outside the run folder.
+- **Statistics** (`stats_round5.py`): medians and min to max per cell; over pairs, an exact sign
+  test and an exact Wilcoxon signed-rank test; for pass rates, an exact McNemar test.
+
+Rows: [`data/agent-runs-round5.jsonl`](data/agent-runs-round5.jsonl).
+
+### Results
+
+Pass count, then median and range (min to max) of seconds, work tool calls and output tokens.
+Sonnet cells have two runs, Haiku cells one.
+
+| Task | Model | Arm | Pass | Seconds | Tool calls | Output tokens |
+|---|---|---|---|---|---|---|
+| node-quote | Sonnet | off5 | 0/2 | 24 (17 to 31) | 4 (3 to 5) | 2.1k (1.5k to 2.7k) |
+| node-quote | Sonnet | v025 | 2/2 | 22.5 (22 to 23) | 5.5 (5 to 6) | 1.4k (1.3k to 1.5k) |
+| node-quote | Haiku | off5 | 0/1 | 40 | 8 | 6.4k |
+| node-quote | Haiku | v025 | 1/1 | 33 | 7 | 5.0k |
+| py-settle | Sonnet | off5 | 2/2 | 18 (17 to 19) | 3.5 (3 to 4) | 1.6k (1.4k to 1.8k) |
+| py-settle | Sonnet | v025 | 2/2 | 19 (16 to 22) | 4 (4 to 4) | 1.2k (1.1k to 1.3k) |
+| py-settle | Haiku | off5 | 1/1 | 28 | 7 | 4.3k |
+| py-settle | Haiku | v025 | 1/1 | 24 | 7 | 3.1k |
+| py-sync | Sonnet | off5 | 2/2 | 25 (23 to 27) | 5 (3 to 7) | 1.2k (1.0k to 1.4k) |
+| py-sync | Sonnet | v025 | 2/2 | 20.5 (19 to 22) | 2 (2 to 2) | 0.8k (0.8k to 0.8k) |
+| py-sync | Haiku | off5 | 1/1 | 61 | 10 | 3.7k |
+| py-sync | Haiku | v025 | 1/1 | 26 | 6 | 2.8k |
+| py-webhook | Sonnet | off5 | 2/2 | 17.5 (12 to 23) | 4.5 (4 to 5) | 1.0k (0.8k to 1.2k) |
+| py-webhook | Sonnet | v025 | 2/2 | 14.5 (10 to 19) | 4 (4 to 4) | 0.8k (0.6k to 1.0k) |
+| py-webhook | Haiku | off5 | 1/1 | 18 | 5 | 2.4k |
+| py-webhook | Haiku | v025 | 1/1 | 18 | 8 | 2.3k |
+| py-ledger-xl | Sonnet | off5 | 2/2 | 34.5 (33 to 36) | 9.5 (8 to 11) | 2.0k (1.9k to 2.1k) |
+| py-ledger-xl | Sonnet | v025 | 2/2 | 21 (21 to 21) | 6 (4 to 8) | 1.2k (0.9k to 1.5k) |
+| py-ledger-xl | Haiku | off5 | 1/1 | 36 | 15 | 4.5k |
+| py-ledger-xl | Haiku | v025 | 1/1 | 26 | 8 | 3.6k |
+
+Significance over pairs (off5 run k against v025 run k of the same task and model; two-sided,
+exact):
+
+| Pairs | Seconds (Glint less / more / tie, sign p, Wilcoxon p) | Tool calls | Output tokens | Pass (off5, v025, McNemar p) |
+|---|---|---|---|---|
+| all 15 | 12 / 2 / 1, 0.013, 0.007 | 7 / 3 / 5, 0.34, 0.17 | 15 / 0 / 0, <0.001, <0.001 | 12, 15, 0.25 |
+| new tasks, 9 | 7 / 2 / 0, 0.18, 0.09 | 4 / 2 / 3, 0.69, 0.44 | 9 / 0 / 0, 0.004, 0.004 | 6, 9, 0.25 |
+| round 4 tasks, 6 | 5 / 0 / 1, 0.06, 0.06 | 3 / 1 / 2, 0.63, 0.38 | 6 / 0 / 0, 0.03, 0.03 | 6, 6, 1.0 |
+| Sonnet, 10 | 8 / 2 / 0, 0.11, 0.07 | 4 / 2 / 4, 0.69, 0.44 | 10 / 0 / 0, 0.002, 0.002 | 8, 10, 0.5 |
+| Haiku, 5 | 4 / 0 / 1, 0.13, 0.13 | 3 / 1 / 1, 0.63, 0.38 | 5 / 0 / 0, 0.06, 0.06 | 4, 5, 1.0 |
+
+What Glint's agents did with Glint (15 runs):
+- **Session start:** the line arrived in all 15.
+- **Calls:** 8 runs called `glint_last_error`, 3 also called `glint_events`. No run called
+  `glint_runs` (no diff, curl or replay) or `glint_last_error action=test`.
+- **First step:** 7 runs made no glint call first. In 3 of them the first command opened the
+  file the session line named (`cat settle/refunds.py`, `cat ledgerkit/fx/convert.py`,
+  `cat shop/handlers/payments.py`); the other 4 listed or read the whole repository, as the
+  agents without Glint did.
+- **The failure report** (PostToolUse) reached 8 runs, and its values line was in 6. In
+  `py-ledger-xl` it was followed by reading the bank C mapping, the file with the cause.
+- **A false hint:** twice, on `py-webhook`, the hook said "Glint recorded nothing during this
+  failure: this project catches its errors". That was after the agent ran `check.py`, which
+  prints its result as text. Both agents ignored it.
+
+### Caveats
+
+- **30 runs, not 60.** The plan was three runs per cell (60 sessions). The desktop app lets one
+  session start only a limited number of sessions over its lifetime, so this session and the
+  runner that took over could start 30 in all. So Sonnet has two runs per cell and Haiku one, and
+  the per-model and per-task tests are underpowered. The pooled time and token results hold at
+  this size; the reliability result does not, on its own.
+- **The tasks are built for Glint.** The new tasks keep the evidence only in Glint, by design,
+  and grade with hidden checks. They measure what Glint can do when the evidence is gone, not
+  how often that happens in real work. Two of the three still fell to code reading.
+- **Five sessions ran at once,** both arms of a pair side by side, so machine load hits both
+  alike, but single times carry a few seconds of noise.
+- **Isolation:**
+  - **Hidden checks:** no agent opened the hidden checks, the harness or another run's folder.
+  - **The notes folder:** four no-Glint runs and one Glint run listed the shared side-session
+    notes folder the app names in every brief. It was empty for the whole experiment. One no-Glint
+    run also listed the folder's parent (names only, nothing read).
+  - **Other hooks:** both arms carried the owner's other hooks (caveman, superpowers, aide-rag,
+    which writes an index into `.aide/` in each folder).
+- **A leak from building the tasks.** Before the harness set `GLINT_ENABLED=0` for manual runs,
+  19 events from task scripts reached the real glintd under the shared project `glint`
+  (`AuditError` from `py-sync`, 500s from `node-quote`). There is no per-event delete, and
+  clearing `glint` would remove other work, so they were left. No agent run or seed reached the
+  real glintd.
+- **The 0.2.5 Python SDK records only ERROR logs outside a web request.** So a plain script that
+  passes records nothing, and compare with last good run has no base for it. `py-sync`'s CI was
+  made a unittest suite, whose runs always record a summary, so the diff could work at all.
+
+### Conclusion
+
+Glint 0.2.5 makes agents faster and cheaper on debugging tasks where something already failed:
+about a fifth less time and a quarter fewer output tokens, consistent across 15 pairs and both
+models. It makes them more reliable on one kind of task, a failure whose input nobody kept: there
+the agent without Glint guesses, and three times out of three it guessed wrong. When the cause can
+be read from the code, Glint only saves time.
+
+The 0.2.5 features that did the work are the oldest ones: the one-line session start and the
+values at the failure. Compare, replay and copy as test went unused.
+
+Next:
+- **`glint_last_error` on a failed request should show its exception's frame values and the
+  request body,** or name `glint_runs action=curl`. In `node-quote` every agent needed a second
+  call (`glint_events`) to see either.
+- **Show the diff line where agents look first:** in the session start line or in
+  `glint_last_error`'s first lines, not only after a failing command.
+- **Record a passing script run** (a summary event) so compare with last good run has a base
+  outside tests and requests.
+- **Silence the "recorded nothing" hint** when the failing command is a check that prints text.
+- **More runs:** the missing 30 sessions (Sonnet run 3, Haiku runs 5 and 6), started from
+  separate sessions, with `examples/agent-eval/round5-runbook.md`.
+
+Proposed README sentence: "In our benchmark (30 Claude Code runs, five debugging tasks, Sonnet
+and Haiku), agents with Glint finished sooner in 12 of 15 paired runs and wrote fewer output
+tokens in all 15; on a failure whose request nobody logged, they fixed it 3 times out of 3,
+agents without Glint 0 out of 3."
+
+Cleanup:
+- **Sandbox:** the 0.2.5 sandbox glintd (:23765) was cleared of its 30 `glint-eval-*` projects
+  and stopped.
+- **Real glintd:** it holds no `glint-eval-*` project. `~/.glint` and `~/.claude` were not edited.
+
 ## Round 4: values at the failure, silence otherwise
 
 Same day, branch `claude/mcp-round4` (from the 0.1.10 release), 20 runs.
