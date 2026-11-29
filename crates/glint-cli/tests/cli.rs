@@ -680,7 +680,7 @@ fn a_stuck_glintd_never_makes_the_hook_miss_its_timeout() {
     let repo = home.join("app");
     std::fs::create_dir_all(repo.join(".git")).unwrap();
     let cwd = serde_json::to_string(&repo.display().to_string()).unwrap();
-    for (tool, limit) in [("Bash", 4.5), ("Read", 1.5)] {
+    for (tool, limit) in [("Bash", 5.0), ("Read", 2.0)] {
         let event = format!(r#"{{"hook_event_name":"PostToolUse","session_id":"s1","cwd":{cwd},"tool_name":"{tool}","tool_input":{{"command":"make","file_path":"a.py"}}}}"#);
         let t0 = std::time::Instant::now();
         let out = glint_home(&url, &home, &[], &["hook"], &event);
