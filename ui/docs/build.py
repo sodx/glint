@@ -545,18 +545,16 @@ WordPress::queries();               // every query of this request as a table (n
 <p>Every HTTP server in a Node process reports its requests: Express, Fastify, Koa or plain <code>node:http</code>. For Express, Glint also knows the route and catches errors:</p>
 <table class="ref">
 <tr><td>the request</td><td>one run per request with a summary at its root: method, route pattern, response code, time, memory and number of queries</td></tr>
-<tr><td>SQL</td><td>queries of <code>pg</code>, <code>mysql2</code> and <code>node:sqlite</code> with their values, time, rows and the line in your code that ran them, also through a pool</td></tr>
+<tr><td>SQL</td><td>queries of <code>pg</code>, <code>mysql2</code>, <code>node:sqlite</code>, <code>better-sqlite3</code> and Prisma with their values, time, rows and the line in your code that ran them, also through a pool. A failed query counts as a failure.</td></tr>
 <tr><td>exceptions</td><td>errors that reach Express's error handling (thrown in a route or passed to <code>next(err)</code>), with the request. Glint looks before your own error handler, which still runs.</td></tr>
 <tr><td>HTTP calls</td><td><code>fetch()</code> calls that failed: network errors, 4xx and 5xx</td></tr>
 </table>
-<p>This comes with the Node shim from <code>glint install</code> (<code>NODE_OPTIONS</code>). Prisma is not hooked; send its queries yourself if you need them:</p>
-{code("""const prisma = new PrismaClient({ log: [{ emit: "event", level: "query" }] });
-prisma.$on("query", (e) => glint.send("sql.query", { sql: e.query, bindings: JSON.parse(e.params), duration_ms: e.duration }));""", "js")}
+<p>This comes with the Node shim from <code>glint install</code> (<code>NODE_OPTIONS</code>). Prisma runs its queries in its own engine, so Glint hooks the client: each query arrives with its SQL, its values and time, and the line in your code that called Prisma. Your own <code>log</code> settings and <code>$on</code> listeners keep working, and nothing is printed that you did not ask for. A client created with a driver adapter sends its queries through pg or better-sqlite3, which report them, so each query is counted once; its line is then whatever the driver reports.</p>
 <p><code>GLINT_FRAMEWORKS=off</code> turns these hooks off; <code>NODE_ENV=production</code> turns Glint off.</p>
 """))
     s.append(("d-next", "Next.js", f"""
 <h2>Next.js</h2>
-<p><code>next dev</code> reports each page and route handler request as a run, with the SQL of <code>pg</code>, <code>mysql2</code> and <code>node:sqlite</code> under it, failed <code>fetch()</code> calls, and the errors Next.js prints for a route, with the request. Requests for <code>/_next/</code> assets are left out.</p>
+<p><code>next dev</code> reports each page and route handler request as a run, with the SQL of <code>pg</code>, <code>mysql2</code>, <code>node:sqlite</code>, <code>better-sqlite3</code> and Prisma under it, failed <code>fetch()</code> calls, and the errors Next.js prints for a route, with the request. Requests for <code>/_next/</code> assets are left out.</p>
 <p>For the browser side, add the browser script to the root layout in development:</p>
 {code("""// app/layout.js
 export default function RootLayout({ children }) {
