@@ -715,7 +715,9 @@ ol.entries:has(.empty)::before, ol.entries:has(.onboard)::before { display: none
 .cap { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-1) var(--sp-3) var(--sp-3) var(--col); color: var(--muted); font-size: var(--fs-3); }
 .cap[hidden] { display: none; }
 .cap .link { font-size: var(--fs-3); }
-body.stale .run-head, body.stale ol.entries { opacity: .55; filter: saturate(.4); transition: opacity var(--d-base) var(--ease-std); }
+/* Dim what is stale, never the run menu inside the head: opacity and filter on its parent made the
+   open menu see-through and put it under the list. */
+body.stale .run-switch, body.stale .sibs, body.stale ol.entries { opacity: .55; filter: saturate(.4); transition: opacity var(--d-base) var(--ease-std); }
 
 /* ===================== panes: what an open row shows =====================
    Panes start at the row's text column, so the summary, the code and the stack share one edge. */
