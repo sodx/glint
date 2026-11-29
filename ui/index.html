@@ -329,7 +329,7 @@ body.stale .stale-note { display: inline-flex; }
 .read-by.mcp { color: var(--muted); }
 .read-by:hover { color: var(--text); border-color: var(--line-strong); background: var(--surface); }
 .read-by.quiet { display: none; }
-.open > .row .read-by.quiet { display: inline-flex; }
+.open > .r .read-by.quiet { display: inline-flex; }
 .muted-chip { gap: var(--sp-0); padding: 0 var(--sp-0) 0 var(--sp-3); height: var(--ctl-sm); }
 .muted-chip .link { font-size: var(--fs-3); height: var(--ctl-xs); }
 .kids, .set-badge, .ag-tool, .ag-fail { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--ctl-xs); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm);
@@ -421,7 +421,7 @@ body.stale .stale-note { display: inline-flex; }
 /* Moving to another project or run: what is on screen dims at once; a loading row follows if the
    answer takes a moment (.loading). */
 body.switching #entries, body.switching #runHead { opacity: .45; pointer-events: none; transition: opacity var(--d-fast) var(--ease-std) var(--d-delay); }
-.hit-run { display: inline-block; vertical-align: bottom; max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-3); margin-right: var(--sp-3); }
+.hit-run { display: inline-block; vertical-align: bottom; max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-3); margin-right: var(--sp-1); }
 @media (max-width: 560px) { .hit-run { max-width: 22ch; } }
 .sibs { display: flex; gap: var(--sp-0); min-width: 0; }
 .sibs:empty { display: none; }
@@ -548,8 +548,8 @@ svg.i.fi { width: var(--icon-sm); height: var(--icon-sm); stroke-width: 2; color
 .prob-group[open] > summary .glyph { transform: none; }
 .prob-group > summary:hover { color: var(--text); }
 .prob-group > summary:focus-visible { outline: none; box-shadow: var(--ring-inset); border-radius: var(--r-sm); }
-.prob-group .prob .glyph, .tests-note .i { color: var(--faint); }
-.prob-group[data-group="findings"] .prob .t { font-family: var(--mono); font-size: var(--fs-3); font-weight: var(--fw-regular); }
+.tests-note .i { color: var(--faint); }
+.prob-group[data-group="findings"] .r-title { font-family: var(--mono); font-size: var(--fs-3); font-weight: var(--fw-regular); }
 .tag-new { display: inline-block; margin-right: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); text-transform: uppercase; vertical-align: middle; }
 .tests-note { margin: 0 0 var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .tests-note[hidden] { display: none; }
@@ -588,29 +588,76 @@ svg.i.fi { width: var(--icon-sm); height: var(--icon-sm); stroke-width: 2; color
   .dg-v.base::before { content: "was "; }
 }
 .entry .exp { color: var(--muted); font-size: var(--fs-2); }
-.prob { border-bottom: 1px solid var(--line); }
-/* The whole row is the target: one click opens the latest occurrence, no repeated button text. */
-.prob-row { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: start; width: 100%; padding: var(--sp-3) var(--sp-1); margin: 0 calc(-1 * var(--sp-1)); box-sizing: content-box; background: none; border: 0; border-radius: var(--r-sm); color: inherit; font: inherit; text-align: left; }
-button.prob-row { cursor: pointer; }
-button.prob-row:hover { background: var(--hover); }
-button.prob-row:focus-visible { outline: none; box-shadow: var(--ring-inset); }
-.prob-row .body { min-width: 0; }
-.prob-row .go { color: var(--faint); opacity: 0; margin-top: var(--sp-0); }
-button.prob-row:hover .go, button.prob-row:focus-visible .go { opacity: 1; }
-.prob .glyph { color: var(--red); margin-top: var(--sp-0); }
-.prob.old .glyph { color: var(--faint); }
-.prob .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-5); font-weight: var(--fw-medium); line-height: var(--lh-snug); }
-.prob .m { display: block; margin-top: var(--sp-1); color: var(--muted); font-size: var(--fs-3); line-height: var(--lh-ui); }
-.prob .m .mono { font-family: var(--mono); font-size: var(--fs-2); color: var(--text); }
-.prob .cnt { color: var(--text); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
-.prob .btn { height: var(--ctl-sm); font-size: var(--fs-3); }
-.prob .acts { display: flex; align-items: center; gap: var(--sp-1); }
-.prob .acts .link { font-size: var(--fs-3); color: var(--muted); }
 .problems .none { color: var(--muted); font-size: var(--fs-4); line-height: var(--lh-ui); padding: var(--sp-4) 0 0; margin: 0; }
-.ag-ses + .ag-ses { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
-.ag-ses .faint { color: var(--muted); font-size: var(--fs-3); }
 @keyframes pop { from { transform: translateY(-4px) scale(.985); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .menu.open { animation: none; } }
+
+/* ===================== rows: one component for every list =====================
+   row() in the script draws it (docs/design/row-component.md). Slots: lead (a --node box, so
+   titles share a column), body (title, then meta beside it or, stacked, under it), trail, act.
+   States come from attributes: aria-current, aria-selected and aria-expanded="true" are the
+   selected or open row (one tint); data-state says new, muted or old. Keyboard focus is the inset
+   ring in every list. Densities: regular (36 px, body size), menu (menus and the palette) and dense
+   (28 px, mono; trees). Level classes (lv-*) colour the lead, never the row. */
+.r { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-width: 0; min-height: var(--row-h); padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--r-md);
+  background: none; color: inherit; font: inherit; font-size: var(--fs-5); line-height: var(--lh-ui); text-align: left; transition: background-color var(--d-fast) var(--ease-std); }
+:is(button, summary, li[role="option"]).r { cursor: pointer; }
+:is(button, summary, li[role="option"]).r:hover { background: var(--hover); }
+:is(button, summary).r:active { background: var(--line); }
+.r:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.r:is([aria-current="true"], [aria-selected="true"], [aria-expanded="true"]:not(.r-fold)) { background: var(--hover); }
+.r[aria-current="true"] .r-title b { font-weight: var(--fw-semibold) !important; }
+.r:disabled { opacity: .5; cursor: not-allowed; }
+.r[data-state~="muted"] { opacity: .5; }
+.r[data-state~="muted"]:hover { opacity: .8; }
+.r[data-state~="new"] { animation: arrive var(--d-fade) var(--ease-out); }
+@keyframes arrive { from { background: var(--accent-soft); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .r[data-state~="new"] { animation: none; box-shadow: var(--ring-inset-thin); } }
+summary.r { list-style: none; }
+summary.r::-webkit-details-marker { display: none; }
+.r-lead { flex: none; display: grid; place-items: center; min-width: var(--node); color: var(--faint); }
+.r:where(:hover, [aria-selected="true"], [aria-current="true"]) > .r-lead { color: var(--muted); }
+.r[data-state~="old"] > .r-lead { color: var(--faint); }
+.r.lv-error > .r-lead { color: var(--red); }
+.r:is(.lv-warn, .lv-pause) > .r-lead { color: var(--amber); }
+.r.lv-ok > .r-lead { color: var(--green); }
+.r-body { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); }
+.r-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-meta { flex: 0 1000 auto; display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); min-width: 0; overflow: hidden; color: var(--faint); font-size: var(--fs-3); white-space: nowrap; }
+.r:not(.r-stack) .r-meta > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.r-meta .mono { font-family: var(--mono); font-size: var(--fs-2); color: var(--text); }
+.r-meta .cnt { color: var(--text); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
+.r-trail { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); color: var(--faint); font-size: var(--fs-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.r-act { flex: none; display: flex; align-items: center; gap: var(--sp-1); }
+.r .go { color: var(--faint); opacity: 0; transition: opacity var(--d-fast) var(--ease-std); }
+.r:hover .go, .r:focus-visible .go { opacity: 1; }
+/* stacked: the title may take two lines, the meta goes under it, lead and trail sit on the first line */
+.r-stack { align-items: start; padding-top: var(--sp-3); padding-bottom: var(--sp-3); }
+.r-stack .r-body { display: block; }
+.r-stack .r-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-weight: var(--fw-medium); line-height: var(--lh-snug); }
+.r-stack .r-meta { display: block; margin-top: var(--sp-1); color: var(--muted); white-space: normal; overflow-wrap: anywhere; line-height: var(--lh-ui); }
+.r-stack > .r-lead, .r-stack > .r-trail { height: calc(1em * var(--lh-snug)); }
+/* menus and the palette */
+.menu .r, .palette .r { min-height: var(--ctl-lg); padding: var(--sp-1) var(--sp-3); font-size: var(--fs-4); }
+.menu .r-stack .r-title { -webkit-line-clamp: 1; font-weight: inherit; }
+.menu .r-stack .r-meta { margin-top: 0; font-size: var(--fs-3); }
+/* trees: the dense row; the name keeps its width and the reason follows it */
+.r-dense { gap: var(--sp-2); min-height: var(--ctl-sm); padding: 0 var(--sp-2); font: var(--fs-3) var(--mono); }
+.r-dense .r-lead { min-width: 0; }
+.r-dense .r-body { gap: var(--sp-2); }
+.r-dense .r-title { flex: none; max-width: 70%; }
+.r-dense .r-meta { font: var(--fs-2) var(--sans); color: var(--muted); }
+.r-dense .r-trail { font: var(--fs-2) var(--sans); }
+/* a disclosure head: its chevron turns, it is never "selected" */
+.r-fold > .r-lead svg { transform: rotate(-90deg); transition: transform var(--d-base) var(--ease-out); }
+.r-fold[aria-expanded="true"] > .r-lead svg, [open] > .r-fold > .r-lead svg { transform: none; }
+/* the item: a row and the actions beside it; lists with hairlines; what opens under a row */
+.r-item { display: flex; align-items: center; gap: var(--sp-0); }
+.r-item > .r { flex: 1; }
+.r-lines { list-style: none; margin: 0; padding: 0; }
+.r-lines > * + * { border-top: 1px solid var(--line); }
+.set-group > .r-lines, .set-group > details > .r-lines { margin: 0 calc(-1 * var(--sp-3)); }
+.r-kids { padding: 0 var(--sp-3) var(--sp-3) var(--col); }
 
 /* ===================== the timeline: rows and nodes =====================
    A row: node, summary, then what is quieter (read by, file:line), the duration and the time.
@@ -623,47 +670,28 @@ ol.entries:has(.empty)::before, ol.entries:has(.onboard)::before { display: none
 .entry { position: relative; border-radius: var(--r-md); --qa-w: 66px; }
 .entry.qa2 { --qa-w: 100px; }
 .entry + .entry { margin-top: var(--sp-0); }
-/* The summary keeps its width: the quiet part shrinks first (flex-shrink 1000), the duration never. */
-.row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; text-align: left; min-height: var(--row-h); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md);
-  transition: background-color var(--d-fast) var(--ease-std); }
-.row > .node, .row > .dot { flex: none; }
-.row:hover { background: var(--hover); }
-.row:active { background: var(--line); }
-.row:focus-visible { outline: none; box-shadow: var(--ring-inset); }
-.sum { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Status words of every kind look alike: red for a failure, amber for waiting, quiet otherwise. */
-.sum .tag { color: var(--muted); margin-right: var(--sp-2); }
-.lv-error .sum .tag { color: var(--red); font-weight: var(--fw-medium); }
-.lv-warn .sum .tag, .lv-pause .sum .tag { color: var(--amber); font-weight: var(--fw-medium); }
-.sum .mono { font-size: var(--fs-3); }
-.sum .soft { color: var(--muted); }
-.right { flex: none; display: flex; align-items: center; justify-content: flex-end; color: var(--faint); font-size: var(--fs-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.right:empty { display: none; }
-.right .when { flex: none; }
-.rmeta { flex: 0 1000 auto; display: flex; align-items: center; justify-content: flex-end; min-width: 0; overflow: hidden; color: var(--faint); font-size: var(--fs-3); white-space: nowrap; }
-.rmeta > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.rmeta .loc { font-family: var(--mono); font-size: var(--fs-2); opacity: 0; transition: opacity var(--d-fast) var(--ease-std); flex-shrink: 2; }
-.row:hover .loc, .row:focus-visible .loc, .open .loc { opacity: 1; }
-/* A collapsed row shows its icon, its text and one secondary: file:line for a failure, log or
-   warning (.has-loc), the duration for a measure. The time and the file:line of other rows come
-   up on hover, focus or open, in the same place, so nothing moves. */
-.entry.has-loc .rmeta .loc { opacity: 1; }
-.right .when { opacity: 0; transition: opacity var(--d-fast) var(--ease-std); }
-.row:hover .when, .open > .row .when { opacity: 1; }
+/* Event rows: the row component (below) with the node as lead, the summary as title, read-by and
+   file:line as meta, duration and time as trail. A collapsed row shows its icon, its text and one
+   secondary: file:line for a failure, log or warning (.has-loc), the duration for a measure. The
+   time and the file:line of other rows come up on hover, focus or open, in the same place. */
+.r-title .tag { color: var(--muted); margin-right: var(--sp-2); }
+.lv-error .r-title .tag { color: var(--red); font-weight: var(--fw-medium); }
+.lv-warn .r-title .tag, .lv-pause .r-title .tag { color: var(--amber); font-weight: var(--fw-medium); }
+.r-title .mono { font-size: var(--fs-3); }
+.r-title .soft { color: var(--muted); }
+.r-meta .loc { font-family: var(--mono); font-size: var(--fs-2); opacity: 0; transition: opacity var(--d-fast) var(--ease-std); flex-shrink: 2; }
+.r:hover .loc, .r:focus-visible .loc, .open .loc, .entry.has-loc .r-meta .loc { opacity: 1; }
+.entry .r-trail .when { opacity: 0; transition: opacity var(--d-fast) var(--ease-std); }
+.entry > .r:hover .when, .open > .r .when { opacity: 1; }
 .dur.nobar i { display: none; }
 /* An open row is the selected one: the tint stays and the summary wraps. Code-like summaries keep
    one line: the pane below shows them whole. */
-.open > .row { background: var(--hover); align-items: start; }
-.open > .row .rmeta { flex-shrink: 0; max-width: 50%; }
-.open .sum { white-space: normal; overflow: visible; }
-.open .sum:has(> .mono) { white-space: nowrap; overflow: hidden; }
-.open .sum .in-pane { display: none; }
-.open > .row .node, .row:hover .node { background: var(--surface); }
-.entry.muted > .row { opacity: .5; }
-.entry.muted > .row:hover { opacity: .8; }
-.new > .row { animation: arrive var(--d-fade) var(--ease-out); }
-@keyframes arrive { from { background: var(--accent-soft); } to { background: transparent; } }
-@media (prefers-reduced-motion: reduce) { .new > .row { animation: none; box-shadow: var(--ring-inset-thin); } }
+.open > .r, .open > .r .r-body { align-items: start; }
+.open > .r .r-meta { flex-shrink: 0; max-width: 50%; }
+.open > .r .r-title { white-space: normal; overflow: visible; }
+.open > .r .r-title:has(> .mono) { white-space: nowrap; overflow: hidden; }
+.open .r-title .in-pane { display: none; }
+.open > .r .node, .entry > .r:hover .node { background: var(--surface); }
 .entry.sep hr { border: 0; border-top: 1px dashed var(--line-strong); margin: var(--sp-3) 0 var(--sp-3) var(--col); }
 /* the node: the kind's icon on the spine, its ring and tint carry the level */
 .node { position: relative; z-index: 1; width: var(--node); height: var(--node); border-radius: var(--r-full); display: grid; place-items: center; justify-self: center;
@@ -672,10 +700,10 @@ ol.entries:has(.empty)::before, ol.entries:has(.onboard)::before { display: none
 .lv-error .node { color: var(--red); background: var(--red-soft); border-color: var(--red-line); }
 .lv-warn .node, .lv-pause .node { color: var(--amber); background: var(--amber-soft); border-color: var(--amber-line); }
 .lv-ok .node { color: var(--green); background: var(--green-soft); border-color: var(--green-line); }
-.lv-error > .row:hover .node, .lv-error.open > .row .node { background: var(--red-soft); }
-.lv-warn > .row:hover .node, .lv-pause > .row:hover .node, .lv-warn.open > .row .node, .lv-pause.open > .row .node { background: var(--amber-soft); }
+.lv-error > .r:hover .node, .lv-error.open > .r .node { background: var(--red-soft); }
+.lv-warn > .r:hover .node, .lv-pause > .r:hover .node, .lv-warn.open > .r .node, .lv-pause.open > .r .node { background: var(--amber-soft); }
 .lv-pause .node { box-shadow: var(--halo-pause); }
-.new .node { color: var(--accent); border-color: var(--accent); }
+.r[data-state~="new"] .node { color: var(--accent); border-color: var(--accent); }
 .entry[data-color="red"] .node { color: var(--red); border-color: var(--red-line); }
 .entry[data-color="orange"] .node { color: var(--amber); border-color: var(--amber-line); }
 .entry[data-color="green"] .node { color: var(--green); border-color: var(--green-line); }
@@ -683,7 +711,7 @@ ol.entries:has(.empty)::before, ol.entries:has(.onboard)::before { display: none
 .entry[data-color="purple"] .node { color: var(--kw); border-color: var(--kw-line); }
 .entry[data-color="gray"] .node { color: var(--faint); }
 /* durations: a small waterfall, each bar placed where its work started in the run */
-.dur { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); margin-right: var(--sp-4); font-size: var(--fs-3); color: var(--muted); }
+.dur { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); margin-right: var(--sp-2); font-size: var(--fs-3); color: var(--muted); }
 .dur b { font-weight: var(--fw-regular); min-width: 7ch; text-align: right; font-variant-numeric: tabular-nums; }
 .dur i { display: block; width: 72px; height: 4px; border-radius: var(--r-full); background: var(--line); overflow: hidden; }
 .dur i::before { content: ""; display: block; height: 100%; width: var(--w); margin-left: min(var(--x, 0%), calc(100% - var(--w))); border-radius: var(--r-full); background: var(--faint); }
@@ -701,8 +729,8 @@ ol.entries:has(.empty)::before, ol.entries:has(.onboard)::before { display: none
 /* quick actions on hover; the row makes room for them while they show, so file:line and the time
    stay visible. */
 .qa { position: absolute; right: var(--sp-1); top: 5px; display: flex; gap: var(--sp-1); opacity: 0; pointer-events: none; transition: opacity var(--d-fast) var(--ease-std); }
-.entry:hover > .qa, .entry:has(> .row:focus-visible) > .qa, .qa:focus-within { opacity: 1; pointer-events: auto; }
-.entry:hover > .row, .entry:has(> .row:focus-visible) > .row, .entry:has(> .qa:focus-within) > .row { padding-right: calc(var(--sp-4) + var(--qa-w)); }
+.entry:hover > .qa, .entry:has(> .r:focus-visible) > .qa, .qa:focus-within { opacity: 1; pointer-events: auto; }
+.entry:hover > .r, .entry:has(> .r:focus-visible) > .r, .entry:has(> .qa:focus-within) > .r { padding-right: calc(var(--sp-4) + var(--qa-w)); }
 .qa button, .qa a.qa-a { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--r-md); color: var(--muted); }
 .qa button:hover, .qa a.qa-a:hover { background: var(--surface); color: var(--text); box-shadow: var(--hairline), var(--e-1); }
 .qa button:active, .qa a.qa-a:active { transform: var(--press); }
@@ -1129,10 +1157,10 @@ ol.gal-list { margin: 0; }
   body.stale .stale-note { display: none; }
   /* Narrow: the time goes first, then the bar; the duration stays as a number. Read by and
      file:line show on hover, focus or an open row. */
-  .entry:not(.hit) .right .when { display: none; }
+  .entry:not(.hit) .r-trail .when { display: none; }
   .dur i { display: none; } .dur { margin-right: 0; }
-  .row:not(:hover):not(:focus-visible) .rmeta { display: none; }
-  .open .rmeta { display: flex !important; }
+  .entry > .r:not(:hover):not(:focus-visible) .r-meta { display: none; }
+  .open > .r .r-meta { display: flex !important; }
   .turn { grid-template-columns: 1fr; gap: var(--sp-0); }
   .ag-nums { grid-template-columns: 1fr 1fr; }
   .set-danger { flex-wrap: wrap; }
@@ -1881,6 +1909,16 @@ function mark(key, label) {
 }
 /* Every file, in every place code is shown: the neutral file glyph (a brand mark does not survive 12 px). */
 const fileIcon = () => `<svg class="i fi" aria-hidden="true"><use href="#i-file"/></svg>`;
+/* One row for every list (docs/design/row-component.md): lead, title, meta, trail, act; empty slots
+   are left out. tag: button (default), summary (a folder), li (a palette option), div (a row that
+   holds its own controls, which go in act). An interactive row's actions go beside it in an
+   .r-item, never inside it. stack puts the meta under the title, dense is the tree size, state
+   names data-state tokens (new, muted, old); tail is appended inside (a hidden description). */
+function row({ tag = "button", cls = "", attrs = "", lead = "", title = "", meta = "", trail = "", act = "", stack = false, dense = false, state = "", tail = "", leadLabel = false }) {
+  const c = "r" + (stack ? " r-stack" : "") + (dense ? " r-dense" : "") + (cls ? " " + cls : ""), w = tag === "div" ? "div" : "span";
+  return `<${tag} class="${c}"${state ? ` data-state="${state}"` : ""}${attrs}>${lead ? `<span class="r-lead"${leadLabel ? "" : ' aria-hidden="true"'}>${lead}</span>` : ""}<${w} class="r-body"><${w} class="r-title">${title}</${w}>${meta ? `<${w} class="r-meta">${meta}</${w}>` : ""}</${w}>${trail ? `<span class="r-trail">${trail}</span>` : ""}${act ? `<span class="r-act">${act}</span>` : ""}${tail}</${tag}>`;
+}
+const goIcon = `<svg class="i go" aria-hidden="true"><use href="#i-open"/></svg>`;
 /* A "how this works" disclosure: a ? that opens a short card, so the text is read once, on demand. */
 const helpNote = (text, label = "How this works") => `<details class="help"><summary aria-label="${label}"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg></summary><p>${text}</p></details>`;
 /* The language tabs of the docs and the first-run screen. */
@@ -3004,22 +3042,23 @@ async function installUpdate() {
   S.upd = { ...S.upd, state: "installing" }; redrawUpdate();
   try { await invoke("install_update"); } catch (e) { S.upd = { state: "error", error: String(e?.message || e) }; redrawUpdate(); }
 }
-function probRow(p, expected = false) {
+function probRow(p, expected = false, quiet = expected) {
   const at = p.file ? `<span class="mono">${fileIcon()}${esc(base(p.file))}${p.line ? ":" + p.line : ""}</span> · ` : "";
   // Only what changes a decision: how often (when more than once) and how recent.
   const times = p.count > 1 ? `<span class="cnt">${p.count.toLocaleString()}×</span>${p.runs > 1 ? ` in ${p.runs.toLocaleString()} runs` : ""} · ` : "";
   const old = Date.now() - Date.parse(p.last) > 864e5;
   // The whole row opens the latest occurrence; Compare and the rest live in that run's action row.
-  return `<li class="prob${old ? " old" : ""}"><button class="prob-row" data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}">${icon(expected ? "check" : "x")}<span class="body"><span class="t">${p.new ? `<span class="tag-new">new</span>` : ""}${esc(p.title)}</span><span class="m">${at}${times}${agoSpan(p.last)}${p.system ? " · a system tool" : ""}</span></span><svg class="i go" aria-hidden="true"><use href="#i-open"/></svg></button></li>`;
+  return `<li>${row({ stack: true, cls: quiet ? "" : "lv-error", state: old ? "old" : "", attrs: ` data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}"`,
+    lead: icon(expected ? "check" : "x"), title: `${p.new ? `<span class="tag-new">new</span>` : ""}${esc(p.title)}`, meta: `${at}${times}${agoSpan(p.last)}${p.system ? " · a system tool" : ""}`, trail: goIcon })}</li>`;
 }
 let probKey = "";
 /* One shape for every folded group under the failures: a summary (count and what the rows are, with
    how many are new), the rows, and a footer that says where they come from. An empty group is not drawn. */
-function probGroup(name, rows, n, summary, foot, row = p => probRow(p, name === "expected")) {
+function probGroup(name, rows, n, summary, foot, item = p => probRow(p, name === "expected", true)) {
   if (!n) return "";
   const nNew = rows.filter(p => p.new).length;
   return `<details class="prob-group" data-group="${name}"${S.groupOpen[name] ? " open" : ""}><summary>${icon("down")}<span>${summary}</span>${nNew ? `<span class="tag-new">${nNew} new</span>` : ""}</summary>`
-    + `<ol>${rows.map(row).join("")}</ol><div class="group-help">${helpNote(foot, "How this group works")}</div></details>`;
+    + `<ol class="r-lines">${rows.map(item).join("")}</ol><div class="group-help">${helpNote(foot, "How this group works")}</div></details>`;
 }
 function drawProblems() {
   const all = S.problems || [], list = all.filter(p => !p.handled), handled = all.filter(p => p.handled), el = $("problemsView");
@@ -3030,17 +3069,15 @@ function drawProblems() {
   probKey = key;
   const sum = `<div class="view-bar"><p class="view-sum">${list.length ? `<b>${plural(list.length, "problem")}</b> in ${esc(S.project)}` : `No problems in ${esc(S.project)}`} · last 7 days</p>${helpNote("One exception at one line of your code is one problem, whatever its values. Failures of agents' own tools are not counted. Inline code (<code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is listed under Elsewhere.", "How problems are grouped")}</div>`;
   const FIND = { n_plus_one: "N+1 queries", slow_sql: "Slow SQL", slower: "Slower than usual", flaky: "Flaky" };
-  const fBody = f => `${icon("finding")}<span class="body"><span class="t">${esc(f.title)}</span><span class="m">${FIND[f.kind] || esc(f.kind)} · ${esc(f.detail)} · ${agoSpan(f.last)}</span></span>`;
-  const fRow = f => f.id
-    ? `<li class="prob"><button class="prob-row" data-act="prob-open" data-id="${esc(f.id)}" aria-label="Open: ${esc(clip(f.title, 80))}">${fBody(f)}<svg class="i go" aria-hidden="true"><use href="#i-open"/></svg></button></li>`
-    : `<li class="prob"><div class="prob-row">${fBody(f)}</div></li>`;
+  const fRow = f => `<li>${row({ stack: true, tag: f.id ? "button" : "div", attrs: f.id ? ` data-act="prob-open" data-id="${esc(f.id)}" aria-label="Open: ${esc(clip(f.title, 80))}"` : "",
+    lead: icon("finding"), title: esc(f.title), meta: `${FIND[f.kind] || esc(f.kind)} · ${esc(f.detail)} · ${agoSpan(f.last)}`, trail: f.id ? goIcon : "" })}</li>`;
   const groups = probGroup("handled", handled, handled.length, `${plural(handled.length, "handled error")}`,
       "Errors a program caught and logged, so it did not crash. Grouped here; they stay out of the status line.")
     + probGroup("expected", exp, exp.length, `${exp.length.toLocaleString()} expected in tests`,
       "Recorded while a test command passed: a mock answering an error, a stub that throws on purpose. New means no earlier passing run had it; the test may be checking the wrong thing.")
     + probGroup("findings", fnd, fnd.length, plural(fnd.length, "finding"),
       "Nothing failed, but worth a look: a query run once per row (N+1), a statement or run much slower than usual, a test that both passed and failed with no code change. Thresholds are cautious; these never reach the status line.", fRow);
-  el.innerHTML = sum + (list.length ? `<ol>${list.map(p => probRow(p)).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`) + groups;
+  el.innerHTML = sum + (list.length ? `<ol class="r-lines">${list.map(p => probRow(p)).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`) + groups;
 }
 
 /* ---------------- the list ---------------- */
@@ -3068,8 +3105,12 @@ function rowHtml(e, t0, span, open) {
   // The secondary at rest: file:line for a failure, warning or log; the bar only for a measure that sits in a call tree.
   const hasLoc = !!l && (lv === "error" || lv === "warn" || e.kind === "core.log");
   const bar = e.kind === "core.measure" && !!(e.depth || e.kidCount);
-  return `<li class="entry${canOpen ? " qa2" : ""}${hasLoc ? " has-loc" : ""} lv-${lv}${open ? " open" : ""}${e.isNew ? " new" : ""}${e.hiddenByUser || isMuted(e) ? " muted" : ""}${e.depth ? " child" : ""}" style="--depth:${e.depth || 0}" data-id="${esc(e.id)}"${e.meta?.color ? ` data-color="${esc(e.meta.color)}"` : ""}>${twig}
-      <button class="row" aria-expanded="${open}"${rowA11y(e, s, lv)}><span class="node" aria-hidden="true"><svg><use href="#k-${KIND_ICON[e.kind] || "job"}"/></svg></span><span class="sum">${s.tag ? `<span class="tag">${esc(s.tag)}</span>` : ""}${s.lead ? `<span class="soft">${esc(s.lead)}</span> ` : ""}${body}${e.meta?.note ? ` <span class="has-note" title="Agent note">note</span>` : ""}${e.kidCount && S.collapsed.has(e.id) ? ` <span class="kids">+${e.kidCount}</span>` : ""}</span>${meta ? `<span class="rmeta">${meta}</span>` : ""}<span class="right">${d ? `<span class="dur${bar ? "" : " nobar"}" title="${durTitle(e, t0)}"><i style="${durStyle(e, t0, span)}"></i><b>${d < 1000 ? d + " ms" : (d / 1000).toFixed(2) + " s"}</b></span>` : ""}<span class="when">${clock(e.ts)}</span></span>${rowDesc(e)}</button>
+  const state = (e.isNew ? "new" : "") + (e.hiddenByUser || isMuted(e) ? (e.isNew ? " muted" : "muted") : "");
+  return `<li class="entry${canOpen ? " qa2" : ""}${hasLoc ? " has-loc" : ""} lv-${lv}${open ? " open" : ""}${e.depth ? " child" : ""}" style="--depth:${e.depth || 0}" data-id="${esc(e.id)}"${e.meta?.color ? ` data-color="${esc(e.meta.color)}"` : ""}>${twig}
+      ${row({ attrs: ` aria-expanded="${open}"${rowA11y(e, s, lv)}`, state, tail: rowDesc(e),
+        lead: `<span class="node"><svg><use href="#k-${KIND_ICON[e.kind] || "job"}"/></svg></span>`,
+        title: `${s.tag ? `<span class="tag">${esc(s.tag)}</span>` : ""}${s.lead ? `<span class="soft">${esc(s.lead)}</span> ` : ""}${body}${e.meta?.note ? ` <span class="has-note" title="Agent note">note</span>` : ""}${e.kidCount && S.collapsed.has(e.id) ? ` <span class="kids">+${e.kidCount}</span>` : ""}`,
+        meta, trail: `${d ? `<span class="dur${bar ? "" : " nobar"}" title="${durTitle(e, t0)}"><i style="${durStyle(e, t0, span)}"></i><b>${d < 1000 ? d + " ms" : (d / 1000).toFixed(2) + " s"}</b></span>` : ""}<span class="when">${clock(e.ts)}</span>` })}
       <div class="detail"><div><div class="pane">${open ? pane(e) : ""}</div></div></div></li>`;
 }
 // Timeline of the run, for the duration bars: each bar sits where its work started.
@@ -3133,8 +3174,8 @@ function entries() {
   while (cur) { const n = cur.nextSibling; cur.remove(); cur = n; }
   rowCache = next;
   // A row drawn again or moved loses focus with its element: give it back.
-  if (focusId && !ol.contains(document.activeElement)) ol.querySelector(`.entry[data-id="${CSS.escape(focusId)}"] .row`)?.focus({ preventScroll: true });
-  if (build.length) setTimeout(() => build.forEach(c => c.li.classList.remove("new")), 2500); // arrival flash once, not on every move
+  if (focusId && !ol.contains(document.activeElement)) ol.querySelector(`.entry[data-id="${CSS.escape(focusId)}"] > .r`)?.focus({ preventScroll: true });
+  if (build.length) setTimeout(() => build.forEach(c => { const r = c.li.querySelector(":scope > .r[data-state~='new']"); if (r) r.dataset.state = r.dataset.state.replace("new", "").trim(); }), 2500); // arrival flash once, not on every move
   if (QA.dataset.id) placeQa(ol.querySelector(`.entry[data-id="${CSS.escape(QA.dataset.id)}"]`), true);
   fillSources();
 }
@@ -3178,7 +3219,9 @@ function hitList() {
   setList(h.events.map(e => {
     const s = summary(e), lv = rowLevel(e), body = s.mono ? `<span class="mono">${esc(s.body)}</span>` : esc(s.body);
     const run = esc(runTitle(e.run)) + (e.project !== S.project ? ` · ${esc(e.project)}` : "");
-    return `<li class="entry hit lv-${lv}" data-hit="${esc(e.id)}"><button class="row" title="Open in its run" aria-label="${esc(`${rowName(e, s, lv)}, in ${runTitle(e.run)}${e.project !== S.project ? " in " + e.project : ""}`)}"><span class="node" aria-hidden="true"><svg><use href="#k-${KIND_ICON[e.kind] || "job"}"/></svg></span><span class="sum">${s.tag ? `<span class="tag">${esc(s.tag)}</span>` : ""}${s.lead ? `<span class="soft">${esc(s.lead)}</span> ` : ""}${body}</span><span class="right"><span class="hit-run">${run}</span><span class="when">${rel(e.ts)}</span></span></button></li>`;
+    return `<li class="entry hit lv-${lv}" data-hit="${esc(e.id)}">${row({ attrs: ` title="Open in its run" aria-label="${esc(`${rowName(e, s, lv)}, in ${runTitle(e.run)}${e.project !== S.project ? " in " + e.project : ""}`)}"`,
+      lead: `<span class="node"><svg><use href="#k-${KIND_ICON[e.kind] || "job"}"/></svg></span>`, title: `${s.tag ? `<span class="tag">${esc(s.tag)}</span>` : ""}${s.lead ? `<span class="soft">${esc(s.lead)}</span> ` : ""}${body}`,
+      trail: `<span class="hit-run">${run}</span><span class="when">${rel(e.ts)}</span>` })}</li>`;
   }).join(""), capText);
 }
 /* What a screen reader says for a row: kind, level and a short label as its name; where and when
@@ -3216,7 +3259,7 @@ function placeQa(li, again) {
   // Not tab stops: a row is one stop, and its keys do the same (o opens, ⌘C copies).
   const muted = isMuted(e);
   QA.innerHTML = `<button data-qa="mute" tabindex="-1" aria-label="${muted ? "Unmute" : "Mute"} this label in this run" title="${muted ? "Unmute" : "Mute"} this label in this run (m)"><svg class="i"><use href="#i-mute"/></svg></button><button data-qa="copy" tabindex="-1" aria-label="Copy as text" title="Copy (⌘C)"><svg class="i"><use href="#i-copy"/></svg></button>${isAbs(e.origin?.file) ? `<button data-act="open" tabindex="-1" data-id="${esc(e.id)}" aria-label="Open ${esc(l)} in editor" title="Open in ${esc(EDITORS[S.editor] || "editor")} (o)"><svg class="i"><use href="#i-open"/></svg></button>` : ""}`;
-  li.querySelector(":scope > .row").after(QA);
+  li.querySelector(":scope > .r").after(QA);
 }
 $("entries").addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.matches("[data-jpath]")) { ev.preventDefault(); goPath(ev.target); } });
 $("entries").addEventListener("input", ev => { if (ev.target.matches("[data-jpath]") && !ev.target.value.trim()) goPath(ev.target); });
@@ -3255,7 +3298,7 @@ function toggleMute(id) {
   draw();
   if (!was && S.showMuted !== S.run) {
     const next = rows.slice(at + 1).concat(rows.slice(0, at).reverse()).find(r => r.isConnected && !isMuted(S.byId.get(r.dataset.id) || {}));
-    next?.querySelector(":scope > .row")?.focus();
+    next?.querySelector(":scope > .r")?.focus();
   }
   toast(was ? `Unmuted “${k.name}”` : `Muted ${n === 1 ? "“" + k.name + "”" : `${n} events like “${k.name}”`} in this run. Unmute above the list.`);
 }
@@ -3279,7 +3322,7 @@ async function openReadBy(run, agent, project) {
   else if (S.run !== run) await goRun(run);
   if (S.run !== run) return;
   await loadReads(); draw();
-  $("entries").querySelector(".row")?.focus({ preventScroll: true });
+  $("entries").querySelector(".entry > .r")?.focus({ preventScroll: true });
 }
 /* "Showing the newest N of M events": what the run holds beyond what is drawn (more loaded rows
    than ROWS) or beyond what was fetched (more stored than EVENTS_PAGE). */
@@ -3679,7 +3722,7 @@ async function openEvent(e, q) {
   if (at >= 0) S.rowCap = Math.max(S.rowCap, S.entries.length - at);
   S.open.add(holder); pendingReveal = q ? { id: holder, run: S.run, q } : null; pickFail(); draw();
   const li = document.querySelector(`#entries [data-id="${CSS.escape(holder)}"]`);
-  li?.scrollIntoView({ block: "center", behavior: motionOK ? "smooth" : "auto" }); li?.querySelector(".row").focus({ preventScroll: true });
+  li?.scrollIntoView({ block: "center", behavior: motionOK ? "smooth" : "auto" }); li?.querySelector(":scope > .r").focus({ preventScroll: true });
 }
 /* `raw`: the value typed next to the button that answered (the status line and the pause's row
    each have a field). Stop asks first: the program ends and cannot be brought back. */
@@ -3900,18 +3943,19 @@ document.addEventListener("click", ev => {
   if (act === "unmute") return unmuteRun();
   if (act === "readby") return openReadBy(S.run, b.dataset.agent);
   if (act === "readby-clear") { S.readBy = null; listChanged(); return draw(); }
-  if (b.classList.contains("row") && b.closest(".hit")) return openEvent(S.hitsById?.get(b.closest(".hit").dataset.hit), S.q);
-  if (b.classList.contains("row") && ev.target.closest(".read-by")) { // the pill: open on who read it
+  const evRow = b.classList.contains("r") && b.parentElement?.classList.contains("entry");
+  if (evRow && b.closest(".hit")) return openEvent(S.hitsById?.get(b.closest(".hit").dataset.hit), S.q);
+  if (evRow && ev.target.closest(".read-by")) { // the pill: open on who read it
     const id = b.closest(".entry").dataset.id; if (!S.byId.has(id)) return;
     S.open.add(id); draw();
     const li = document.querySelector(`#entries [data-id="${CSS.escape(id)}"]`);
-    li?.querySelector(".readers")?.scrollIntoView({ block: "nearest", behavior: motionOK ? "smooth" : "auto" }); li?.querySelector(".row")?.focus({ preventScroll: true });
+    li?.querySelector(".readers")?.scrollIntoView({ block: "nearest", behavior: motionOK ? "smooth" : "auto" }); li?.querySelector(":scope > .r")?.focus({ preventScroll: true });
     return;
   }
-  if (b.classList.contains("row")) {
+  if (evRow) {
     const id = b.closest(".entry").dataset.id; if (!S.byId.has(id)) return;
     S.open.has(id) ? S.open.delete(id) : S.open.add(id); draw();
-    document.querySelector(`[data-id="${CSS.escape(id)}"] .row`)?.focus(); return;
+    document.querySelector(`.entry[data-id="${CSS.escape(id)}"] > .r`)?.focus(); return;
   }
   if (act === "diff-open") return openDiff(S.run);
   if (act === "diff-close") { S.diff = null; render(); return $("runActions").querySelector('[data-act="diff-open"]')?.focus(); }
@@ -3976,12 +4020,12 @@ function toggleMenu(btn, m) { m.classList.contains("open") ? closeMenu(m) : open
 const opener = new Map();
 function rememberOpener(id) {
   const a = document.activeElement; if (!a || a === document.body || $(id).contains(a)) return;
-  opener.set(id, { el: a, row: a.classList.contains("row") ? a.closest(".entry")?.dataset.id : null });
+  opener.set(id, { el: a, row: a.matches(".entry > .r") ? a.closest(".entry")?.dataset.id : null });
 }
 function restoreFocus(id, fallback) {
   const o = opener.get(id); opener.delete(id);
   // A row may have been drawn again while the sheet was open: find it by its event.
-  const el = o?.el?.isConnected ? o.el : o?.row ? document.querySelector(`.entry[data-id="${CSS.escape(o.row)}"] > .row`) : null;
+  const el = o?.el?.isConnected ? o.el : o?.row ? document.querySelector(`.entry[data-id="${CSS.escape(o.row)}"] > .r`) : null;
   (el || $(fallback) || document.querySelector(fallback))?.focus({ preventScroll: true });
 }
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -4522,7 +4566,7 @@ document.addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("palette").classList.contains("open") ? closePalette() : openPalette(); return; }
   if ($("palette").classList.contains("open")) { if (e.key === "Escape") closePalette(); else trapTab(e, $("palette")); return; }
   // A focused row: o opens its file, ⌘C copies it (unless text is selected), arrows move and fold.
-  const row = document.activeElement?.classList.contains("row") ? document.activeElement.closest(".entry") : null;
+  const row = document.activeElement?.matches?.(".entry > .r") ? document.activeElement.closest(".entry") : null;
   if (row && !e.altKey) {
     const id = row.dataset.id, ev = S.byId.get(id);
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && !String(getSelection())) { e.preventDefault(); return copyRow(id); }
@@ -4532,10 +4576,14 @@ document.addEventListener("keydown", e => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); return moveRow(e.key === "ArrowDown" ? 1 : -1); }
       if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && ev?.kidCount) {
         e.preventDefault();
-        if ((e.key === "ArrowLeft") !== S.collapsed.has(id)) { e.key === "ArrowLeft" ? S.collapsed.add(id) : S.collapsed.delete(id); draw(); document.querySelector(`.entry[data-id="${CSS.escape(id)}"] > .row`)?.focus(); }
+        if ((e.key === "ArrowLeft") !== S.collapsed.has(id)) { e.key === "ArrowLeft" ? S.collapsed.add(id) : S.collapsed.delete(id); draw(); document.querySelector(`.entry[data-id="${CSS.escape(id)}"] > .r`)?.focus(); }
         return;
       }
     }
+  }
+  if (document.activeElement?.matches?.(".r") && document.activeElement.closest(ROW_LISTS) && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+    const d = { ArrowDown: 1, ArrowUp: -1, j: 1, k: -1, Home: -Infinity, End: Infinity }[e.key];
+    if (d !== undefined) { e.preventDefault(); return moveRow(d); }
   }
   if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
     if (e.key === "e" && unseenFail()) return showFailure();
@@ -4560,11 +4608,15 @@ document.addEventListener("keydown", e => {
   }
 });
 
+/* Lists (Runs, Problems, Code, Agents): one tab stop per row; ↑↓ and j/k move to the next visible
+   row of the same list, Home and End jump. Menus and the palette keep their own keys. */
+const ROW_LISTS = "#entries, #problemsView, #frBody, #agBody";
 function moveRow(d) {
-  const rows = [...document.querySelectorAll(".entry .row")]; if (!rows.length) return;
-  const i = rows.indexOf(document.activeElement);
-  const next = rows[Math.max(0, Math.min(rows.length - 1, i < 0 ? (d > 0 ? 0 : rows.length - 1) : i + d))];
-  next.focus(); next.scrollIntoView({ block: "nearest" });
+  const from = document.activeElement, scope = from?.closest?.(ROW_LISTS) || $("entries");
+  const rows = [...scope.querySelectorAll("button.r, summary.r")].filter(r => r.checkVisibility ? r.checkVisibility() : r.offsetParent); if (!rows.length) return; // not inside a closed <details>
+  const i = rows.indexOf(from), last = rows.length - 1;
+  const at = d === -Infinity ? 0 : d === Infinity ? last : Math.max(0, Math.min(last, i < 0 ? (d > 0 ? 0 : last) : i + d));
+  rows[at].focus(); rows[at].scrollIntoView({ block: "nearest" });
 }
 
 // Agents read events without the stream saying so: look again every few seconds.
@@ -4713,7 +4765,7 @@ function gallery() {
       ${cell("section bar · Problems current", secBar("problems"))}
       ${cell("section bar · hover, focus", secBar("runs", "", "code:is-hover") + secBar("runs", "", "agents:is-focus"))}
       ${cell("section bar · Settings page, back to Runs", secBar("runs", "Settings"))}
-      ${cell("view frame · bar, body, help", `<section class="problems" aria-label="Problems, sample"><div class="view-bar"><p class="view-sum"><b>2 problems</b> in shop-api · last 7 days</p>${helpNote("One exception at one line of your code is one problem. Inline code is listed under Elsewhere.", "How problems are grouped")}</div><ol>${galProblems.map(probRow).join("")}</ol></section>`)}
+      ${cell("view frame · bar, body, help", `<section class="problems" aria-label="Problems, sample"><div class="view-bar"><p class="view-sum"><b>2 problems</b> in shop-api · last 7 days</p>${helpNote("One exception at one line of your code is one problem. Inline code is listed under Elsewhere.", "How problems are grouped")}</div><ol class="r-lines">${galProblems.map(p => probRow(p)).join("")}</ol></section>`)}
       ${cell("view bar · segmented (Code)", `<div class="view-bar"><div class="seg" role="group" aria-label="Show, sample"><button class="vbtn" aria-pressed="true">Fragile files</button><button class="vbtn" aria-pressed="false">Code map</button></div></div>`)}
     </div>`);
   const menus = sec("menus", "Menus, palette, dialog, toast", "Popovers lift off the page with the second shadow step; the palette and dialogs with the third.",
@@ -4794,10 +4846,10 @@ function gallery() {
     ${tokens}${buttons}${inputs}${pills}${navigation}${status}${rows}${panes}${menus}${cards}${fragile}${keys}</main>`;
   document.body.prepend(root);
   // forced row states: the row (and its entry, for the quick actions) carries the class
-  root.querySelectorAll("ol[data-state]").forEach(ol => { const c = ol.dataset.state, li = ol.querySelector(".entry"), row = li?.querySelector(".row"); if (!c || !li) return;
-    if (c === "new" || c === "muted") li.classList.add(c); else if (c !== "open") { row.classList.add(c); if (c === "is-hover") li.classList.add(c); }
+  root.querySelectorAll("ol[data-state]").forEach(ol => { const c = ol.dataset.state, li = ol.querySelector(".entry"), r = li?.querySelector(":scope > .r"); if (!c || !li) return;
+    if (c === "new" || c === "muted") r.dataset.state = c; else if (c !== "open") { r.classList.add(c); if (c === "is-hover") li.classList.add(c); }
     if (c === "is-hover") placeQa(li); });
-  root.querySelectorAll("#g-fragile .cg-f").forEach((b, i) => { if (i === 0) { b.setAttribute("aria-expanded", "true"); b.nextElementSibling.hidden = false; } });
+  root.querySelectorAll('#g-fragile [data-act="cg-fn"]').forEach((b, i) => { if (i === 0) { b.setAttribute("aria-expanded", "true"); b.nextElementSibling.hidden = false; } });
   root.querySelectorAll("button, input, select, textarea").forEach(x => { if (!x.closest("[data-theme-pick], a, .gal-head")) x.tabIndex = -1; });
   const pick = () => { const p = document.documentElement.dataset.pin || "system"; root.querySelectorAll("[data-theme-pick]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themePick === p))); };
   root.querySelector(".gal-head").addEventListener("click", e => { const b = e.target.closest("[data-theme-pick]"); if (!b) return;
