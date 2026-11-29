@@ -663,3 +663,30 @@ async fn a_cursor_payload_through_claude_codes_hook_is_handled_once() {
     .await;
     let _ = std::fs::remove_dir_all(sandbox_home("cursor-claude"));
 }
+
+/// A glintd that accepts and never answers (busy, stuck): the hook gives up on time, well inside
+/// the agents' 5 s, and a Read costs the agent well under a second.
+#[test]
+fn a_stuck_glintd_never_makes_the_hook_miss_its_timeout() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for s in listener.incoming().flatten() {
+            held.push(s); // keep it open, say nothing
+        }
+    });
+    let home = sandbox_home("stuck");
+    let repo = home.join("app");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    let cwd = serde_json::to_string(&repo.display().to_string()).unwrap();
+    for (tool, limit) in [("Bash", 4.5), ("Read", 1.5)] {
+        let event = format!(r#"{{"hook_event_name":"PostToolUse","session_id":"s1","cwd":{cwd},"tool_name":"{tool}","tool_input":{{"command":"make","file_path":"a.py"}}}}"#);
+        let t0 = std::time::Instant::now();
+        let out = glint_home(&url, &home, &[], &["hook"], &event);
+        let took = t0.elapsed().as_secs_f64();
+        assert!(out.status.success(), "{out:?}");
+        assert!(took < limit, "{tool}: the hook took {took:.1} s");
+    }
+    let _ = std::fs::remove_dir_all(home);
+}
