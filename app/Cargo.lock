@@ -1463,7 +1463,7 @@ dependencies = [
 
 [[package]]
 name = "glint-app"
-version = "0.2.10"
+version = "0.2.11"
 dependencies = [
  "chrono",
  "serde_json",

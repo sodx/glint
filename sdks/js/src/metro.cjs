@@ -28,7 +28,7 @@ const { execFileSync } = require("child_process");
 const CORE = path.join(__dirname, "react-native-core.js");
 const TRANSFORMER = path.join(__dirname, "metro-transformer.cjs");
 const ENV = "GLINT_RN_METRO";
-const SDK = "glint-metro/0.2.10";
+const SDK = "glint-metro/0.2.11";
 
 function withGlint(config = {}, options = {}) {
   if (options.enabled === false || process.env.GLINT_ENABLED === "0") return config;
