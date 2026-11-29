@@ -67,6 +67,13 @@ answer = glint.pause("check the discount before charging")         # waits until
 - Failing tests from pytest, unittest, jest, vitest, mocha, `node --test` and PHPUnit, with the
   line, expected and actual. Errors your app catches and logs show up marked handled, and
   `glint tail` follows an app's own log file. [More](docs/capture.md)
+- When something fails: compare the run with its last good one (values, SQL, HTTP calls, logs,
+  timings), replay the request or copy it as curl, copy a regression test in your project's runner,
+  or press <kbd>A</kbd> to hand the failure to your coding agent. [More](docs/run-diff.md)
+- Findings you didn't ask for: N+1 queries, slow SQL, runs slower than usual and flaky tests, kept
+  apart from failures. [More](docs/run-diff.md)
+- Glint works out your editor, your test runner and what to show from your projects and this Mac,
+  and says why; your own choice always wins. [More](docs/settings.md)
 - Laravel, Django, Flask, FastAPI, Express, Next.js and WordPress report each request with its SQL
   and exceptions, with no package or middleware. [More](docs/capture.md#frameworks)
 - Go, Java, Kotlin, .NET, Ruby and Rust programs report requests, SQL, exceptions with their stack
