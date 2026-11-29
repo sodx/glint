@@ -407,6 +407,8 @@ final class Laravel
                 'status' => $status,
                 'queries' => self::$queries,
                 'sql_ms' => round(self::$sqlMs, 2),
+                'request' => Transport::request(),
+                'replay_of' => Transport::replayOf(),
             ], static fn ($v) => $v !== null);
             $meta = ['label' => 'Laravel'];
             if ($status !== null && $status >= 500) {

@@ -128,7 +128,9 @@ final class WordPress
             if ($on('requests')) {
                 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
                 $uri = $_SERVER['REQUEST_URI'] ?? '/';
-                Transport::emitAt('core.log', ['message' => "{$method} {$uri}", 'fields' => self::requestFields()], ['label' => 'request'], self::entrySite());
+                $fields = self::requestFields();
+                $log = ['message' => "{$method} {$uri}", 'method' => $method, 'url' => $fields['url'], 'fields' => $fields, 'request' => Transport::request(), 'replay_of' => Transport::replayOf()];
+                Transport::emitAt('core.log', array_filter($log, static fn ($v) => $v !== null), ['label' => 'request'], self::entrySite());
             }
         } catch (Throwable) {
             // never break the site

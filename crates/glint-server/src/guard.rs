@@ -295,6 +295,7 @@ mod tests {
             (Method::GET, "/v1/settings"), (Method::PUT, "/v1/settings"), (Method::POST, "/v1/data/clear"), (Method::GET, "/v1/source"),
             (Method::POST, "/v1/open"), (Method::POST, "/v1/ctl/p-42/resume"), (Method::GET, "/v1/ctl"), (Method::GET, "/v1/stream"),
             (Method::POST, "/v1/hooks/claude-code"), (Method::POST, "/v1/report"), (Method::GET, "/v1/ctl/"),
+            (Method::POST, "/v1/replay"), (Method::GET, "/v1/replay"), (Method::GET, "/v1/testgen"),
         ] {
             assert_eq!(without_origin(&m, p, &none, None), NoOrigin::NoHeader, "{m} {p}");
             assert_eq!(without_origin(&m, p, &glint, None), NoOrigin::Serve, "{m} {p}");
@@ -347,7 +348,7 @@ mod tests {
         for (m, p) in [
             (Method::GET, "/v1/events"), (Method::GET, "/"), (Method::GET, "/v1/info"), (Method::GET, "/v1/ctl"),
             (Method::POST, "/v1/ctl/01ABC/resume"), (Method::GET, "/v1/ctl/"), (Method::POST, "/mcp"),
-            (Method::GET, "/v1/settings"), (Method::POST, "/v1/open"), (Method::GET, "/v1/source"),
+            (Method::GET, "/v1/settings"), (Method::POST, "/v1/open"), (Method::GET, "/v1/source"), (Method::POST, "/v1/replay"),
         ] {
             assert!(!ingest_allowed(&m, p), "{m} {p}");
         }

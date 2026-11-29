@@ -190,9 +190,87 @@ final class Transport
         }
     }
 
+    /** Body bytes of a request kept for replay; the rest is cut and marked. */
+    private const REQUEST_BODY_MAX = 65536;
+
+    /**
+     * What replaying the current HTTP request needs: its headers and body, the body capped and
+     * multipart uploads left out. glintd redacts secrets in both before storing them. Null in the
+     * CLI or on any failure.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function request(): ?array
+    {
+        if (PHP_SAPI === 'cli') {
+            return null;
+        }
+        try {
+            $headers = [];
+            foreach ($_SERVER as $k => $v) {
+                if (!is_string($v)) {
+                    continue;
+                }
+                if (strncmp($k, 'HTTP_', 5) === 0) {
+                    $name = substr($k, 5);
+                } elseif ($k === 'CONTENT_TYPE' || $k === 'CONTENT_LENGTH') {
+                    $name = $k;
+                } else {
+                    continue;
+                }
+                $name = str_replace(' ', '-', ucwords(strtolower(str_replace('_', ' ', $name))));
+                if (stripos($name, 'X-Glint-') === 0) {
+                    continue;
+                }
+                $headers[$name] = $v;
+            }
+            $r = ['headers' => $headers];
+            $length = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+            if (stripos((string) ($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/') === 0) {
+                $r['body_skipped'] = 'multipart';
+            } elseif ($length > 0) {
+                $body = @file_get_contents('php://input', false, null, 0, self::REQUEST_BODY_MAX);
+                if (is_string($body) && $body !== '') {
+                    if (preg_match('//u', $body) === 1) {
+                        $r['body'] = $body;
+                    } else {
+                        $r['body'] = base64_encode($body);
+                        $r['body_encoding'] = 'base64';
+                    }
+                }
+                if ($length > self::REQUEST_BODY_MAX) {
+                    $r['body_truncated'] = true;
+                    $r['body_bytes'] = $length;
+                }
+            }
+            return $r;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /** The run this request replays, when glintd sent it (POST /v1/replay). */
+    public static function replayOf(): ?string
+    {
+        return self::glintHeader('HTTP_X_GLINT_REPLAY_OF');
+    }
+
+    private static function glintHeader(string $key): ?string
+    {
+        if (PHP_SAPI === 'cli') {
+            return null;
+        }
+        $v = $_SERVER[$key] ?? null;
+        return is_string($v) && preg_match('/^[A-Za-z0-9._:~-]{1,100}$/', $v) === 1 ? $v : null;
+    }
+
     /** The run a test runner (or `glint run`) shares with the processes it starts. */
     private static function sharedRun(): ?string
     {
+        $replay = self::glintHeader('HTTP_X_GLINT_RUN');
+        if ($replay !== null) {
+            return $replay;
+        }
         $r = getenv('GLINT_RUN');
         return is_string($r) && trim($r) !== '' ? substr(trim($r), 0, 100) : null;
     }

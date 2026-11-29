@@ -7,6 +7,8 @@
 //! dependency. See `docs/adr/0004-mcp-by-hand.md`.
 
 mod project;
+pub mod replay;
+pub mod testgen;
 mod tools;
 
 use std::collections::{HashMap, HashSet};

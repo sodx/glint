@@ -94,6 +94,14 @@ reads JUnit XML, then FAIL lines, `glint junit`, `glint tail <log>` (`crates/gli
 a program catches and logs carry `meta.handled` (Python logging, Node console.error/pino/winston/
 electron-log, `Glint\MonologHandler`).
 
+Replay and tests from a run (`crates/glint-mcp/src/{replay,testgen}.rs`, PROTOCOL §7.3): request
+roots carry `payload.request` (headers, body up to 64 KB) from the SDKs and OTLP server spans;
+`GET/POST /v1/replay` (curl, resend to loopback only, redacted values as named placeholders the
+caller fills, `confirm` for non-GET, new run `replay-<ulid>` via `X-Glint-Run` and
+`X-Glint-Replay-Of`), `GET /v1/testgen` (pytest, jest, vitest, phpunit, laravel; text only, never
+written into the project), MCP `glint_runs action=curl|replay` and `glint_last_error action=test`,
+window buttons on a request's root and on exceptions.
+
 `glint expect` / MCP `glint_wait_for expect=[…]` / `POST /v1/expect` share `glint-core::expect` (term syntax, evaluator, async runner).
 
 Grouping model (`glint-core::grouping`): a project is a git repository; `GET /v1/projects` is a

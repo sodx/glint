@@ -75,6 +75,8 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/projects/{name}/clear", post(project_clear))
         .route("/v1/problems", get(problems))
         .route("/v1/tests", get(test_runs))
+        .route("/v1/replay", get(replay_get).post(replay_post))
+        .route("/v1/testgen", get(testgen))
         .route("/v1/events/{id}", get(one))
         .route("/v1/evals", get(eval_datasets))
         .route("/v1/evals/{dataset}", get(eval_cases).post(eval_add).delete(eval_remove))
@@ -813,4 +815,76 @@ pub(crate) fn submit_error(e: &SubmitError) -> Response {
 
 pub(crate) fn error(status: StatusCode, message: String) -> Response {
     (status, Json(json!({ "error": message }))).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct ReplayParams {
+    run: String,
+    project: Option<String>,
+}
+
+/// `GET /v1/replay?run=` → the request a run recorded, as curl, with its placeholders and the
+/// replays made of it so far (PROTOCOL.md §7.3).
+async fn replay_get(State(hub): State<Hub>, QueryParams(p): QueryParams<ReplayParams>) -> Response {
+    let project = p.project.filter(|s| !s.is_empty());
+    match glint_mcp::replay::find(&hub, &p.run, project.clone()).await {
+        Ok(r) => {
+            let target = glint_mcp::replay::target(&glint_mcp::replay::plain(&r.url, "x"));
+            let replays = glint_mcp::replay::replays_of(&hub, &r.run, Some(r.project.clone())).await;
+            Json(json!({
+                "run": r.run,
+                "project": r.project,
+                "event": r.event,
+                "method": r.method,
+                "url": glint_mcp::replay::plain(&r.url, glint_core::redact::MARKER),
+                "status": r.status,
+                "curl": glint_mcp::replay::curl(&r),
+                "fill": r.secrets.iter().map(|(n, at)| json!({ "name": n, "at": at })).collect::<Vec<_>>(),
+                "body_note": r.body_note,
+                "safe": r.is_safe_method(),
+                "replayable": target.is_ok(),
+                "why_not": target.err(),
+                "replays": replays,
+            }))
+            .into_response()
+        }
+        Err(e) => error(StatusCode::NOT_FOUND, e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct ReplayBody {
+    run: String,
+    project: Option<String>,
+    #[serde(flatten)]
+    options: glint_mcp::replay::Options,
+}
+
+/// `POST /v1/replay {run, fill?, confirm?}` → sends the recorded request again to this machine
+/// and answers with the new run. 409 with `error: needs_values | needs_confirm` when the caller
+/// must fill in redacted values or confirm a method that may change data.
+async fn replay_post(State(hub): State<Hub>, Json(b): Json<ReplayBody>) -> Response {
+    use glint_mcp::replay::Refusal;
+    let r = match glint_mcp::replay::find(&hub, &b.run, b.project.filter(|s| !s.is_empty())).await {
+        Ok(r) => r,
+        Err(e) => return error(StatusCode::NOT_FOUND, e),
+    };
+    match glint_mcp::replay::replay(&hub, &r, &b.options).await {
+        Ok(done) => Json(done).into_response(),
+        Err(refusal) => {
+            let status = match refusal {
+                Refusal::NeedsValues { .. } | Refusal::NeedsConfirm { .. } => StatusCode::CONFLICT,
+                Refusal::Refused { .. } => StatusCode::BAD_REQUEST,
+            };
+            (status, Json(refusal)).into_response()
+        }
+    }
+}
+
+/// `GET /v1/testgen?run=|id=&runner=&what=` → a regression test to paste. Glint writes nothing.
+async fn testgen(State(hub): State<Hub>, QueryParams(a): QueryParams<glint_mcp::testgen::Ask>) -> Response {
+    match glint_mcp::testgen::generate(&hub, &a).await {
+        Ok(g) => Json(g).into_response(),
+        Err(e) => error(StatusCode::NOT_FOUND, e),
+    }
 }

@@ -101,7 +101,11 @@ fn one(s: &Span, trace_has_exception: bool) -> IncomingEnvelope {
         });
         if let Some(h) = &http {
             p["method"] = json!(h.method);
-            put(&mut p, "url", (!h.url.is_empty()).then(|| json!(h.url)));
+            let url = if s.kind == 2 { absolute_url(a, &h.url) } else { h.url.clone() };
+            put(&mut p, "url", (!url.is_empty()).then(|| json!(url)));
+            if s.kind == 2 {
+                put(&mut p, "request", request_headers(a));
+            }
             put(&mut p, "route", h.route.as_ref().map(|r| json!(r)));
             if h.status > 0 {
                 p["status"] = json!(h.status);
@@ -487,6 +491,42 @@ fn cwd(resource: &Map<String, Value>) -> Option<String> {
     let absolute = dir.starts_with('/') || dir.contains(":\\");
     let temporary = system.iter().any(|t| dir.starts_with(t)) || ["go-build", "\\Windows\\", "Program Files"].iter().any(|t| dir.contains(t));
     (absolute && !temporary).then(|| dir.to_owned())
+}
+
+/// A server span's URL with scheme and host when the span gives only the path (`url.path`,
+/// `http.target`), so the request can be replayed (PROTOCOL.md §7.3).
+fn absolute_url(a: &Map<String, Value>, url: &str) -> String {
+    if !url.starts_with('/') {
+        return url.to_owned();
+    }
+    let Some(host) = str_attr(a, &["server.address", "net.host.name", "http.host"]) else {
+        return url.to_owned();
+    };
+    let scheme = str_attr(a, &["url.scheme", "http.scheme"]).unwrap_or("http");
+    let port = a.get("server.port").or_else(|| a.get("net.host.port")).and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())));
+    let default = (scheme == "http" && port == Some(80)) || (scheme == "https" && port == Some(443));
+    match port {
+        Some(p) if !default && !host.contains(':') => format!("{scheme}://{host}:{p}{url}"),
+        _ => format!("{scheme}://{host}{url}"),
+    }
+}
+
+/// The request headers a server span recorded (`http.request.header.<name>`, opt-in in most
+/// instrumentations), as `request.headers` for replay.
+fn request_headers(a: &Map<String, Value>) -> Option<Value> {
+    let headers: Map<String, Value> = a
+        .iter()
+        .filter_map(|(k, v)| {
+            let name = k.strip_prefix("http.request.header.")?;
+            let value = match v {
+                Value::Array(items) => items.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
+                Value::String(s) => s.clone(),
+                _ => return None,
+            };
+            (!name.starts_with("x-glint-")).then(|| (name.to_owned(), Value::String(value)))
+        })
+        .collect();
+    (!headers.is_empty()).then(|| json!({ "headers": headers }))
 }
 
 fn str_attr<'a>(m: &'a Map<String, Value>, keys: &[&str]) -> Option<&'a str> {

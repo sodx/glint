@@ -34,6 +34,30 @@ and notices such as "Updating failed" arrive with the reason. `Glint\WordPress` 
 `user()`, `query()`, `hooks('save_post')`, `template()`, `conditionals()`, `options()` and
 `queries()` for code. A production site is left alone, and `GLINT_WP` chooses what to report.
 
+### Replaying a request, and a test from it
+
+Each request run also keeps the request's headers and body (up to 64 KB, multipart uploads left
+out), with passwords, tokens, cookies and keys redacted like everything else. On the request in
+the window:
+
+- **Copy as curl** gives the request as a command. Each redacted value is a shell variable, so
+  `curl` stops with "redacted by Glint, set PASSWORD" until you export it.
+- **Replay** sends it again to the same address and shows the answer as a new run, listed under
+  the original ("Replayed 2 min ago: 200 in 9 ms, Open"). Glint asks for the redacted values first
+  (they go to the app in that request only and are not stored), asks before sending anything but
+  GET, HEAD or OPTIONS again, and replays only to this machine: `localhost`, `127.0.0.1`, `::1` or
+  `host.docker.internal`, never another host.
+- **Copy as test** gives a regression test that sends the recorded request and fails while the app
+  still answers 5xx: pytest with `requests`, Jest or Vitest with `fetch`, or PHPUnit (Laravel's
+  HTTP test helpers in a Laravel app). The runner follows the project; the menu next to it picks
+  another. On an exception whose frame recorded its values, **Copy as test** gives a unit test that
+  calls that function with them.
+
+Glint never writes a test into your project: you paste it. Redacted values become environment
+variables the test reads, and each test names the Glint run it came from. A coding agent gets the
+same through MCP: `glint_runs run=<run> action=curl` or `action=replay`, and
+`glint_last_error action=test`. The rules are in [PROTOCOL.md §7.3](PROTOCOL.md).
+
 ## Any language through OpenTelemetry
 
 Go, Java and Kotlin, .NET, Ruby and Rust have no Glint SDK yet. Their OpenTelemetry
