@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "window-updates",
-  "description": "The window shows glintd's page from loopback; its ⋯ menu may check for updates and install one, and call nothing else.",
+  "description": "The window shows glintd's page on its own port; its ⋯ menu may check for updates and install one, and call nothing else. Another local page (a dev server the window navigated to) gets neither. A GLINT_URL on another loopback port is added at startup (window_capability in main.rs).",
   "windows": ["main"],
-  "remote": { "urls": ["http://127.0.0.1:*", "http://localhost:*"] },
+  "remote": { "urls": ["http://127.0.0.1:23600", "http://localhost:23600"] },
   "permissions": ["allow-check-for-updates", "allow-install-update"]
 }
