@@ -410,6 +410,41 @@ fn a_node_crash_carries_the_failing_frames_values() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A native addon's object as a local (better-sqlite3, sharp, bcrypt): to preview it V8 calls its
+/// native getters while the program is paused in a throw, and one that throws there aborts the
+/// process from C++. A getter with no script behind it is called the same way, so here it is
+/// `process.abort` itself: the values are read without calling it, and the program dies of its own
+/// TypeError, not of Glint.
+#[test]
+fn a_native_object_among_the_locals_never_kills_the_program() {
+    if !has("node") {
+        eprintln!("skipping: node not installed");
+        return;
+    }
+    let (url, got) = collector();
+    let shim = global_shim("native-locals");
+    let import = format!("file://{}", shim.join("global.mjs").display());
+    let dir = std::env::temp_dir().join(format!("glint-native-locals-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("app.mjs"),
+        "class Connection {}\nObject.defineProperty(Connection.prototype, 'busy', { get: process.abort.bind(process) });\nfunction save(order, conn) { const byId = new Map([[order.id, conn]]); const seen = new Set([conn]); const all = [conn]; const at = { conn }; return conn.query(order.id); }\nsave({ id: 7, total: 12.5 }, new Connection());\n",
+    )
+    .unwrap();
+    let out = Command::new("node").args(["--import", &import, "app.mjs"]).current_dir(&dir).env("GLINT_URL", &url).env("NODE_OPTIONS", "").env_remove("GLINT_ENABLED").output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "it dies of its own error, not an abort: {out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("conn.query is not a function"), "{out:?}");
+    let all = events(&got);
+    let exc = all.iter().find(|e| e["kind"] == "core.exception").unwrap_or_else(|| panic!("{all:?}"));
+    let vars = &exc["payload"]["frames"][0]["vars"];
+    assert_eq!(vars["conn"], "Connection", "{exc}");
+    assert!(vars["order"].as_str().unwrap().contains("id: 7"), "{exc}");
+    assert_eq!(vars["all"], "[Connection]", "{exc}");
+    assert_eq!(vars["at"], "{conn: Connection}", "{exc}");
+    let _ = std::fs::remove_dir_all(shim);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn a_php_crash_carries_the_failing_calls_arguments() {
     if !has("php") {

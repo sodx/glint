@@ -545,9 +545,6 @@ function patchBetterSqlite(mod) {
   const D = mod && (mod.default || mod);
   if (typeof D !== "function" || D.prototype.__glint) return;
   const P = D.prototype;
-  // An inspector (Glint's locals, a debugger) reads accessors of the native objects with the wrong
-  // receiver, and a throw there kills the process: keep every getter from throwing into it.
-  guardGetters(P);
   Object.defineProperty(P, "__glint", { value: true });
   const prepare = P.prepare;
   P.prepare = function (text, ...rest) {
@@ -590,7 +587,6 @@ function patchBetterSqlite(mod) {
 function patchStatement(S) {
   if (!S || Object.prototype.hasOwnProperty.call(S, "__glint")) return;
   Object.defineProperty(S, "__glint", { value: true });
-  guardGetters(S);
   for (const m of ["run", "get", "all", "iterate"]) {
     const original = S[m];
     if (typeof original !== "function") continue;
@@ -612,28 +608,6 @@ function patchStatement(S) {
         throw e;
       }
     };
-  }
-}
-
-/** Wraps accessor properties so that a throw inside a native getter is a JS exception, not a crash. */
-function guardGetters(proto) {
-  for (const k of Object.getOwnPropertyNames(proto)) {
-    const d = Object.getOwnPropertyDescriptor(proto, k);
-    if (!d || !d.get || d.get.__glint) continue;
-    const get = d.get;
-    const guarded = function () {
-      try {
-        return get.call(this);
-      } catch {
-        return undefined;
-      }
-    };
-    guarded.__glint = true;
-    try {
-      Object.defineProperty(proto, k, { ...d, get: guarded });
-    } catch {
-      // not configurable: leave it
-    }
   }
 }
 

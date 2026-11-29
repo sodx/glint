@@ -15,6 +15,66 @@ const ONE = 160;
 const SECRET = /pass|secret|token|api_?key|auth|cookie|session|credential|private/i;
 const MAX_PER_SECOND = 200;
 
+// Previews and native code. To build an object's preview V8 calls every getter that has no script
+// behind it: built-ins (Map size, a typed array's length) and also the accessors of native addons
+// (better-sqlite3, sharp, bcrypt, ...). Such a getter runs while the program is paused inside a
+// throw; when it throws in turn, N-API cannot raise the error and aborts the whole process. So the
+// locals are read without previews, and each object gets one only after this check, run in the
+// program, finds no such getter where a preview would call it: on the object and its prototypes
+// (built-in prototypes are fine), and on the first entries of a Map or Set, which are previewed
+// too. Objects whose preview V8 builds from places JavaScript cannot see (WeakMap and WeakSet
+// entries, iterators, proxies' targets) get no preview. Without one a value is its class name.
+// The check only reads property descriptors: it calls no getter and no trap.
+const NO_PREVIEW = new Set(["proxy", "weakmap", "weakset", "iterator"]);
+const ENTRIES = 8; // V8 previews 5
+const SAFE_PREVIEW = `(() => {
+  const own = Reflect.ownKeys, desc = Object.getOwnPropertyDescriptor, protoOf = Object.getPrototypeOf;
+  const source = Function.prototype.toString, isArray = Array.isArray, isView = ArrayBuffer.isView;
+  const mapEntries = Map.prototype.entries, setValues = Set.prototype.values;
+  const builtIn = new Set();
+  for (const C of [Object, Function, Array, Map, Set, Date, RegExp, Error, Promise, ArrayBuffer, DataView, Boolean, Number, String, Symbol, BigInt, WeakRef]) {
+    if (C) builtIn.add(C.prototype);
+  }
+  builtIn.add(protoOf(Uint8Array.prototype));
+  if (typeof Iterator === "function") builtIn.add(Iterator.prototype);
+  let types = null;
+  try {
+    types = process.getBuiltinModule("node:util").types;
+  } catch (e) {}
+  const native = (f) => typeof f === "function" && source.call(f).endsWith("[native code] }");
+  const plain = (o) => {
+    if (o === null || (typeof o !== "object" && typeof o !== "function")) return true;
+    let p = o;
+    for (let level = 0; p !== null; level++) {
+      if (level > 32 || (types && types.isProxy(p))) return false;
+      if (!builtIn.has(p) && !(p === o && (isArray(o) || isView(o)))) {
+        for (const k of own(p)) {
+          const d = desc(p, k);
+          if (d && native(d.get)) return false;
+        }
+      }
+      p = protoOf(p);
+    }
+    return true;
+  };
+  return function (o, subtype) {
+    try {
+      if (!plain(o)) return undefined;
+      if (subtype === "map" || subtype === "set") {
+        const it = (subtype === "map" ? mapEntries : setValues).call(o);
+        for (let i = 0; i < ${ENTRIES}; i++) {
+          const n = it.next();
+          if (n.done) break;
+          if (subtype === "map" ? !plain(n.value[0]) || !plain(n.value[1]) : !plain(n.value)) return undefined;
+        }
+      }
+      return o;
+    } catch (e) {
+      return undefined;
+    }
+  };
+})()`;
+
 function isApp(url, sdkDir) {
   if (!url || !url.startsWith("file://")) return false;
   return !/\/node_modules\//.test(url) && !url.startsWith(sdkDir);
@@ -82,6 +142,30 @@ export function installLocals({ inspector, isMainThread, sdkUrl }) {
     session.on("Debugger.scriptParsed", ({ params }) => {
       if (params.url && params.url.startsWith("file://")) urls.set(params.scriptId, params.url);
     });
+    // The check, made once before the program runs (so with the built-ins as they come), and kept
+    // in its own object group until the process ends. Without it no object gets a preview.
+    let check = null;
+    try {
+      check = post("Runtime.evaluate", { expression: SAFE_PREVIEW, objectGroup: "glint-locals", silent: true }).result?.objectId || null;
+    } catch {
+      // values stay class names
+    }
+    const withPreview = (v) => {
+      if (!check || !v || v.type !== "object" || !v.objectId || NO_PREVIEW.has(v.subtype)) return v;
+      try {
+        const r = post("Runtime.callFunctionOn", {
+          objectId: check,
+          functionDeclaration: "function (o, subtype) { return this(o, subtype); }",
+          arguments: [{ objectId: v.objectId }, { value: v.subtype }],
+          objectGroup: "glint-pause",
+          generatePreview: true,
+          silent: true,
+        }).result;
+        return r && r.type === "object" && r.preview ? r : v;
+      } catch {
+        return v;
+      }
+    };
     post("Debugger.enable");
     post("Debugger.setPauseOnExceptions", { state: "all" });
     let second = 0;
@@ -119,11 +203,11 @@ export function installLocals({ inspector, isMainThread, sdkUrl }) {
         for (const f of app) {
           const local = f.scopeChain.find((s) => s.type === "local");
           if (!local?.object?.objectId) continue;
-          const props = post("Runtime.getProperties", { objectId: local.object.objectId, ownProperties: true, generatePreview: true }).result || [];
+          const props = post("Runtime.getProperties", { objectId: local.object.objectId, ownProperties: true, generatePreview: false }).result || [];
           const vars = {};
           for (const p of props) {
             if (p.name === "this" || p.name.startsWith("__")) continue;
-            const r = SECRET.test(p.name) ? "[redacted]" : short(p.value);
+            const r = SECRET.test(p.name) ? "[redacted]" : short(withPreview(p.value));
             if (r == null) continue;
             const cost = p.name.length + r.length + 2;
             if (cost > budget) break;
@@ -142,6 +226,11 @@ export function installLocals({ inspector, isMainThread, sdkUrl }) {
       } catch {
         // never in the way
       } finally {
+        try {
+          if (check) post("Runtime.releaseObjectGroup", { objectGroup: "glint-pause" });
+        } catch {
+          // nothing to release
+        }
         try {
           post("Debugger.resume");
         } catch {
