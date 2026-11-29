@@ -160,7 +160,8 @@ Crates that exist: `glint-protocol`, `glint-core`, `glint-store-sqlite`, `glint-
   (ADR 0004). Errors: `thiserror` in libraries,
   `anyhow` only in binaries. Logging: `tracing`.
 - Desktop shell: Tauri 2 in `app/`, embedding `glint-server`.
-- UI: TypeScript + Vite in `ui/`, served by the daemon and embedded in Tauri. Same build for both.
+- UI: one file, `ui/index.html` (plain JavaScript, no build step), compiled into glintd with
+  `include_str!` and shown by the Tauri window and any browser alike.
 - SDKs in `sdks/<lang>/` use each ecosystem's native tooling and zero or near-zero dependencies.
 
 ## Invariants — do not break
@@ -188,7 +189,7 @@ Crates that exist: `glint-protocol`, `glint-core`, `glint-store-sqlite`, `glint-
 ## Adding things
 
 - **New kind:** `spec/kinds/<kind>.schema.json` → type in `glint-protocol` → renderer in
-  `ui/src/renderers/` → MCP projection in `glint-mcp` → conformance fixture → docs table in
+  `ui/index.html` → MCP projection in `glint-mcp` → conformance fixture → docs table in
   `PROTOCOL.md`.
 - **New ingest adapter:** module in `crates/glint-ingest/src/<name>/`, translates foreign bytes to
   `Envelope` only, mapping table in `docs/mappings/<name>.md`, golden tests with recorded input.

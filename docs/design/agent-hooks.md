@@ -100,7 +100,7 @@ Sources:
   earlier follow ups; Cursor caps them at `loop_limit` (5 by default).
 - Environment for hooks: `CURSOR_PROJECT_DIR`, `CURSOR_VERSION`, `CLAUDE_PROJECT_DIR`. The
   editor's bundle id is `com.todesktop.230313mzl4w4u92` (already known to
-  `glint_core::detect`).
+  `glint_env::detect`).
 - Claude Code compatibility: Cursor also runs the hooks in `~/.claude/settings.json` and
   `.claude/settings.json` when "Include Third-Party Plugins, Skills, and Other Configs" is on,
   which is the default. It maps the event names and accepts Claude Code's reply shapes
