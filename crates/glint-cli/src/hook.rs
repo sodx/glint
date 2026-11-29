@@ -30,6 +30,17 @@ pub fn run(base: &str, agent: &str) -> Result<(), String> {
         return Ok(());
     }
     let base = base.trim_end_matches('/');
+    // At session start, the app the agent runs in (its terminal's or editor's bundle id), so
+    // Open in editor follows it (glint_core::detect::editor). Nothing else of the environment.
+    if agent == "claude-code"
+        && let Ok(mut v) = serde_json::from_slice::<Value>(&body)
+        && v["hook_event_name"] == "SessionStart"
+        && let Some(h) = glint_core::detect::Host::from_env()
+        && let Ok(h) = serde_json::to_value(h)
+    {
+        v["glint_host"] = h;
+        body = serde_json::to_vec(&v).unwrap_or(body);
+    }
     let http = crate::client::builder()
         .timeout_connect(Duration::from_millis(300))
         .timeout(Duration::from_secs(1))

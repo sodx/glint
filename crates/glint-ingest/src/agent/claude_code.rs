@@ -66,7 +66,8 @@ pub fn decode(body: &[u8]) -> Result<Vec<IncomingEnvelope>, HookError> {
 
     let out = match event {
         "SessionStart" => vec![with_meta(
-            base("agent.session", payload_with(obj(&[("status", json!("started")), ("source", opt(&h, "source")), ("model", opt(&h, "model"))]))),
+            // `glint_host`: the app the agent runs in, added by `glint hook` (glint_core::detect::Host).
+            base("agent.session", payload_with(obj(&[("status", json!("started")), ("source", opt(&h, "source")), ("model", opt(&h, "model")), ("host", host(&h))]))),
             Some("session start".into()),
             Some(Level::Info),
             None,
@@ -243,6 +244,16 @@ fn obj(pairs: &[(&str, Value)]) -> Map<String, Value> {
     pairs.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| ((*k).to_owned(), v.clone())).collect()
 }
 
+/// The agent's host app as `glint hook` saw it: only the three app identifiers, each short.
+fn host(h: &Value) -> Value {
+    let Some(g) = h.get("glint_host").and_then(Value::as_object) else { return Value::Null };
+    let m: Map<String, Value> = ["bundle_id", "term_program", "terminal_emulator"]
+        .iter()
+        .filter_map(|k| g.get(*k).and_then(Value::as_str).filter(|v| !v.is_empty() && v.len() < 200).map(|v| ((*k).to_owned(), json!(v))))
+        .collect();
+    if m.is_empty() { Value::Null } else { Value::Object(m) }
+}
+
 fn opt(h: &Value, k: &str) -> Value {
     h.get(k).cloned().unwrap_or(Value::Null)
 }
@@ -367,6 +378,8 @@ mod tests {
     fn session_prompt_stop_and_subagents() {
         let kinds = |v: Vec<IncomingEnvelope>| v.into_iter().map(|e| (e.kind, e.meta.label.unwrap_or_default())).collect::<Vec<_>>();
         assert_eq!(kinds(one(hook("SessionStart", json!({"source": "startup"})))), [("agent.session".into(), "session start".into())]);
+        let s = one(hook("SessionStart", json!({"glint_host": {"bundle_id": "com.todesktop.230313mzl4w4u92", "term_program": "vscode", "PATH": "/x"}})));
+        assert_eq!(s[0].payload["host"], json!({"bundle_id": "com.todesktop.230313mzl4w4u92", "term_program": "vscode"}));
         let p = one(hook("UserPromptSubmit", json!({"prompt": "fix the cart total"})));
         assert_eq!(p[0].payload["input"], "fix the cart total");
         let s = one(hook("SubagentStop", json!({"agent_id": "a1", "agent_type": "Explore", "last_assistant_message": "found it"})));

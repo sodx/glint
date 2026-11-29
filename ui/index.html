@@ -946,6 +946,10 @@ dialog.confirm .row-btns { display: flex; justify-content: flex-end; gap: var(--
 .set-help { font-size: var(--fs-3); color: var(--muted); margin: 0; line-height: var(--lh-ui); }
 .set-help .link { height: auto; padding: 0 var(--sp-1); font-size: var(--fs-3); }
 .set-ctl { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-4); color: var(--muted); }
+.set-ctl.decided { flex-wrap: wrap; }
+.set-ctl.decided b, .ag-sum b { color: var(--text); font-weight: var(--fw-medium); }
+.set-ctl.decided .link, .ag-ctl .link { height: auto; padding: 0 var(--sp-1); }
+.decided .faint, .ag-sum .faint { color: var(--muted); }
 .set-ctl input[type="number"] { width: 120px; font-variant-numeric: tabular-nums; }
 .set-ctl input:not([type]), .set-ctl textarea { width: 100%; font: var(--fs-3) var(--mono); }
 .set-ctl textarea { height: auto; padding: var(--sp-2) var(--sp-3); resize: vertical; line-height: var(--lh-ui); }
@@ -966,6 +970,8 @@ dialog.confirm .row-btns { display: flex; justify-content: flex-end; gap: var(--
 /* agents */
 .ag-ctl { display: flex; gap: var(--sp-2) var(--sp-4); align-items: center; font-size: var(--fs-4); color: var(--muted); margin: 0 0 var(--sp-4); flex-wrap: wrap; }
 .ag-ctl label { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.ag-pick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
+.ag-sum { margin: 0; }
 .ag-open { all: unset; cursor: pointer; color: var(--text); font-weight: var(--fw-medium); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; border-radius: var(--r-sm);
   transition: text-decoration-color var(--d-fast); }
 .ag-open:hover { text-decoration-color: currentColor; }
@@ -1250,9 +1256,10 @@ ol.gal-list { margin: 0; }
     <div id="frBody"></div>
   </section>
   <section class="view" id="agents" aria-label="Agents" hidden>
-    <div class="view-bar ag-ctl"><label>Show <span class="sel"><select id="agDays"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label>
+    <div class="view-bar ag-ctl"><p class="ag-sum" id="agSum" aria-live="polite"></p><button class="link" data-act="ag-change" aria-controls="agPick" aria-expanded="false">Change</button><button class="link" data-act="ag-auto" hidden>Automatic</button>
+      <span id="agPick" class="ag-pick" hidden><label>Show <span class="sel"><select id="agDays"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label>
       <label>in <span class="sel"><select id="agProj"><option value="">every project</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label>
-      <label>Read in time within <span class="sel"><select id="agWithin"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="30">30 min</option><option value="60">60 min</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label>
+      <label>Read in time within <span class="sel"><select id="agWithin"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="30">30 min</option><option value="60">60 min</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label></span>
       <details class="help"><summary aria-label="How this view works"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg></summary><p>Which coding agents connected, what they asked for, and how soon they read a failure. Kept on this machine as long as events are. <code>glint stats</code> prints the same.</p></details></div>
     <div id="agBody"></div>
   </section>
@@ -1262,7 +1269,7 @@ ol.gal-list { margin: 0; }
     <p class="set-help" id="setLoading" role="status">Loading settings…</p>
     <section class="set-group">
       <h2>Editor</h2>
-      <div class="set-row"><label for="s-editor">Open files in</label><div class="set-ctl"><span class="sel"><select id="s-editor" data-key="editor"><option>Loading…</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></div></div>
+      <div class="set-row"><label for="s-editor">Open files in</label><div class="set-ctl decided"><span id="s-editor-is" aria-live="polite"></span><button class="link" data-act="ed-change" aria-controls="s-editor">Change</button><span class="sel" hidden><select id="s-editor" data-key="editor"><option>Loading…</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></div></div>
     </section>
 
     <div id="setMac"></div>
@@ -1439,7 +1446,7 @@ glint junit build/test-results/test/*.xml</code><button class="cc" data-cc aria-
 <ul>
 <li><b>Copy as curl</b> gives it as a command. A redacted value is a shell variable, so the command stops with <code>redacted by Glint, set PASSWORD</code> until you export it.</li>
 <li><b>Replay</b> sends it again and shows the answer as a new run, listed under the original with its status. Glint asks for each redacted value first (it goes to the app in that request only and is not stored) and asks before sending anything but GET, HEAD or OPTIONS again.</li>
-<li><b>Copy as test</b> gives a regression test that sends the recorded request and fails while the app still answers 5xx: pytest with <code>requests</code>, Jest or Vitest with <code>fetch</code>, or PHPUnit, with Laravel's HTTP test helpers in a Laravel app. The runner follows the project; the menu next to the button picks another. <code>APP_URL</code> points the test at another address.</li>
+<li><b>Copy as test</b> gives a regression test that sends the recorded request and fails while the app still answers 5xx: pytest with <code>requests</code>, Jest or Vitest with <code>fetch</code>, or PHPUnit, with Laravel's HTTP test helpers in a Laravel app, or node:test or Mocha with <code>node:assert</code>. The runner is decided: the one you chose for the project, else the runner Glint saw run its tests, else its files (<code>artisan</code>, <code>phpunit.xml</code>, the test script in <code>package.json</code>, <code>pytest.ini</code>, …), else the language of its events. The quiet menu next to the button shows it and picks another for this project. <code>APP_URL</code> points the test at another address.</li>
 </ul>
 <p><b>Copy for agent</b> copies a failed run's failure with its stack and run id, for a coding agent. On a failed run that is not a request, <b>Copy as test</b> gives a unit test that calls the failing function with the values its frame recorded, and fails while it still raises. A value that is not a literal, such as an object, is left for you to build, with what Glint recorded next to it.</p>
 <p>Replay goes only to this machine: <code>localhost</code>, <code>*.localhost</code>, <code>127.0.0.1</code>, <code>::1</code>, <code>0.0.0.0</code> or <code>host.docker.internal</code>, read from the recorded URL with no DNS lookup, and only over <code>http://</code>. Glint never writes a test into your project; you paste it where it belongs. Each test names the Glint run it came from, and reads redacted values from the environment.</p>
@@ -1681,7 +1688,7 @@ export OTEL_SERVICE_NAME=shop</code><button class="cc" data-cc aria-label="Copy"
 <pre class="code cmd"><code data-lang="bash">glint fragile</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <pre class="code cmd"><code data-lang="bash">glint fragile app/services/pricing.py</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <h3>Does the agent use it?</h3>
-<p>Glint keeps a log of what agents do with it: each MCP tool call (which agent, which tool, how long, how big the answer, whether it showed a failure) and each hook action (context given, stop guard fired, then fixed or explained). The log stays in Glint's database on this machine and is deleted with the events. Press <kbd>G</kbd> (or open <b>Agents</b> in the section bar): per day and project, which agents connected, their calls by tool, how many failures an agent read and how soon; then the sessions by project, each with the events it was shown and a way to open it. In a run, a failure an agent read says <code>read by Claude Code 14:02</code>; other rows say it when you open them.</p>
+<p>Glint keeps a log of what agents do with it: each MCP tool call (which agent, which tool, how long, how big the answer, whether it showed a failure) and each hook action (context given, stop guard fired, then fixed or explained). The log stays in Glint's database on this machine and is deleted with the events. Press <kbd>G</kbd> (or open <b>Agents</b> in the section bar): per day and project, which agents connected, their calls by tool, how many failures an agent read and how soon; then the sessions by project, each with the events it was shown and a way to open it. It opens on the shortest window (24 hours, 7 days or 30 days) with at least three agent sessions, in the project you are in unless no agent worked there; the line at the top says so, and Change picks another until you press Automatic. In a run, a failure an agent read says <code>read by Claude Code 14:02</code>; other rows say it when you open them.</p>
 <pre class="code cmd"><code data-lang="bash">glint stats --days 7</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <p>prints the same numbers. <code>examples/agent-eval</code> has a small experiment that has Claude Code fix seeded bugs with and without Glint and compares turns, time and success.</p>
 <p>To set it up by hand:</p>
@@ -1724,7 +1731,7 @@ export OTEL_SERVICE_NAME=shop</code><button class="cc" data-cc aria-label="Copy"
 <p>The bottom of the menu at the top right shows the version. In the desktop app, Check for updates looks right away and answers there: Up to date, Update to x.y.z and restart (one click installs it and restarts Glint), or why it could not check. In a browser tab it links to the releases page, since only the app can update itself.</p>
 </section><section id="d-config">
 <h2>Settings and data</h2>
-<p>Open Settings with <kbd>,</kbd> or the menu at the top right. There you choose how long events are kept and how many, which editor files open in, and whether coding agents hear about failures. Changes apply right away and are saved to <code>~/.glint/config.toml</code>, which you can also edit by hand. An environment variable with the same name (<code>GLINT_KEEP_DAYS</code>, <code>GLINT_EDITOR</code>, …) wins over both, and Settings shows which ones are set that way.</p>
+<p>Open Settings with <kbd>,</kbd> or the menu at the top right. There you choose how long events are kept and how many, and whether coding agents hear about failures. The editor is decided: the one your coding agent runs in for the project, else the editor that has its folder open, else its <code>.cursor</code>, <code>.idea</code> or <code>.vscode</code> folder, else the editor running or used most recently on this Mac. Settings says which and why; Change picks another, Automatic goes back. Changes apply right away and are saved to <code>~/.glint/config.toml</code>, which you can also edit by hand. An environment variable with the same name (<code>GLINT_KEEP_DAYS</code>, <code>GLINT_EDITOR</code>, …) wins over both, and Settings shows which ones are set that way.</p>
 <p>By default Glint keeps 7 days and at most 100,000 events. Every 10 minutes it deletes older ones and the database file shrinks with them. The database also stays under 500 MB: glintd checks every 10 seconds and deletes the oldest events when it is crossed. <span id="docsData"></span></p>
 <p>Crashes of system tools are left out: an exception whose every frame is system code (Homebrew, <code>/usr</code>, <code>/System</code>, <code>/Library</code>, interpreter installations) is a tool crashing on its own. Turn on <b>Record crashes of system tools</b> to keep them (<code>system_crashes</code>, <code>GLINT_SYSTEM_CRASHES</code>). A script of yours that fails inside the standard library is always recorded, in your project.</p>
 <p>Everything lives in <code>~/.glint</code>: the database, the settings, the SDK copies and <code>glintd.log</code>.</p>
@@ -1806,7 +1813,7 @@ const S = {
   full: new Set(), tableRows: new Map(),
   fail: null, fails: [], seen: null, ack: new Set(store.get("ack", [])), pauses: [], answered: [],
   answering: null, pauseEv: new Map(), pval: new Map(), moreOpen: false, cameFrom: null, obOpen: {},
-  editor: null, editors: [], replay: new Map(), testRunner: store.get("testRunner", ""),
+  editor: null, editors: [], replay: new Map(), defaults: null,
   testsFor: new Map(), expectedProblems: [], testRuns: [], groupOpen: {}, findings: [], diff: null, upd: null, version: "",
   offline: false, offlineSince: null, offlineWhy: "", loaded: false,
   gen: 0, switching: null, switchSlow: false, scope: "run", hits: null,
@@ -3394,7 +3401,7 @@ function tryCard(fold) {
     browser: `<script src="${location.origin}/v1/browser.js" data-project="my-site"><\/script>`, // "<\/" keeps this page's own script open
   };
   const tabs = [["php", "PHP"], ["python", "Python"], ["node", "Node"], ["browser", "Browser"]];
-  const lang = store.get("lang", "php");
+  const lang = store.get("lang", null) || S.defaults?.language?.value || "php";
   return obCard("try", "Try it", "one line in a terminal", `
     <p class="ob-muted">After setup, paste one of these into a new terminal window. The value appears here a moment later.</p>
     <div class="tabbed ob-tabs"><div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === lang}">${mark(TAB_MARKS[k])}${n}</button>`).join("")}</div>
@@ -3581,8 +3588,18 @@ function attentionRun(p) {
   const f = unseenFail();
   return (f && canon(f.project) === p ? f.run : null) || S.pauses.find(x => canon(x.project) === p)?.run || null;
 }
+/* What Glint decided for this project instead of asking (GET /v1/project/defaults): the editor,
+   the test runner, the Agents window, the docs language. Each value says why. */
+async function loadDefaults() {
+  try { S.defaults = await api(`/v1/project/defaults${S.project ? "?project=" + encodeURIComponent(S.project) : ""}`); }
+  catch { return; } // an older glintd: the controls keep their plain defaults
+  S.editor = S.defaults.editor.value;
+  if (!$("settings").hidden && setInfo) drawSettings();
+  if (!$("agents").hidden) showAgents();
+  render();
+}
 async function loadAll() {
-  try { await loadProjects(); await loadRuns(); await Promise.all([loadRun(), loadStatus(), loadProblems()]); S.loaded = true; setOnline(); if (!S.version) api("/v1/info").then(i => { S.version = i.version || ""; }).catch(() => {}); }
+  try { await loadProjects(); await loadRuns(); await Promise.all([loadRun(), loadStatus(), loadProblems()]); S.loaded = true; if (!S.defaults || (S.defaults.project || null) !== (S.project || null)) loadDefaults(); setOnline(); if (!S.version) api("/v1/info").then(i => { S.version = i.version || ""; }).catch(() => {}); }
   catch (err) { if (err instanceof Stale) return; goneOffline(err instanceof TypeError ? "" : err.message); console.warn("glint: load failed", err); }
   render();
 }
@@ -3706,13 +3723,20 @@ async function answer(id, how, raw) {
 /* Replay and tests from a recorded request (GET/POST /v1/replay, GET /v1/testgen, PROTOCOL §8).
    A request run's root shows Copy as curl, Replay and Copy as test; earlier replays are listed
    under it and open as runs of their own. */
-const RUNNERS = [["", "Project's runner"], ["pytest", "pytest"], ["jest", "Jest"], ["vitest", "Vitest"], ["laravel", "PHPUnit (Laravel)"], ["phpunit", "PHPUnit"]];
+const RUNNERS = [["pytest", "pytest"], ["jest", "Jest"], ["vitest", "Vitest"], ["node", "node:test"], ["mocha", "Mocha"], ["laravel", "PHPUnit (Laravel)"], ["phpunit", "PHPUnit"]];
+const runnerName = v => (RUNNERS.find(r => r[0] === v) || [v, v])[1];
 const isRequest = e => !e.parent && typeof e.payload?.method === "string" && /^https?:\/\//.test(e.payload?.url || "") && !(e.kind === "core.log" && e.meta?.label === "replay");
 function testable(e) { return (e.payload?.frames || []).some(f => !f.vendor && f.fn && f.vars && Object.keys(f.vars).length); }
 /* A replay names the run it repeated; the link opens it. */
 function replayOf(e) { const o = e.payload?.replay_of; return typeof o === "string" ? `<p class="redacted-note">A replay of an earlier request. <button class="link" data-act="replay-open" data-run="${esc(o)}">Open the original run</button></p>` : ""; }
+/* The runner is decided (the project's choice, the runner that ran, its files); the menu shows
+   that value and is the quiet override, kept per project. Its first entry goes back to automatic. */
 function runnerSelect(id) {
-  return `<span class="sel"><select data-runner="${esc(id)}" aria-label="Test runner">${RUNNERS.map(([v, l]) => `<option value="${v}"${(S.testRunner || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span>`;
+  const all = S.defaults?.runners || [], chosen = all[0]?.source === "choice" ? all[0].value : "";
+  const auto = all.find(c => c.source !== "choice") || { value: "pytest", why: "nothing names a runner" };
+  const opts = [["", runnerName(auto.value) + (chosen ? " (detected)" : "")], ...RUNNERS.filter(([v]) => v !== auto.value)];
+  const title = chosen ? "Your choice for this project" : `Detected: ${auto.why}`;
+  return `<span class="sel"><select data-runner="${esc(id)}" aria-label="Test runner, ${esc(title)}" title="${esc(title)}">${opts.map(([v, l]) => `<option value="${v}"${chosen === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span>`;
 }
 function reqBox(e) {
   if (!isRequest(e)) return "";
@@ -3767,8 +3791,8 @@ async function sendReplay(run) {
   } catch (err) { toast(`Could not replay: ${err.message}`, true); }
 }
 async function copyTest(b) {
-  const runner = S.testRunner || "", q = b.dataset.id ? `id=${encodeURIComponent(b.dataset.id)}` : `run=${encodeURIComponent(b.dataset.run)}&what=request`;
-  try { const g = await api(`/v1/testgen?${q}&runner=${runner}`); copy(g.code); toast(`${g.runner} test copied: paste it as ${g.filename}`); }
+  const q = b.dataset.id ? `id=${encodeURIComponent(b.dataset.id)}` : `run=${encodeURIComponent(b.dataset.run)}&what=request`;
+  try { const g = await api(`/v1/testgen?${q}`); copy(g.code); toast(`${runnerName(g.runner)} test copied: paste it as ${g.filename}`); }
   catch (err) { toast(`Could not write a test: ${err.message}`, true); }
 }
 function copyException(id) {
@@ -4020,7 +4044,12 @@ $("entries").addEventListener("click", e => { const d = e.target.closest("detail
 $("status").addEventListener("input", e => { const id = e.target.dataset?.pval; if (id) S.pval.set(id, e.target.value); });
 $("status").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset?.pval) { e.preventDefault(); answer(e.target.dataset.pval, "continue", e.target.value); } });
 $("qScope").addEventListener("change", e => { setScope(e.target.value); $("q").focus(); });
-document.addEventListener("change", ev => { const r = ev.target.closest("[data-runner]"); if (r) { S.testRunner = r.value; store.set("testRunner", r.value); } });
+document.addEventListener("change", ev => {
+  const r = ev.target.closest("[data-runner]"); if (!r || !S.project) return;
+  api(`/v1/projects/${encodeURIComponent(S.project)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ runner: r.value }) })
+    .then(() => { toast(r.value ? `Tests for ${S.project} use ${runnerName(r.value)}` : `Tests for ${S.project} use the detected runner`); loadDefaults(); })
+    .catch(err => toast(err.message, true));
+});
 // A redraw while typing keeps what was typed (it lives in memory only, never in storage).
 document.addEventListener("input", ev => { const i = ev.target.closest("[data-fill]"); const st = i && S.replay.get(i.dataset.run); if (st?.form) (st.form.values ||= {})[i.dataset.fill] = i.value; });
 document.addEventListener("submit", ev => { const f = ev.target.closest("[data-replay]"); if (f) { ev.preventDefault(); sendReplay(f.dataset.replay); } });
@@ -4058,12 +4087,26 @@ function readBy(e) {
   return `<span class="read-by${mcp.length ? " mcp" : ""}${quiet}" title="${esc(title)}">${mcp.length ? `read by ${esc(who)} ${clock(first.ts).slice(0, 5)}` : `told ${esc(who)}`}</span>`;
 }
 const openAgents = () => goSection("agents");
-/* Agents opens on the project you are in; "every project" stays picked once you pick it. */
+/* The window, project and "in time" are decided (GET /v1/project/defaults: the shortest window
+   with enough agent sessions, this project unless no agent worked in it) and shown as a sentence;
+   Change opens the menus. A changed value is kept in this browser until Automatic. */
+const agPicked = () => store.get("agPick", null);
 async function showAgents() {
-  const sel = $("agProj"), cur = S.agAll ? "" : S.project || "";
+  const a = S.defaults?.agents, pick = agPicked();
+  const cur = pick ? (pick.all ? "" : S.project || "") : a ? a.project.value : S.project || "";
+  const sel = $("agProj");
   sel.innerHTML = `<option value="">every project</option>` + S.projectInfo.map(p => p.project).map(p => `<option${p === cur ? " selected" : ""}>${esc(p)}</option>`).join("");
   sel.value = cur;
+  $("agDays").value = pick?.days || a?.days.value || "7";
+  $("agWithin").value = pick?.within || a?.within_min.value || "10";
   await drawAgents();
+}
+function drawAgSum() {
+  const a = S.defaults?.agents, pick = agPicked(), proj = $("agProj").value;
+  // One reason, the one that changed what you see: the project fell back, else the window.
+  const why = pick ? "your choice" : a ? (a.project.value === "" && S.project ? a.project.why : a.days.why) : "";
+  $("agSum").innerHTML = `<b>${esc($("agDays").selectedOptions[0].textContent)}</b> in <b>${esc(proj || "every project")}</b> · read in time within <b>${esc($("agWithin").value)} min</b>${why ? ` <span class="faint">· ${esc(why)}</span>` : ""}`;
+  document.querySelector('[data-act="ag-auto"]').hidden = !pick;
 }
 /* Plain sentences with their sample sizes: "1 failure, read by Claude Code after 3 min", never a
    percentage of one. Counts link to the events behind them. */
@@ -4091,6 +4134,7 @@ function agGroup(g, within) {
 }
 async function drawAgents() {
   const days = $("agDays").value, proj = $("agProj").value, within = +$("agWithin").value;
+  drawAgSum();
   let st, ses = [];
   try { st = await api(`/v1/agents/stats?days=${days}&within_min=${within}${proj ? "&project=" + encodeURIComponent(proj) : ""}`); }
   catch (err) { $("agBody").innerHTML = `<p class="set-help">Could not load: ${esc(err.message)}</p>`; return; }
@@ -4152,10 +4196,15 @@ async function agOpen(b) {
 $("agBody").addEventListener("click", ev => {
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.act === "ag-open") { ev.stopPropagation(); agOpen(b); }
-  if (b.dataset.act === "ag-all") { ev.stopPropagation(); $("agProj").value = ""; drawAgents(); }
+  if (b.dataset.act === "ag-all") { ev.stopPropagation(); $("agProj").value = ""; store.set("agPick", { days: $("agDays").value, within: $("agWithin").value, all: true }); drawAgents(); }
   if (b.dataset.act === "ag-session") { ev.stopPropagation(); openSession(b.dataset.run, b.dataset.project); }
 });
-["agDays", "agProj", "agWithin"].forEach(id => $(id).addEventListener("change", () => { S.agAll = $("agProj").value === ""; drawAgents(); }));
+["agDays", "agProj", "agWithin"].forEach(id => $(id).addEventListener("change", () => { store.set("agPick", { days: $("agDays").value, within: $("agWithin").value, all: $("agProj").value === "" }); drawAgents(); }));
+document.querySelector(".ag-ctl").addEventListener("click", ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.act === "ag-change") { const p = $("agPick"); p.hidden = !p.hidden; b.setAttribute("aria-expanded", String(!p.hidden)); if (!p.hidden) $("agDays").focus(); }
+  if (b.dataset.act === "ag-auto") { store.set("agPick", null); showAgents(); }
+});
 
 /* ---------------- fragile code ----------------
    GET /v1/fragile: the project's files ranked by runtime failures, churn, use and tests
@@ -4343,9 +4392,12 @@ function drawSettings() {
   const i = setInfo, st = i.settings, d = i.data;
   $("setPath").textContent = i.path || "~/.glint/config.toml";
   $("setData").textContent = `${d.events.toLocaleString()} events · ${(d.bytes / 1048576).toFixed(1)} MB · ${d.db}`;
-  const ed = $("s-editor");
-  const opts = [["", `First installed${i.editors.length ? ` (${EDITORS[i.editors[0]] || i.editors[0]})` : ""}`], ...Object.keys(EDITORS).map(k => [k, EDITORS[k] + (i.editors.includes(k) ? "" : " (not found here)")])];
+  // The editor is decided; the select behind Change is the override, "Automatic" clears it.
+  const ed = $("s-editor"), dec = S.defaults?.editor, chosen = !!st.editor, auto = !chosen && dec ? dec.value : i.editors[0];
+  const opts = [["", `Automatic${auto && !chosen ? ` (${EDITORS[auto] || auto})` : ""}`], ...Object.keys(EDITORS).map(k => [k, EDITORS[k] + (i.editors.includes(k) ? "" : " (not found here)")])];
   ed.innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
+  const shown = chosen ? st.editor : dec?.value || auto || "vscode";
+  $("s-editor-is").innerHTML = `Opens in <b>${esc(EDITORS[shown] || shown)}</b> <span class="faint">· ${esc(chosen ? (i.from_env.includes("editor") ? "set by GLINT_EDITOR" : "your choice") : dec?.why || "detected")}</span>`;
   document.querySelectorAll("#settings [data-key]").forEach(el => {
     const k = el.dataset.key, v = st[k];
     if (el.type === "checkbox") el.checked = !!v; else if (el.dataset.scale) el.value = Math.round((v || 0) / el.dataset.scale); else if (el.dataset.list) el.value = (v || []).join(el.dataset.list === "," ? ", " : "\n"); else el.value = v ?? "";
@@ -4360,12 +4412,13 @@ async function saveSetting(el) {
   try {
     setInfo = await api("/v1/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ [k]: v }) });
     saved.textContent = i18nSaved(k); drawSettings();
-    if (k === "editor") S.editor = setInfo.settings.editor || setInfo.editors[0] || "vscode";
+    if (k === "editor") { S.editor = setInfo.settings.editor || S.editor; loadDefaults(); }
   } catch (err) { saved.textContent = err.message; saved.classList.add("err"); drawSettings(); } // back to what is saved
   clearTimeout(setTimer); setTimer = setTimeout(() => { if (!saved.classList.contains("err")) saved.textContent = ""; }, 2500);
 }
 const i18nSaved = k => (setInfo.restart_keys.includes(k) ? "Saved · takes effect after a restart" : "Saved");
 $("settings").addEventListener("change", ev => { const el = ev.target.closest("[data-key]"); if (el) saveSetting(el); });
+$("settings").addEventListener("click", ev => { if (!ev.target.closest('[data-act="ed-change"]')) return; const c = $("s-editor").closest(".sel"); c.hidden = !c.hidden; if (!c.hidden) $("s-editor").focus(); });
 /* ---------------- docs ---------------- */
 /* A small highlighter for the docs' code: comments, strings, numbers, keywords, variables, calls. */
 const HL_KW = {
@@ -4405,7 +4458,8 @@ const openDocs = hash => openPage("docs", hash);
 function showDocs(id, focus) {
   const d = $("docs");
   d.querySelectorAll("code[data-lang]:not([data-hl])").forEach(c => { c.innerHTML = highlight(c.textContent, c.dataset.lang); c.dataset.hl = "1"; });
-  const lang = store.get("lang", null); if (lang) d.querySelectorAll(`[data-tab="${lang}"]`).forEach(b => selectTab(b, false));
+  // The language you picked, else the one most of your events are in (GET /v1/project/defaults).
+  const lang = store.get("lang", null) || S.defaults?.language?.value; if (lang) d.querySelectorAll(`[data-tab="${lang}"]`).forEach(b => selectTab(b, false));
   else d.querySelectorAll(".tabbed").forEach(t => selectTab(t.querySelector("[data-tab]"), false));
   api("/v1/info").then(i => { const x = i.data; if (x) $("docsData").textContent = `Right now: ${x.events} events, ${(x.bytes / 1048576).toFixed(1)} MB, kept ${x.keep_days} days / at most ${x.max_events} events.`; }).catch(() => {});
   const at = id && d.querySelector("#" + CSS.escape(id));
@@ -4476,7 +4530,7 @@ function commands() {
   c.push({ g: "Actions", label: "Set up this Mac: glint() in PHP, Python, Node and coding agents", ico: "run", run: () => runSetup() });
   c.push({ g: "Actions", label: "Show me an example run", ico: "run", run: () => sendSample() });
   if (S.fail) c.push({ g: "Actions", label: "Copy the last failure for your agent", ico: "copy", run: () => copyException(S.fail.id) });
-  (S.editors.length ? S.editors : Object.keys(EDITORS)).forEach(id => c.push({ g: "Editor", label: `Open files in ${EDITORS[id] || id}${id === S.editor ? " ✓" : ""}`, ico: "run", run: () => api("/v1/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ editor: id }) }).then(() => { S.editor = id; toast(`Files open in ${EDITORS[id] || id}`); }).catch(e => toast(e.message)) }));
+  (S.editors.length ? S.editors : Object.keys(EDITORS)).forEach(id => c.push({ g: "Editor", label: `Open files in ${EDITORS[id] || id}${id === S.editor ? " ✓" : ""}`, ico: "run", run: () => api("/v1/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ editor: id }) }).then(() => { S.editor = id; loadDefaults(); toast(`Files open in ${EDITORS[id] || id}`); }).catch(e => toast(e.message)) }));
   return c;
 }
 /* Typing in ⌘K also searches what events say, in every project; a match opens in its run. */
@@ -4833,9 +4887,9 @@ function bootRoute() {
   if (r?.page) { draw(); }
 }
 if (location.pathname === "/gallery") gallery(); else { $("main").append($("docs")); bootRoute(); loadAll().then(() => { S.wantRun = null; render(); }).then(connect); }
-// Which editors glintd found; the first is the default until you pick one (⌘K → "Open files in").
-// The editor is glintd's setting (Settings, or ⌘K → "Open files in …"), the same in every window.
-api("/v1/settings").then(r => { S.editors = r.editors || []; S.editor = r.settings.editor || S.editors[0] || "vscode"; })
+// Which editors glintd found. The editor itself is decided per project (loadDefaults); Settings or
+// ⌘K → "Open files in …" overrides it, the same in every window.
+api("/v1/settings").then(r => { S.editors = r.editors || []; S.editor = S.editor || r.settings.editor || S.editors[0] || "vscode"; })
   .catch(() => api("/v1/editors").then(r => { S.editors = r.editors || []; S.editor = S.editors[0] || "vscode"; }).catch(() => { S.editor = "vscode"; }));
 </script>
 </body>

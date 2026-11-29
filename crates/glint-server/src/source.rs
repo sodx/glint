@@ -24,8 +24,9 @@ pub fn set_default_editor(editor: Option<String>) {
     *DEFAULT_EDITOR.write().unwrap_or_else(|p| p.into_inner()) = editor.filter(|e| !e.is_empty());
 }
 
-fn configured_editor() -> Option<String> {
-    DEFAULT_EDITOR.read().unwrap_or_else(|p| p.into_inner()).clone().or_else(|| std::env::var("GLINT_EDITOR").ok())
+/// The editor the user chose (Settings, config.toml, `GLINT_EDITOR`); `None`: Glint decides.
+pub fn configured_editor() -> Option<String> {
+    DEFAULT_EDITOR.read().unwrap_or_else(|p| p.into_inner()).clone().or_else(|| std::env::var("GLINT_EDITOR").ok().filter(|e| !e.is_empty()))
 }
 const MAX_FILE: u64 = 2 * 1024 * 1024;
 
@@ -95,13 +96,24 @@ pub async fn source(State(hub): State<Hub>, QueryParams(w): QueryParams<Where>) 
     Json(json!({ "file": path, "line": at, "start": start, "lines": lines })).into_response()
 }
 
-/// `POST /v1/open?event=&frame=&editor=` → opens the file at its line in the editor.
+/// `POST /v1/open?event=&frame=&editor=` → opens the file at its line in the editor. Without
+/// `editor`, the one Glint decides for the file's project (`glint_core::detect::editor`).
 pub async fn open(State(hub): State<Hub>, QueryParams(w): QueryParams<Where>) -> Response {
     let (path, line) = match locate(&hub, &w).await {
         Ok(x) => x,
         Err((code, msg)) => return err(code, &msg),
     };
-    let editor = w.editor.clone().or_else(configured_editor).or_else(|| installed().into_iter().next()).unwrap_or_else(|| "vscode".into());
+    let editor = match w.editor.clone().filter(|e| !e.is_empty()) {
+        Some(e) => e,
+        None => {
+            let project = match &w.event {
+                Some(id) => hub.get(id.clone()).await.ok().flatten().map(|e| e.project),
+                None => w.project.clone(),
+            };
+            let root = glint_core::detect::checkout_of(&path);
+            crate::defaults::editor_for(&hub, project.as_deref(), root.as_deref()).await.value
+        }
+    };
     let Some(url) = editor_url(&editor, &path, line) else { return err(StatusCode::BAD_REQUEST, "unknown editor") };
     let opener = if cfg!(target_os = "macos") { "open" } else if cfg!(windows) { "explorer" } else { "xdg-open" };
     match Command::new(opener).arg(&url).spawn() {
@@ -120,37 +132,10 @@ pub async fn editors() -> Json<Value> {
     Json(json!({ "editors": found }))
 }
 
-const EDITORS: &[(&str, &str)] = &[
-    ("vscode", "Visual Studio Code"),
-    ("cursor", "Cursor"),
-    ("phpstorm", "PhpStorm"),
-    ("zed", "Zed"),
-    ("windsurf", "Windsurf"),
-    ("webstorm", "WebStorm"),
-    ("pycharm", "PyCharm"),
-    ("idea", "IntelliJ IDEA"),
-    ("sublime", "Sublime Text"),
-];
-
-/// Editors with an app bundle (macOS) or a command on PATH (elsewhere), in EDITORS order.
+/// Editors with an app bundle (macOS) or a command on PATH (elsewhere), in
+/// `glint_core::detect::EDITORS` order.
 pub fn installed() -> Vec<String> {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    EDITORS
-        .iter()
-        .filter(|(id, app)| {
-            if cfg!(target_os = "macos") {
-                [PathBuf::from("/Applications"), home.join("Applications")].iter().any(|d| d.join(format!("{app}.app")).exists())
-            } else {
-                let cmd = match *id {
-                    "vscode" => "code",
-                    "sublime" => "subl",
-                    other => other,
-                };
-                std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(cmd).exists()))
-            }
-        })
-        .map(|(id, _)| (*id).to_owned())
-        .collect()
+    glint_core::detect::probe_env().installed
 }
 
 fn editor_url(editor: &str, path: &Path, line: u32) -> Option<String> {

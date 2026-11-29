@@ -49,8 +49,9 @@ the window:
   `host.docker.internal`, never another host.
 - **Copy as test** gives a regression test that sends the recorded request and fails while the app
   still answers 5xx: pytest with `requests`, Jest or Vitest with `fetch`, or PHPUnit (Laravel's
-  HTTP test helpers in a Laravel app). The runner follows the project; the menu next to it picks
-  another. On an exception whose frame recorded its values, **Copy as test** gives a unit test that
+  HTTP test helpers in a Laravel app), node:test or Mocha with `node:assert`. The runner is decided: the one you chose for the project, else the runner Glint saw run its tests (or a test command that passed), else its files (`artisan`, `phpunit.xml`, `package.json`'s test script and dependencies, `vitest.config.*`, `jest.config.*`, `pytest.ini`, `pyproject.toml`), else the language of its events. 
+  The quiet menu next to the button shows that runner and picks another for the project.
+  On an exception whose frame recorded its values, **Copy as test** gives a unit test that
   calls that function with them.
 
 Glint never writes a test into your project: you paste it. Redacted values become environment

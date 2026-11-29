@@ -73,6 +73,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/projects", get(projects))
         .route("/v1/projects/{name}", post(project_prefs))
         .route("/v1/projects/{name}/clear", post(project_clear))
+        .route("/v1/project/defaults", get(crate::defaults::defaults))
         .route("/v1/problems", get(problems))
         .route("/v1/tests", get(test_runs))
         .route("/v1/replay", get(replay_get).post(replay_post))
@@ -397,19 +398,28 @@ async fn projects(State(hub): State<Hub>) -> Response {
 struct PrefsBody {
     pinned: Option<bool>,
     hidden: Option<bool>,
+    /// A test runner for the project's regression tests; `""`: Glint decides again.
+    runner: Option<String>,
 }
 
-/// Pins or hides a project in the menu: `{"pinned": true}`, `{"hidden": false}`.
+/// Pins or hides a project in the menu: `{"pinned": true}`, `{"hidden": false}`; chooses its test
+/// runner: `{"runner": "vitest"}`, `{"runner": ""}` for automatic.
 async fn project_prefs(State(hub): State<Hub>, Path(name): Path<String>, Json(b): Json<PrefsBody>) -> Response {
     let c = match hub.catalog().await {
         Ok(c) => c,
         Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     };
     let Some(p) = c.get(&name) else { return error(StatusCode::NOT_FOUND, format!("no project {name}")) };
-    let prefs = glint_core::ProjectPrefs { pinned: b.pinned.unwrap_or(p.pinned), hidden: b.hidden.unwrap_or(p.hidden) };
     let project = p.project.clone();
+    let runner = match b.runner.map(|r| r.trim().to_owned()) {
+        None => hub.project_prefs(&project).await.ok().and_then(|x| x.runner),
+        Some(r) if r.is_empty() || r == "auto" => None,
+        Some(r) if glint_core::detect::RUNNERS.contains(&r.as_str()) => Some(r),
+        Some(r) => return error(StatusCode::BAD_REQUEST, format!("unknown runner `{r}`: {}", glint_core::detect::RUNNERS.join(", "))),
+    };
+    let prefs = glint_core::ProjectPrefs { pinned: b.pinned.unwrap_or(p.pinned), hidden: b.hidden.unwrap_or(p.hidden), runner };
     match hub.set_project_prefs(project.clone(), prefs.clone()).await {
-        Ok(()) => Json(json!({ "project": project, "pinned": prefs.pinned, "hidden": prefs.hidden })).into_response(),
+        Ok(()) => Json(json!({ "project": project, "pinned": prefs.pinned, "hidden": prefs.hidden, "runner": prefs.runner })).into_response(),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
 }

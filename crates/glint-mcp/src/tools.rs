@@ -125,7 +125,7 @@ pub fn definitions() -> Value {
         {
             "name": "glint_last_error",
             "title": "Last error",
-            "description": "Call this after a program you ran failed, crashed or answered an error, or when a Glint hook named a failure: the newest failure's stack, its frame's values and what ran before it. Not an agent's own failed tool call. action=test: a regression test to paste (runner=pytest|jest|vitest|phpunit|laravel, id=, run=).",
+            "description": "Call this after a program you ran failed, crashed or answered an error, or when a Glint hook named a failure: the newest failure's stack, its frame's values and what ran before it. Not an agent's own failed tool call. action=test: a regression test to paste (id=, run=; the project's runner unless runner=).",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
                 "context": { "type": "integer", "minimum": 0, "maximum": 100, "default": 20, "description": "Earlier events of the run to include." },
@@ -470,8 +470,9 @@ async fn test_from_failure(hub: &Hub, a: Value, ctx: &Ctx) -> Result<String, Str
         ask.id = Some(e.id);
     }
     let g = crate::testgen::generate(hub, &ask).await?;
+    let why = g.decided.as_ref().map(|d| format!(" (runner: {}; runner= for another)", d.why)).unwrap_or_default();
     Ok(format!(
-        "{} test ({}) for run {}; suggested file {}. Glint did not write it: paste it into the project if the user wants it.\n\n{}",
+        "{} test ({}) for run {}{why}; suggested file {}. Glint did not write it: paste it into the project if the user wants it.\n\n{}",
         g.runner, g.what, g.run, g.filename, g.code
     ))
 }

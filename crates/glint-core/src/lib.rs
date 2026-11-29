@@ -4,6 +4,7 @@
 
 pub mod agents;
 pub mod control;
+pub mod detect;
 mod hub;
 mod normalise;
 pub mod config;
