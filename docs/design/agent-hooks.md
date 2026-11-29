@@ -1,6 +1,6 @@
-# Agent hooks for Codex, Gemini CLI and Cursor
+# Agent hooks for Codex, Gemini CLI, Cursor and GitHub Copilot
 
-Status: implemented in 0.2.6 (`glint hook --agent <claude|codex|gemini|cursor>`).
+Status: Codex, Gemini CLI and Cursor implemented in 0.2.6; GitHub Copilot added after 0.2.9 (`glint hook --agent <claude|codex|gemini|cursor|copilot>`). Windsurf Cascade is not built (see below).
 
 ## Why
 
@@ -146,6 +146,9 @@ and the Agents view counts each agent apart.
 | Stop | Stop | AfterAgent | stop |
 | SessionEnd | SessionEnd | SessionEnd | sessionEnd |
 
+GitHub Copilot uses Claude Code's PascalCase names and payload (VS Code shape), so it has no
+column of its own: its events are the first column.
+
 ### Tool mapping
 
 | Glint | Codex | Gemini CLI | Cursor |
@@ -155,6 +158,9 @@ and the Agents view counts each agent apart.
 | Edit | apply_patch (first file in the patch) | replace | Write |
 | Write | apply_patch (`*** Add File`) | write_file | Write |
 
+Copilot: `run_in_terminal` and `bash` are Bash; `replace_string_in_file`, `edit_file` and `edit` are
+Edit; `create_file` and `create` are Write; `read_file` and `view` are Read.
+
 ### Replies
 
 | Glint reply | Codex | Gemini CLI | Cursor |
@@ -163,6 +169,67 @@ and the Agents view counts each agent apart.
 | additionalContext on a prompt | same JSON | same, `hookEventName: BeforeAgent` | not possible: nothing printed |
 | additionalContext after a tool | same JSON | same, `hookEventName: AfterTool` | `additional_context` |
 | Stop `decision: block` | same JSON | `decision: deny` on AfterAgent | `followup_message` |
+
+### GitHub Copilot (VS Code agent mode and the Copilot CLI)
+
+Researched 2026-11-29. Copilot has a hook system that can add context to the model. Two docs
+describe it, and they agree where they overlap:
+
+- VS Code: https://code.visualstudio.com/docs/agent-customization/hooks.md (Configure agent hooks),
+  and the legacy reference https://code.visualstudio.com/docs/agents/reference/hooks-reference
+  (that harness is deprecated and removed in February 2027; the hook shapes are the same).
+- Copilot CLI and the Copilot harness: https://docs.github.com/en/copilot/reference/hooks-reference
+  (the quick reference), with https://docs.github.com/en/copilot/concepts/customizations/hooks
+  as the overview.
+
+- Config: `~/.copilot/hooks/*.json` (user; `$COPILOT_HOME/hooks/` when set), `.github/hooks/*.json`
+  (repository), and inline `hooks` maps in `~/.copilot/settings.json` and in the repository's
+  `.github/copilot/settings.json`. The file format is `{"version": 1, "hooks": {...}}`. The
+  harness also reads `.claude/settings.json`. Glint's entries go in `~/.copilot/hooks/hooks.json`, merged with the user's own hooks there.
+- Events: config keys are camelCase in the CLI (`sessionStart`, `userPromptSubmitted`,
+  `preToolUse`, `postToolUse`, `postToolUseFailure`, `agentStop`, `subagentStart`, `subagentStop`,
+  `errorOccurred`, `preCompact`, `sessionEnd`, and CLI-only `notification` and
+  `permissionRequest`). PascalCase names (`PreToolUse`, `PostToolUse`, `SessionStart`,
+  `UserPromptSubmit`, `Stop`, `SubagentStart`, `SubagentStop`, `PreCompact`) get the VS Code
+  payload with snake_case fields. Glint uses the PascalCase names: a hook entry named `Stop`
+  receives the same `hook_event_name` and snake_case fields as Claude Code's.
+- Stdin (VS Code shape): `session_id`, `hook_event_name`, `cwd`, `transcript_path`, `timestamp`;
+  `SessionStart` adds `source`; tool events add `tool_name`, `tool_input`, `tool_use_id`,
+  `tool_response` (a string or an object). The CLI's own camelCase shape (`sessionId`, `toolName`,
+  `toolArgs`, `toolResult.textResultForLlm`) is not used: Glint never registers camelCase keys.
+- Context: `hookSpecificOutput.additionalContext` on SessionStart and PostToolUse (VS Code). The CLI
+  reads a top-level `additionalContext` on sessionStart and postToolUse (capped at 10 KB). The
+  adapter writes both, so each host reads the one it knows. Stop: `{"decision": "block", "reason": ...}`
+  on `Stop` (VS Code) and `agentStop` (CLI).
+- Exit codes: 0 means stdout is parsed. 2 is a warning (and for PostToolUse, stdout is appended as
+  context); other non-zero codes are logged and the run goes on. A non-zero exit from `preToolUse`
+  denies the tool.
+- Timeout: `timeoutSec` in seconds, default 30 (`timeout` is an alias used when `timeoutSec` is
+  absent). A timeout does not stop the agent.
+- Trust: repository hooks need a trusted folder, and hooks in a custom agent run only while that
+  agent is selected. The docs describe no approval step for user hooks. `disableAllHooks` and the
+  VS Code `chat.useHooks` setting turn hooks off; Glint does not change either. Enterprise policy can
+  block user hooks (`allowManagedHooksOnly`).
+- Process identification: no `COPILOT_*` variable is documented for hook commands. The MCP server is
+  registered in VS Code's `mcp.json`, so the Copilot hooks follow VS Code's MCP entry (see install).
+
+Copilot's tools have their own names. `run_in_terminal` and `bash` are the shell tool (`command`
+input, output as one string, no exit code, like Codex); `replace_string_in_file`, `edit_file` and
+`edit` are edits, `create_file` and `create` are new files, `read_file` and `view` are reads. The
+adapter maps them to Claude Code's names, and the file path is `filePath` (or `path`).
+
+### Windsurf Cascade: not built
+
+Researched 2026-11-29. The Windsurf docs moved. https://docs.windsurf.com/windsurf/cascade/hooks
+redirects to https://docs.devin.ai/desktop/cascade/hooks, and that page gives only `.devin/hooks.v1.json`
+(project, or user level), the `PreToolUse` example and the note that hooks do not run in Restricted
+Mode. It lists no event names, stdin fields, exit code meanings or stdout fields. The Devin CLI
+reference (https://docs.devin.ai/cli/extensibility/hooks/overview.md) does document
+`PostToolUse.hookSpecificOutput.additionalContext`, but it does not say that Windsurf Cascade reads
+its files. Third-party write-ups name Cascade events such as `pre_run_command` and `post_write_code`,
+where only pre hooks can block, and they say nothing about a post hook feeding the model. Nothing we
+could read confirms a context channel for Cascade, so Glint does not build it. A Windsurf adapter needs
+the official Cascade hook reference, checked on a machine that runs Windsurf.
 
 ### Gaps and what we do instead
 
@@ -193,6 +260,11 @@ server it already adds:
 - Gemini CLI: `hooks` in `~/.gemini/settings.json`, `"name": "glint"`, timeout 5000 (ms).
 - Cursor: `~/.cursor/hooks.json`, flat entries, timeout 5 (seconds), `"version": 1` when the
   file is new.
+- GitHub Copilot: `~/.copilot/hooks/hooks.json`, Claude Code's groups under PascalCase names,
+  timeout 5 (seconds), `"version": 1` added to the file. It is installed when `~/.copilot` or VS Code
+  is found. Its refresh after an update follows VS Code's MCP entry: Glint's hooks go to Copilot
+  only where Glint's MCP server is in VS Code's `mcp.json`. The docs describe no approval step for user
+  hooks, so Glint's do not wait for one.
 
 Same rules as for Claude Code: the user's hooks and key order are kept, Glint's entry is
 updated in place when it is already there, a file that is not plain JSON is left alone with a
@@ -203,6 +275,6 @@ event lists it emptied). `glint doctor` reports hooks per agent.
 ### Agent identification
 
 Each hook records what it told the agent under the agent's id (`codex`, `gemini-cli`,
-`cursor`), the names the Agents view and `glint stats` already know from MCP clients. The
+`cursor`, `copilot`), the names the Agents view and `glint stats` already know from MCP clients. The
 session start event carries the host app (terminal or editor bundle id) for every agent, as it
 did for Claude Code.

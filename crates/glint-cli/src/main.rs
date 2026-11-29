@@ -123,14 +123,14 @@ enum Command {
     /// Glint's news for the agent: recent failures at session start, what failed while a shell
     /// command ran, a file's recent failures, and a Stop guard. Quiet when nothing failed.
     ///
-    /// Claude Code, Codex, Gemini CLI and Cursor: `--agent` names the one that runs it, and
+    /// Claude Code, Codex, Gemini CLI, Cursor and GitHub Copilot: `--agent` names the one that runs it, and
     /// `glint hook --agent codex --print-config` prints the settings that install it.
     Hook {
-        /// Which agent sent the hook (claude, codex, gemini, cursor).
-        #[arg(long, default_value = "claude", value_parser = ["claude", "claude-code", "codex", "gemini", "gemini-cli", "cursor"])]
+        /// Which agent sent the hook (claude, codex, gemini, cursor, copilot).
+        #[arg(long, default_value = "claude", value_parser = ["claude", "claude-code", "codex", "gemini", "gemini-cli", "cursor", "copilot"])]
         agent: String,
         /// Print the agent's hook settings (.claude/settings.json, ~/.codex/hooks.json, the hooks
-        /// of ~/.gemini/settings.json, ~/.cursor/hooks.json), then exit.
+        /// of ~/.gemini/settings.json, ~/.cursor/hooks.json, ~/.copilot/hooks/hooks.json), then exit.
         #[arg(long)]
         print_config: bool,
     },

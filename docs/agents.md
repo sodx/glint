@@ -2,11 +2,11 @@
 
 `glint install` registers Glint's MCP server with the agents it finds, by their settings folder,
 their app or their command (Claude Code also by its VS Code, Cursor or Windsurf extension). Claude Code gets it at user scope, so every project sees it. Cursor, VS Code, Windsurf and Gemini CLI
-get the server over HTTP, and Codex over stdio. Claude Code, Codex, Gemini CLI and Cursor also get
-Glint's hooks, which tell the agent what failed at the moment it happens and put its session next
-to your program's events (`~/.claude/settings.json`, `~/.codex/hooks.json`, the `hooks` of
-`~/.gemini/settings.json`, `~/.cursor/hooks.json`). Existing settings are kept, your own hooks
-included. Before each change Glint
+get the server over HTTP, and Codex over stdio. Claude Code, Codex, Gemini CLI, Cursor and GitHub
+Copilot also get Glint's hooks, which tell the agent what failed at the moment it happens and put
+its session next to your program's events (`~/.claude/settings.json`, `~/.codex/hooks.json`, the
+`hooks` of `~/.gemini/settings.json`, `~/.cursor/hooks.json`, `~/.copilot/hooks/hooks.json`).
+Existing settings are kept, your own hooks included. Before each change Glint
 keeps a copy named `<file>.glint-backup-<time>` (the newest five per file), and it replaces a file
 in one step, so an agent never reads half of one. A file that exists but cannot be read, or is not
 plain JSON, is left alone with a hint. For Claude Code, Glint adds the new server entry before it
@@ -77,7 +77,7 @@ it searched.
 
 The hooks let Glint talk to the agent, and only when there is something to say. This section
 describes Claude Code; Codex, Gemini CLI and Cursor get the same, with the differences listed in
-[Codex, Gemini CLI and Cursor](#codex-gemini-cli-and-cursor). At the
+[Codex, Gemini CLI, Cursor and GitHub Copilot](#codex-gemini-cli-cursor-and-github-copilot). At the
 start of a session it says nothing, unless programs of this checkout failed in the last 24 hours:
 then one line names the newest failure (`glint_last_error` has its stack and values). Nothing is
 said when glintd is not running. With each of your prompts it gets the failures that happened
@@ -120,9 +120,9 @@ session's start was never marked (Glint was down then), the guard starts countin
 on instead of staying off. Both behaviours can be turned off in Settings. The hook command quotes
 its path, so a home folder with spaces works.
 
-### Codex, Gemini CLI and Cursor
+### Codex, Gemini CLI, Cursor and GitHub Copilot
 
-The same command runs for every agent, `glint hook --agent <claude|codex|gemini|cursor>`. It
+The same command runs for every agent, `glint hook --agent <claude|codex|gemini|cursor|copilot>`. It
 turns the agent's hook payload into Claude Code's, so the reports, their limits and the once per
 session rules are the same, and writes Glint's answer in the agent's own format. What differs:
 
@@ -140,6 +140,12 @@ session rules are the same, and writes Glint's answer in the agent's own format.
   names them. Cursor also runs Claude Code's hooks from `~/.claude/settings.json`; when Glint's
   Cursor hook is installed, the Claude Code one leaves Cursor's events to it, so you hear each
   failure once.
+- GitHub Copilot (VS Code agent mode and the Copilot CLI): everything above, with Copilot's own
+  tool names read as Glint's. Glint registers the hooks under the PascalCase names Copilot reads
+  in its VS Code format (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`).
+  The failure report and the file line reach the agent as `additionalContext`, and the Stop guard
+  is a `decision: block`. Copilot reads the file from `~/.copilot/hooks/`, the same folder for both
+  hosts; repository hooks need a trusted folder, and Glint installs only the user one.
 
 Each agent's session shows up in Glint under its own name ("Codex session", "Cursor session"),
 and the Agents view counts what each one was told. `glint doctor` says per agent whether the
@@ -200,7 +206,7 @@ To connect an agent by hand:
 ```bash
 claude mcp add --transport http glint http://127.0.0.1:23600/mcp   # or: claude mcp add glint -- glint mcp
 glint hook --print-config                                          # Claude Code hooks for .claude/settings.json
-glint hook --agent codex --print-config                            # or gemini, cursor: that agent's hook settings
+glint hook --agent codex --print-config                            # or gemini, cursor, copilot: that agent's hook settings
 ```
 
 [Back to the README](../README.md)

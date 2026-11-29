@@ -25,7 +25,7 @@ pub fn decode(body: &[u8]) -> Result<Vec<IncomingEnvelope>, HookError> {
 
 /// Agents whose hooks `glint hook --agent …` brings into Claude Code's shape before posting them
 /// (`crates/glint-cli/src/hook/adapt.rs`): the same decoder, under the agent's own name.
-pub const AGENTS: &[&str] = &["claude-code", "codex", "gemini-cli", "cursor"];
+pub const AGENTS: &[&str] = &["claude-code", "codex", "gemini-cli", "cursor", "copilot"];
 
 /// [`decode`] for `agent` (one of [`AGENTS`]): its events are named after it (`framework`, and
 /// the run `<agent>:<session>`).
