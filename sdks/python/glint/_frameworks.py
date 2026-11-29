@@ -583,13 +583,39 @@ def _django_handler(mod: Any) -> None:
         if exc is not None:
             report(exc)
 
-    def on_connection(sender: Any, connection: Any, **kw: Any) -> None:
-        wrappers = getattr(connection, "execute_wrappers", None)
-        if isinstance(wrappers, list) and _django_sql not in wrappers:
-            wrappers.append(_django_sql)
-
     core_signals.got_request_exception.connect(on_exception, weak=False, dispatch_uid="glint")
-    db_signals.connection_created.connect(on_connection, weak=False, dispatch_uid="glint")
+    db_signals.connection_created.connect(_django_on_connection, weak=False, dispatch_uid="glint")
+
+
+def _django_on_connection(sender: Any, connection: Any, **kw: Any) -> None:
+    wrappers = getattr(connection, "execute_wrappers", None)
+    if isinstance(wrappers, list) and _django_sql not in wrappers:
+        wrappers.append(_django_sql)
+
+
+_django_db_hooked = False
+
+
+def _django_db() -> None:
+    """Django's SQL where no request handler loads (a Celery or RQ worker of a Django project):
+    the connections open now and every one opened later."""
+    global _django_db_hooked
+    if _django_db_hooked:
+        return
+    try:
+        from django.db import connections
+        from django.db.backends import signals as db_signals
+
+        db_signals.connection_created.connect(_django_on_connection, weak=False, dispatch_uid="glint")
+        try:
+            opened = connections.all(initialized_only=True)
+        except TypeError:  # Django before 4.1
+            opened = connections.all()
+        for conn in opened:
+            _django_on_connection(None, conn)
+        _django_db_hooked = True
+    except Exception:
+        pass  # settings not configured yet: the next task tries again
 
 
 def _django_sql(execute: Callable, sql: Any, params: Any, many: bool, context: Dict[str, Any]) -> Any:
@@ -889,6 +915,8 @@ def begin_job(framework: str, kind: str, name: str, job_id: Any, info: Dict[str,
         run_token = None if job.nested else g._RUN.set(job.run)
         job.tokens = (run_token, g._PARENT.set(job.root), _JOB.set(job))
         _attach_logging()
+        if "django.db" in sys.modules:
+            _django_db()
         return job
     except Exception:
         return None

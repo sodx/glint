@@ -393,6 +393,40 @@ class RealCelery(JobCase):
         self.assertEqual(len(self.events("core.exception")), 1)
 
 
+@unittest.skipUnless(importlib.util.find_spec("celery") and importlib.util.find_spec("django"), "celery or django is not installed")
+class RealCeleryInDjango(JobCase):
+    def test_django_sql_in_a_worker_with_no_request_handler(self) -> None:
+        self.run_app(
+            """
+            import django
+            from django.conf import settings
+
+            settings.configure(DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+            django.setup()
+            from django.db import connection
+            connection.cursor().execute("select 1")  # opened before the first task
+            from celery import Celery
+
+            app = Celery("shop", broker="memory://", backend="cache+memory://")
+            app.conf.task_always_eager = True
+
+            @app.task
+            def count():
+                with connection.cursor() as c:
+                    c.execute("select %s + 1", [41])
+                    return c.fetchone()[0]
+
+            assert count.delay().get() == 42
+            """
+        )
+        root = self.roots(1)[0]
+        self.assertEqual(root["payload"]["name"], "task shop.count")
+        self.assertEqual(root["payload"]["queries"], 1)
+        sql = self.events("sql.query")
+        self.assertEqual([e["payload"]["sql"] for e in sql], ["select %s + 1"])
+        self.assert_in_run_of(sql[0], root)
+
+
 @unittest.skipUnless(importlib.util.find_spec("rq") and importlib.util.find_spec("fakeredis"), "rq or fakeredis is not installed")
 class RealRQ(JobCase):
     def test_simple_worker(self) -> None:
