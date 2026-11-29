@@ -306,6 +306,37 @@ def express(c: Checker) -> Result:
     return "pass" if all(ok for ok, _ in checks) else "fail", checks, note
 
 
+def prisma(c: Checker) -> Result:
+    """Prisma and better-sqlite3 in one script: each statement with its bindings, the failing ones, the app line."""
+    dest = npm_app(c, "prisma")
+    if dest is None:
+        return "skip", [], "node or npm missing" if not (shutil.which("node") and shutil.which("npm")) else "`npm install` failed (see npm.log)"
+    project = "check-prisma"
+    env = c.env(project, DATABASE_URL="file:" + os.path.join(c.work, "prisma.db"))
+    prisma_bin = os.path.join(dest, "node_modules", ".bin", "prisma")
+    for args in (["generate"], ["db", "push", "--skip-generate"]):
+        if not run([prisma_bin, *args], dest, env=env, log=os.path.join(c.work, "prisma.log")):
+            return "fail", [(False, f"prisma {args[0]} failed (see prisma.log)")], ""
+    ok = run(["node", "app.mjs"], dest, env=env, log=os.path.join(c.work, "prisma-app.log"))
+    evs = c.wait(project, lambda e: sum(1 for x in e if x["kind"] == "sql.query") >= 10, 20)
+    q = [e for e in evs if e["kind"] == "sql.query"]
+    lite = [e for e in q if e["payload"].get("conn") == "sqlite"]
+    pr = [e for e in q if e["payload"].get("conn") == "prisma"]
+    line = lambda e: os.path.basename((e.get("origin") or {}).get("file", ""))
+    failed_pr = next((e for e in pr if "P2002" in (e["payload"].get("error") or "")), None)
+    finds = [e for e in pr if e["payload"]["sql"].startswith("SELECT") and "ada@example.com" in json.dumps(e["payload"].get("bindings"))]
+    checks = [
+        (ok, "the script runs to the end (see prisma-app.log)"),
+        (len(lite) >= 4 and all(line(e) == "app.mjs" for e in lite), f"better-sqlite3 statements arrive with the app line ({len(lite)} found)"),
+        (any((e.get("meta") or {}).get("level") == "error" for e in lite), "the failing better-sqlite3 insert arrives as an error"),
+        (len(pr) >= 6 and all(line(e) == "app.mjs" or e["payload"]["sql"] in ("BEGIN IMMEDIATE", "COMMIT") for e in pr), f"Prisma statements arrive with the app line ({len(pr)} found)"),
+        (failed_pr is not None and failed_pr["payload"]["sql"].startswith("INSERT") and (failed_pr.get("meta") or {}).get("level") == "error", "the failing Prisma insert arrives with its SQL and P2002"),
+        (len(finds) == 1, f"a Prisma findMany is recorded once, not twice ({len(finds)} found)"),
+        (not any(e["kind"] == "core.exception" for e in evs), "nothing is reported as an exception"),
+    ]
+    return "pass" if all(good for good, _ in checks) else "fail", checks, ""
+
+
 def nextjs(c: Checker) -> Result:
     dest = npm_app(c, "nextjs")
     if dest is None:
@@ -745,6 +776,7 @@ FRAMEWORKS: Dict[str, Callable[[Checker], Result]] = {
     "flask": flask,
     "fastapi": fastapi,
     "express": express,
+    "prisma": prisma,
     "nextjs": nextjs,
     "vite": vite,
     "electron": electron,

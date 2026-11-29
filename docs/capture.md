@@ -26,7 +26,7 @@ with their request, log records, and outgoing HTTP calls that failed.
 | Django | the Python shim, when the request handler loads | every connection (`execute_wrapper`) |
 | Flask, FastAPI, Starlette | the Python shim | SQLAlchemy |
 | Celery, RQ workers (one run per task or job, no request) | the Python shim: Celery's task signals, RQ's `Job.perform` | Django, SQLAlchemy |
-| Express, Next.js, any `node:http` server | the Node shim (`NODE_OPTIONS`) | `pg`, `mysql2`, `node:sqlite` |
+| Express, Next.js, any `node:http` server | the Node shim (`NODE_OPTIONS`) | `pg`, `mysql2`, `node:sqlite`, `better-sqlite3`, Prisma |
 | WordPress, Gutenberg included | the PHP prepend file, before WordPress loads | `$wpdb`, with the theme or plugin line behind each query |
 
 WordPress also reports database errors, `WP_Error`s, `_doing_it_wrong()` and deprecation notices,

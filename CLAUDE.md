@@ -67,7 +67,7 @@ via an `env()` defined before Laravel's), Symfony (`sdks/php/src/Symfony.php`: r
 SQL, Messenger messages, via `APP_RUNTIME` naming `Glint\SymfonyRuntime` when the app uses the default
 runtime), Django, Flask, FastAPI, SQLAlchemy, requests, httpx, and Celery and RQ workers (a run per
 task or job) (`sdks/python/glint/_frameworks.py`, via a `sys.meta_path` hook), Node servers, Express, Next.js,
-fetch, pg, mysql2 and node:sqlite (`sdks/js/src/frameworks.js`), plus a Vite plugin
+fetch, pg, mysql2, node:sqlite, better-sqlite3 and Prisma (`sdks/js/src/frameworks.js`), plus a Vite plugin
 (`sdks/js/src/vite.js`), and React Native/Expo through Metro (`withGlint()` in
 `sdks/js/src/metro.cjs` appends `react-native-core.js` to InitializeCore in dev bundles only; it
 reaches glintd at 127.0.0.1 or 10.0.2.2; phones on Wi-Fi only through the opt-in phones listener,

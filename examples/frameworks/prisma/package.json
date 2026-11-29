@@ -1,0 +1,7 @@
+{
+  "name": "glint-example-prisma",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@prisma/client": "^6.19.3", "better-sqlite3": "^13.2.0" },
+  "devDependencies": { "prisma": "^6.19.3" }
+}
