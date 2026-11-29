@@ -432,10 +432,38 @@ final class Transport
         // registered this early) register another flush instead of being lost.
         self::$shutdownRegistered = false;
         try {
+            if (self::finishable()) {
+                // The page goes to the browser first, so a slow or stuck glintd never makes it
+                // wait. Registered from here, this runs after every other shutdown function,
+                // which may still print.
+                register_shutdown_function([self::class, 'finishThenFlush']);
+                return;
+            }
             self::flush(2.0);
         } catch (Throwable) {
             // Shutdown must stay quiet.
         }
+    }
+
+    /** Under php-fpm or LiteSpeed: ends the response, then sends what is queued. */
+    public static function finishThenFlush(): void
+    {
+        try {
+            if (function_exists('fastcgi_finish_request')) {
+                @fastcgi_finish_request();
+            } elseif (function_exists('litespeed_finish_request')) {
+                @litespeed_finish_request();
+            }
+            self::flush(2.0);
+        } catch (Throwable) {
+            // Shutdown must stay quiet.
+        }
+    }
+
+    private static function finishable(): bool
+    {
+        return (PHP_SAPI === 'fpm-fcgi' && function_exists('fastcgi_finish_request'))
+            || (PHP_SAPI === 'litespeed' && function_exists('litespeed_finish_request'));
     }
 
     /** Whether events go to another machine (a container's host, GLINT_URL elsewhere). */
