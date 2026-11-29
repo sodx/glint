@@ -15,7 +15,16 @@ from . import _config
 SDK = "glint-python/0.2.10"
 
 _PKG_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
-_STDLIB = tuple({p for p in (sysconfig.get_paths().get("stdlib"), sysconfig.get_paths().get("platstdlib")) if p})
+# The standard library's folders, as sysconfig names them and as they were loaded (in a venv,
+# sysconfig can name the real folder while modules load through a symlink, or the other way round).
+_STDLIB = tuple(
+    {
+        q
+        for p in (sysconfig.get_paths().get("stdlib"), sysconfig.get_paths().get("platstdlib"), os.path.dirname(os.__file__))
+        if p
+        for q in (os.path.abspath(p) + os.sep, os.path.realpath(p) + os.sep)
+    }
+)
 _RUNTIME = f"{platform.python_implementation().lower()} {platform.python_version()}"
 try:
     _HOST: Optional[str] = socket.gethostname()

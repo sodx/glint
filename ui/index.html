@@ -1557,10 +1557,11 @@ WordPress::queries();               // every query of this request as a table (n
 <h2>Django</h2>
 <p>A Django project needs no middleware and no settings. Glint hooks in when Django's request handler loads, under <code>runserver</code>, gunicorn, uvicorn or any other server, sync or async:</p>
 <table class="ref">
-<tr><td>the request</td><td>one run per request with a summary at its root: method, route, view, response code, time, memory and number of queries</td></tr>
-<tr><td>SQL</td><td>every query of every database connection with its parameters, time, rows and the line in your code that ran it; a failed query counts as a failure</td></tr>
-<tr><td>exceptions</td><td>what Django turns into an error page, with the request it happened in</td></tr>
-<tr><td>logs</td><td>records of your own loggers, and warnings and errors of Django's, with the line that wrote them</td></tr>
+<tr><td>the request</td><td>one run per request with a summary at its root: method, route, view, response code, time, memory and number of queries, and per app and package its queries, their time and its warnings and errors</td></tr>
+<tr><td>phases</td><td>the request as a call tree: middleware, the view (named by its dotted path), rendering its template, response middleware, each with its time and what ran in it, so a slow page shows where the time went</td></tr>
+<tr><td>SQL</td><td>every query of every database connection with its parameters, time, rows, the line in your code that ran it and whose code it was (<code>app shop</code> for your app's label, <code>package rest_framework</code> for a third-party one); a failed query counts as a failure</td></tr>
+<tr><td>exceptions</td><td>what Django turns into an error page, with the request it happened in, under the view it escaped from, and the app or package it came from</td></tr>
+<tr><td>logs</td><td>records of your own loggers, and warnings and errors of Django's, with the line that wrote them and its app or package</td></tr>
 <tr><td>HTTP calls</td><td>calls made with <code>requests</code> or <code>httpx</code> that failed: connection errors, 4xx and 5xx</td></tr>
 </table>
 <p>It works through the Python shim from <code>glint install</code>, so a virtual environment needs nothing either. <code>GLINT_FRAMEWORKS=off</code> turns the framework hooks off.</p>
@@ -1568,10 +1569,11 @@ WordPress::queries();               // every query of this request as a table (n
 <h2>Flask and FastAPI</h2>
 <p>Flask, FastAPI and other Starlette apps report on their own, like Django:</p>
 <table class="ref">
-<tr><td>the request</td><td>one run per request with a summary at its root: method, route, endpoint, response code, time, memory and number of queries</td></tr>
-<tr><td>SQL</td><td>every statement that goes through SQLAlchemy (also Flask-SQLAlchemy and SQLModel), with its parameters, time, rows and the line in your code that ran it</td></tr>
-<tr><td>exceptions</td><td>unhandled exceptions, with the request they happened in</td></tr>
-<tr><td>logs</td><td>records of your own loggers, with the line that wrote them</td></tr>
+<tr><td>the request</td><td>one run per request with a summary at its root: method, route, endpoint, response code, time, memory and number of queries, and per module and package its queries, their time and its warnings and errors</td></tr>
+<tr><td>phases</td><td>Flask: before request (<code>before_request</code> functions), the view, rendering its template, after request, teardown. FastAPI and Starlette: middleware, dependencies (when the route has any), the endpoint, the response. Each with its time and what ran in it.</td></tr>
+<tr><td>SQL</td><td>every statement that goes through SQLAlchemy (also Flask-SQLAlchemy and SQLModel), with its parameters, time, rows, the line in your code that ran it and whose code it was (<code>app shop</code>, <code>package acme</code>)</td></tr>
+<tr><td>exceptions</td><td>unhandled exceptions, with the request they happened in, under the view or endpoint they escaped from</td></tr>
+<tr><td>logs</td><td>records of your own loggers, with the line that wrote them and its module or package</td></tr>
 <tr><td>HTTP calls</td><td>calls made with <code>requests</code> or <code>httpx</code> that failed</td></tr>
 </table>
 <p>Async endpoints keep their request: what an awaited function sends still nests under it.</p>
@@ -1579,9 +1581,9 @@ WordPress::queries();               // every query of this request as a table (n
 <h2>Celery and RQ</h2>
 <p>Task queues need no code either. When a worker imports Celery or RQ, Glint hooks in, and each task or job the worker runs is a run of its own:</p>
 <table class="ref">
-<tr><td>the task</td><td>a summary at the root of the run, named <code>task shop.tasks.send_mail</code> for Celery and <code>job shop.jobs.resize</code> for RQ, with <code>→ failed</code> when it raised: id, queue, arguments, time, memory and number of queries</td></tr>
+<tr><td>the task</td><td>a summary at the root of the run, named <code>task shop.tasks.send_mail</code> for Celery and <code>job shop.jobs.resize</code> for RQ, with <code>→ failed</code> when it raised: id, queue, arguments, time, memory and number of queries, and per module and package its queries, their time and its warnings and errors</td></tr>
 <tr><td>exceptions</td><td>what the task raised, once, with the task name and id; the worker's own log line of it is not sent again. A Celery retry (<code>self.retry()</code>) is named <code>→ retry</code> and is not a failure.</td></tr>
-<tr><td>SQL and logs</td><td>queries through Django or SQLAlchemy and records of your own loggers belong to the task's run. The worker's own chatter below warnings is left out.</td></tr>
+<tr><td>SQL and logs</td><td>queries through Django or SQLAlchemy and records of your own loggers belong to the task's run, each with whose code it was. The worker's own chatter below warnings is left out.</td></tr>
 </table>
 <p>Celery is hooked through its task signals (<code>task_prerun</code>, <code>task_failure</code>, <code>task_postrun</code>), in every pool: prefork, threads, solo, gevent. RQ is hooked in <code>Job.perform</code>, so forking workers, <code>SimpleWorker</code> and queues with <code>is_async=False</code> all report. A task run inline (Celery's eager mode, an RQ queue with <code>is_async=False</code>) inside a request nests under that request instead. <code>GLINT_FRAMEWORKS=off</code> turns these hooks off, like the other Python ones.</p>
 </section><section id="d-express">
