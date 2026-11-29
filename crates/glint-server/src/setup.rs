@@ -199,20 +199,27 @@ pub async fn install() -> Response {
     if RUNNING.swap(true, Ordering::SeqCst) {
         return crate::routes::error(StatusCode::CONFLICT, "setup is already running".into());
     }
-    let result = {
-        let mut last = SHELLS.lock().await;
-        *last = None; // what was checked before is out of date now
-        run("install", Duration::from_secs(180)).await
-    };
-    RUNNING.store(false, Ordering::SeqCst);
-    match result {
-        Ok((steps, log)) => {
-            if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-                let _ = std::fs::write(home.join(".glint/setup.log"), &log);
-            }
-            Json(json!({ "steps": steps, "log": log })).into_response()
+    // Its own task: a window closed mid-setup drops this handler, and with it the request, but
+    // must neither kill `glint install` halfway (kill_on_drop) nor leave RUNNING set for good.
+    let task = tokio::spawn(async {
+        let result = {
+            let mut last = SHELLS.lock().await;
+            *last = None; // what was checked before is out of date now
+            run("install", Duration::from_secs(180)).await
+        };
+        if let (Ok((_, log)), Some(home)) = (&result, std::env::var_os("HOME").map(PathBuf::from)) {
+            let _ = std::fs::write(home.join(".glint/setup.log"), log);
         }
-        Err(e) => crate::routes::error(StatusCode::INTERNAL_SERVER_ERROR, e),
+        RUNNING.store(false, Ordering::SeqCst);
+        result
+    });
+    match task.await {
+        Ok(Ok((steps, log))) => Json(json!({ "steps": steps, "log": log })).into_response(),
+        Ok(Err(e)) => crate::routes::error(StatusCode::INTERNAL_SERVER_ERROR, e),
+        Err(e) => {
+            RUNNING.store(false, Ordering::SeqCst);
+            crate::routes::error(StatusCode::INTERNAL_SERVER_ERROR, format!("setup stopped: {e}"))
+        }
     }
 }
 

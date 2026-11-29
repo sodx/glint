@@ -429,9 +429,10 @@ impl SqliteStore {
 }
 
 impl Store for SqliteStore {
-    fn insert(&self, events: &[Envelope]) -> Result<(), StoreError> {
+    fn insert(&self, events: &[Envelope]) -> Result<Vec<bool>, StoreError> {
         let mut conn = self.writer.lock().unwrap_or_else(|p| p.into_inner());
         let tx = conn.transaction().map_err(backend)?;
+        let mut stored = Vec::with_capacity(events.len());
         {
             // A repeated id is a client retry: the first copy wins.
             let mut ins = tx
@@ -463,9 +464,11 @@ impl Store for SqliteStore {
                     let seq = tx.last_insert_rowid();
                     fts.execute(rusqlite::params![seq, searchable_text(e)]).map_err(backend)?;
                 }
+                stored.push(inserted == 1);
             }
         }
-        tx.commit().map_err(backend)
+        tx.commit().map_err(backend)?;
+        Ok(stored)
     }
 
     fn query(&self, q: &Query) -> Result<Vec<Envelope>, StoreError> {
