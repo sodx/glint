@@ -45,6 +45,8 @@ pub struct Failure {
 pub struct Counts {
     pub failed: u64,
     pub errors: u64,
+    /// Passed only on a retry (Playwright): not a failure.
+    pub flaky: u64,
     pub passed: u64,
     pub skipped: u64,
     pub seconds: Option<f64>,
@@ -52,7 +54,7 @@ pub struct Counts {
 
 impl Counts {
     fn any(&self) -> bool {
-        self.failed + self.errors + self.passed + self.skipped > 0
+        self.failed + self.errors + self.flaky + self.passed + self.skipped > 0
     }
 }
 
@@ -109,7 +111,7 @@ pub fn failure_event(f: &Failure, runner: &str, base: &Base, root: Option<&Path>
 }
 
 pub fn summary_event(runner: &str, c: &Counts, base: &Base) -> Value {
-    let parts: Vec<String> = [("failed", c.failed), ("errors", c.errors), ("passed", c.passed), ("skipped", c.skipped)]
+    let parts: Vec<String> = [("failed", c.failed), ("errors", c.errors), ("flaky", c.flaky), ("passed", c.passed), ("skipped", c.skipped)]
         .iter()
         .filter(|(_, n)| *n > 0)
         .map(|(k, n)| format!("{n} {k}"))
@@ -118,7 +120,7 @@ pub fn summary_event(runner: &str, c: &Counts, base: &Base) -> Value {
     let name = format!("{runner}: {} in {secs:.1} s", if parts.is_empty() { "no tests".to_owned() } else { parts.join(", ") });
     let env = base.envelope(
         "core.measure",
-        json!({ "name": name, "duration_ms": (secs * 1000.0).round(), "test": { "runner": runner, "failed": c.failed, "errors": c.errors, "passed": c.passed, "skipped": c.skipped } }),
+        json!({ "name": name, "duration_ms": (secs * 1000.0).round(), "test": { "runner": runner, "failed": c.failed, "errors": c.errors, "flaky": c.flaky, "passed": c.passed, "skipped": c.skipped } }),
     );
     // No error level: the failing tests are the failures, the summary is not one more.
     env
@@ -371,6 +373,8 @@ static FAIL_LINES: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
         ("phpunit", r"^\d+\) ([\w\\]+::\w+)"),
         // rspec: rspec ./spec/cart_spec.rb:12 # Cart adds up
         ("rspec", r"^rspec (\S+?):(\d+) # (.+)$"),
+        // Playwright (list, line and dot reporters): [chromium] › tests/cart.spec.ts:6:3 › cart › total ───
+        ("playwright", r"^\s*(?:\d+\) )?\[[^\]]+\] › (\S+?):(\d+):\d+ › (.+?)(?: ─+)?$"),
     ]
     .into_iter()
     .map(|(r, p)| (r, Regex::new(p).expect("regex")))
@@ -386,6 +390,10 @@ static SUMMARY: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
         ("phpunit", r"^(?:OK \((\d+) tests?|Tests: (\d+), Assertions: \d+(.*))"),
         ("node:test", r"^ℹ (tests|pass|fail|skipped|todo|duration_ms) ([\d.]+)$"),
         ("mocha", r"^\s+(\d+) (passing|failing|pending)"),
+        // Playwright: one line per count, "  1 passed (1.4s)" on the last one
+        ("playwright", r"^\s{2}(\d+ (?:passed|failed|flaky|skipped|interrupted))(?: \(([\d.]+)s\))?$"),
+        // Cypress: "✖  1 of 4 failed (25%)" or "✔  All 4 passed (100%)"
+        ("cypress", r"^\s*[✖✔]\s+(?:(\d+) of (\d+) failed|All (\d+) passed)\b"),
     ]
     .into_iter()
     .map(|(r, p)| (r, Regex::new(p).expect("regex")))
@@ -415,6 +423,7 @@ impl OutputScan {
                     "pytest" => (c[1].to_owned(), c[1].split("::").next().map(str::to_owned), None, c.get(2).map_or("", |m| m.as_str()).to_owned()),
                     "rspec" => (c[3].to_owned(), Some(c[1].to_owned()), c[2].parse().ok(), String::new()),
                     "vitest" => (c[1].to_owned(), c[1].split(" > ").next().map(str::to_owned), None, String::new()),
+                    "playwright" => (c[3].to_owned(), Some(c[1].to_owned()), c[2].parse().ok(), String::new()),
                     _ => (c[1].trim().to_owned(), None, None, String::new()),
                 };
                 if self.names.insert(name.clone()) {
@@ -444,6 +453,30 @@ impl OutputScan {
                     "skipped" | "todo" => self.counts.skipped += n as u64,
                     "duration_ms" => self.counts.seconds = Some(n / 1000.0),
                     _ => {}
+                }
+            }
+            "playwright" => {
+                let (n, word) = c[1].split_once(' ').unwrap_or(("0", ""));
+                let n: u64 = n.parse().unwrap_or(0);
+                if let Some(s) = c.get(2) {
+                    self.counts.seconds = s.as_str().parse().ok();
+                }
+                match word {
+                    "passed" => self.counts.passed = n,
+                    "failed" => self.counts.failed = n,
+                    "flaky" => self.counts.flaky = n,
+                    "skipped" => self.counts.skipped = n,
+                    _ => self.counts.errors = n,
+                }
+            }
+            "cypress" => {
+                if let Some(f) = c.get(1) {
+                    let failed: u64 = f.as_str().parse().unwrap_or(0);
+                    let total: u64 = c[2].parse().unwrap_or(0);
+                    self.counts.failed = failed;
+                    self.counts.passed = total.saturating_sub(failed);
+                } else if let Some(p) = c.get(3) {
+                    self.counts.passed = p.as_str().parse().unwrap_or(0);
                 }
             }
             "mocha" => {
@@ -571,7 +604,7 @@ tests/test_cart.py:13: AssertionError</failure></testcase>
     #[test]
     fn junit_failures_and_counts() {
         let (f, c) = parse_junit(JUNIT);
-        assert_eq!(c, Counts { failed: 1, errors: 1, passed: 1, skipped: 1, seconds: Some(0.42) });
+        assert_eq!(c, Counts { failed: 1, errors: 1, passed: 1, skipped: 1, seconds: Some(0.42), ..Counts::default() });
         assert_eq!(f[0].name, "tests.test_cart › test_total");
         assert_eq!(f[0].message, "assert 41 == 42");
         assert_eq!(f[0].file.as_deref(), Some("tests/test_cart.py"));
@@ -637,6 +670,20 @@ tests/test_cart.py:13: AssertionError</failure></testcase>
 
         let s = scan("  2 passing (8ms)\n  1 failing\n");
         assert_eq!((s.counts.failed, s.counts.passed), (1, 2));
+
+        let s = scan("    [plain] › tests/cart.spec.js:6:3 › cart › total is wrong ───────\n  1 failed\n  1 flaky\n  2 passed (1.4s)");
+        assert_eq!(s.runner, Some("playwright"));
+        assert_eq!(s.fails[0].name, "cart › total is wrong");
+        assert_eq!(s.fails[0].file.as_deref(), Some("tests/cart.spec.js"));
+        assert_eq!(s.fails[0].line, Some(6));
+        assert_eq!(s.counts, Counts { failed: 1, flaky: 1, passed: 2, seconds: Some(1.4), ..Counts::default() });
+
+        let s = scan("  ✖  1 of 4 failed (25%)");
+        assert_eq!(s.runner, Some("cypress"));
+        assert_eq!((s.counts.failed, s.counts.passed), (1, 3));
+
+        let s = scan("  ✔  All 3 passed (100%)");
+        assert_eq!((s.counts.failed, s.counts.passed), (0, 3));
 
         let s = scan("compiling…\nall good");
         assert!(s.runner.is_none() && s.fails.is_empty());
