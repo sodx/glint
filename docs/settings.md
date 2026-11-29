@@ -9,6 +9,30 @@ which editor files open in, and whether agents hear about failures. It saves to
 `~/.glint/config.toml`, which you can also edit by hand; an environment variable of the same name
 wins over both.
 
+## What Glint decides for you
+
+Some things Glint works out instead of asking (docs/design/smart-defaults.md). Each shows what was
+decided and why, with a quiet **Change**; your choice always wins and can be set back to automatic.
+
+- **Editor.** Files open in the editor your coding agent runs in for that project (Claude Code's
+  hook notes the app it runs in, such as VS Code's or Cursor's terminal), else the editor that has
+  the project's folder open or opened it last (VS Code, Cursor and Windsurf workspace records,
+  JetBrains recent projects), else the project's `.cursor`, `.idea`, `.zed` or `.vscode` folder,
+  else an editor running now, else the one used most recently on this Mac, else `$VISUAL` /
+  `$EDITOR`, else the first one installed. Settings shows "Opens in VS Code · used most recently";
+  Change picks one (`editor`, `GLINT_EDITOR`), Automatic clears it.
+- **Test runner** for Copy as test and `glint_last_error action=test`: the one you chose for the
+  project (the menu next to Copy as test, kept per project in Glint's database), else the runner
+  Glint saw run the project's tests or a test command that passed, else its files, else the
+  language of its events. A unit test always uses a runner of the failing code's language.
+- **Agents view**: the shortest of 24 hours, 7 days and 30 days with at least three agent sessions,
+  in the project you are in unless no agent worked there. A changed value stays in this browser
+  until you press Automatic.
+- **Code examples** in the docs start in the language most of your events are in.
+
+All of it is read on this machine and never sent anywhere; Glint reads editor records only to
+compare them with the project's folder and keeps none of them.
+
 Crashes of system tools are not recorded: an exception whose every frame is system code (Homebrew,
 `/usr`, `/System`, `/Library`, interpreter installations such as `~/.pyenv/versions` or
 `Python.framework`) is a tool crashing on its own, not your program. Turn on **Record crashes of

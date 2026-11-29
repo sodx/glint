@@ -4,6 +4,7 @@
 //! listener are served (stops DNS rebinding), and requests carrying a foreign `Origin` are
 //! refused (stops random web pages from writing or reading).
 
+mod defaults;
 pub mod devices;
 mod file_failures;
 mod guard;

@@ -92,7 +92,22 @@ fn migrate(c: &Connection) -> rusqlite::Result<()> {
     if version < 3 {
         migrate_v3(c)?;
     }
+    if version < 4 {
+        migrate_v4(c)?;
+    }
     Ok(())
+}
+
+/// Schema version 4: `project_prefs.runner`, the test runner chosen for a project (empty: Glint
+/// decides). Nothing existing changes.
+fn migrate_v4(c: &Connection) -> rusqlite::Result<()> {
+    let tx = c.unchecked_transaction()?;
+    let cols: Vec<String> = tx.prepare("PRAGMA table_info(project_prefs)")?.query_map([], |r| r.get(1))?.collect::<Result<_, _>>()?;
+    if !cols.iter().any(|c| c == "runner") {
+        tx.execute_batch("ALTER TABLE project_prefs ADD COLUMN runner TEXT")?;
+    }
+    tx.execute_batch("PRAGMA user_version = 4;")?;
+    tx.commit()
 }
 
 /// Schema version 3: failures expected in a passing test run. `events.expected` holds the test
@@ -654,9 +669,9 @@ impl Store for SqliteStore {
 
     fn project_prefs(&self) -> Result<std::collections::HashMap<String, ProjectPrefs>, StoreError> {
         self.read(|conn| {
-            let mut st = conn.prepare_cached("SELECT project, pinned, hidden FROM project_prefs").map_err(backend)?;
+            let mut st = conn.prepare_cached("SELECT project, pinned, hidden, runner FROM project_prefs").map_err(backend)?;
             let rows = st
-                .query_map([], |r| Ok((r.get::<_, String>(0)?, ProjectPrefs { pinned: r.get(1)?, hidden: r.get(2)? })))
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, ProjectPrefs { pinned: r.get(1)?, hidden: r.get(2)?, runner: r.get(3)? })))
                 .map_err(backend)?;
             rows.collect::<Result<_, _>>().map_err(backend)
         })
@@ -668,9 +683,9 @@ impl Store for SqliteStore {
             conn.execute("DELETE FROM project_prefs WHERE project = ?1", [project]).map_err(backend)?;
         } else {
             conn.execute(
-                "INSERT INTO project_prefs (project, pinned, hidden) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (project) DO UPDATE SET pinned = excluded.pinned, hidden = excluded.hidden",
-                rusqlite::params![project, p.pinned, p.hidden],
+                "INSERT INTO project_prefs (project, pinned, hidden, runner) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (project) DO UPDATE SET pinned = excluded.pinned, hidden = excluded.hidden, runner = excluded.runner",
+                rusqlite::params![project, p.pinned, p.hidden, p.runner],
             )
             .map_err(backend)?;
         }
@@ -1196,7 +1211,7 @@ mod tests {
             c.execute_batch("PRAGMA user_version = 1;").unwrap();
             migrate(&c).unwrap();
             let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-            assert_eq!(v, 3);
+            assert_eq!(v, 4);
         }
         let all = s.query(&Query { limit: Some(10), ..Default::default() }).unwrap();
         let project_of = |f: &str| all.iter().find(|e| e.origin.file.as_deref() == Some(f)).map(|e| e.project.clone()).unwrap();
@@ -1386,8 +1401,9 @@ mod tests {
     #[test]
     fn project_prefs_and_clearing_a_project() {
         let s = sample();
-        s.set_project_prefs("shop", &ProjectPrefs { pinned: true, hidden: false }).unwrap();
+        s.set_project_prefs("shop", &ProjectPrefs { pinned: true, hidden: false, runner: Some("vitest".into()) }).unwrap();
         assert!(s.project_prefs().unwrap()["shop"].pinned);
+        assert_eq!(s.project_prefs().unwrap()["shop"].runner.as_deref(), Some("vitest"));
         assert_eq!(s.clear_projects(&["shop".into()]).unwrap(), 2);
         assert!(s.project_prefs().unwrap().is_empty());
         let left = s.query(&Query::default()).unwrap();

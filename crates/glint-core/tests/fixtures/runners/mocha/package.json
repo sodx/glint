@@ -1,0 +1,1 @@
+{ "name": "e", "scripts": { "test": "mocha" }, "devDependencies": { "mocha": "10" } }

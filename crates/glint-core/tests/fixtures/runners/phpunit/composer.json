@@ -1,0 +1,1 @@
+{ "name": "f/g", "require-dev": { "phpunit/phpunit": "^11" } }

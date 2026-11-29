@@ -353,6 +353,15 @@ impl Hub {
         Ok(list)
     }
 
+    /// What was chosen for a project (pinned, hidden, its test runner); defaults when nothing.
+    pub async fn project_prefs(&self, project: &str) -> Result<ProjectPrefs, StoreError> {
+        let store = self.inner.store.clone();
+        let project = project.to_owned();
+        tokio::task::spawn_blocking(move || store.project_prefs().map(|m| m.get(&project).cloned().unwrap_or_default()))
+            .await
+            .map_err(|e| StoreError::Backend(e.to_string()))?
+    }
+
     /// Pins or hides a project in the menu.
     pub async fn set_project_prefs(&self, project: String, prefs: ProjectPrefs) -> Result<(), StoreError> {
         let store = self.inner.store.clone();

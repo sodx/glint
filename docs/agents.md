@@ -42,9 +42,10 @@ A failed request can be repeated and turned into a test. `glint_runs run=<run> a
 it as a curl command; `action=replay` sends it again to this machine only and returns the answer
 and the new run (the agent asks the user first, passes `confirm=true` for anything but GET, and
 `fill={"PASSWORD": "…"}` for values Glint redacted). `glint_last_error action=test` returns a
-regression test for the newest failure (`id=` or `run=` for another, `runner=pytest`, `jest`,
-`vitest`, `phpunit` or `laravel`) as text: the agent adds it to the project only if the user wants
-it.
+regression test for the newest failure (`id=` or `run=` for another) as text, written for the
+project's runner: the one chosen for the project in the window, else the runner Glint saw run its
+tests, else its files; `runner=pytest`, `jest`, `vitest`, `node`, `mocha`, `phpunit` or `laravel`
+picks another. The agent adds it to the project only if the user wants it.
 
 What not to do: call Glint's tools before anything ran; add Glint to production code; keep a
 `glint()` call, or wire Glint in for good (a hook in the app's logger, `glint pipe` in a script),
@@ -155,7 +156,10 @@ called, how many failures they read and how soon after the failure happened. Age
 listed there too, grouped by project, each with the events it was shown and a way to open it. They
 are not program runs: they are not in a project's runs, and their failed tool calls are never
 counted as failures (no red status line or tray, no problem). Inside a run, events
-an agent read carry a "read by" mark. `glint stats` prints the same numbers. All of it is recorded
+an agent read carry a "read by" mark. The view decides what it shows: the shortest of 24 hours,
+7 days and 30 days that holds at least three agent sessions, in the project you are in unless no
+agent worked there, and "read in time" as within 10 minutes. The line at the top says so; Change
+opens the menus, and a changed value stays until Automatic. `glint stats` prints the same numbers. All of it is recorded
 on this machine and kept as long as events. `examples/agent-eval/` is an opt-in experiment that
 runs seeded bugs with and without Glint, to measure whether it helps; it costs model usage, so it
 never runs in tests.

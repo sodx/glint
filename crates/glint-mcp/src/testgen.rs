@@ -22,7 +22,7 @@ use serde_json::Value;
 
 use crate::replay::{self, Part, Parts, Recorded};
 
-pub const RUNNERS: &[&str] = &["pytest", "jest", "vitest", "phpunit", "laravel"];
+pub use glint_core::detect::RUNNERS;
 const MARKER: &str = "[redacted]";
 
 #[derive(Debug, Serialize)]
@@ -30,8 +30,11 @@ pub struct Generated {
     /// `request` or `function`.
     pub what: &'static str,
     pub runner: String,
-    /// Runners this test can be written for (the window's choice).
+    /// Runners this test can be written for (the window's override).
     pub runners: Vec<&'static str>,
+    /// Why this runner, when the caller named none (`glint_core::detect`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided: Option<glint_core::detect::Decided>,
     /// A file name that fits the runner's conventions, at the project root.
     pub filename: String,
     pub code: String,
@@ -80,14 +83,38 @@ pub async fn generate(hub: &Hub, a: &Ask) -> Result<Generated, String> {
     {
         return Err(format!("unknown runner `{r}`: {}", RUNNERS.join(", ")));
     }
+    // Without a runner, what the project chose, ran or names (glint_core::detect).
+    let project = project.or_else(|| request.as_ref().ok().map(|r| r.project.clone()));
+    let evidence = match &project {
+        Some(p) => Evidence {
+            choice: hub.project_prefs(p).await.ok().and_then(|x| x.runner),
+            ev: glint_core::detect::RunnerEvidence::gather(hub, p).await,
+            langs: glint_core::detect::event_langs(hub, Some(p)).await,
+        },
+        None => Evidence::default(),
+    };
     let function = failure.as_ref().and_then(|e| target_frame(e).map(|f| (e, f)));
     match (want_function, function, request) {
-        (true, Some((e, f)), _) | (false, Some((e, f)), Err(_)) => function_test(e, &f, runner),
-        (_, _, Ok(r)) => Ok(request_test(&r, runner)),
+        (true, Some((e, f)), _) | (false, Some((e, f)), Err(_)) => function_test(e, &f, runner, &evidence),
+        (_, _, Ok(r)) => Ok(request_test(&r, runner, &evidence)),
         (_, None, Err(why)) => Err(match failure {
             Some(e) => format!("The failure {} recorded no values of the app's own code to call it with, and its run no request{}.", e.id, rerun_hint(&e)),
             None => why,
         }),
+    }
+}
+
+/// What decides the runner when the caller names none.
+#[derive(Default)]
+struct Evidence {
+    choice: Option<String>,
+    ev: glint_core::detect::RunnerEvidence,
+    langs: Vec<String>,
+}
+
+impl Evidence {
+    fn candidates(&self, root: Option<&Path>) -> Vec<glint_core::detect::Decided> {
+        glint_core::detect::runners(root, &self.ev, &self.langs, self.choice.as_deref())
     }
 }
 
@@ -126,19 +153,6 @@ fn project_root(file: &str) -> Option<PathBuf> {
 fn read_small(p: &Path) -> Option<String> {
     let meta = std::fs::metadata(p).ok()?;
     (meta.len() < 2 << 20).then(|| std::fs::read_to_string(p).ok()).flatten()
-}
-
-/// The runner a project uses, from its files: vitest or jest in package.json, Laravel's artisan.
-fn default_runner(lang: &str, root: Option<&Path>) -> &'static str {
-    match lang {
-        "php" if root.is_some_and(|r| r.join("artisan").exists()) => "laravel",
-        "php" => "phpunit",
-        "js" | "node" | "javascript" | "typescript" => {
-            let pkg = root.and_then(|r| read_small(&r.join("package.json"))).unwrap_or_default();
-            if pkg.contains("\"vitest\"") { "vitest" } else { "jest" }
-        }
-        _ => "pytest",
-    }
 }
 
 fn lang_of(e: &Envelope, file: Option<&str>) -> String {
@@ -320,18 +334,26 @@ fn header_list(r: &Recorded) -> Vec<(String, Parts)> {
     r.kept_headers().cloned().collect()
 }
 
-fn request_test(r: &Recorded, runner: Option<&str>) -> Generated {
-    let lang = r.lang.as_deref().unwrap_or("");
+fn request_test(r: &Recorded, runner: Option<&str>, evidence: &Evidence) -> Generated {
     let root = r.file.as_deref().and_then(project_root);
-    let runner = runner.unwrap_or_else(|| default_runner(lang, root.as_deref())).to_owned();
+    // A request test can use any runner: the project's choice wins, else the runner of the
+    // server's language.
+    let decided = match runner {
+        Some(_) => None,
+        None => {
+            let c = evidence.candidates(root.as_deref());
+            Some(if c[0].source == glint_core::detect::Source::Choice { c[0].clone() } else { glint_core::detect::runner_for(&c, r.lang.as_deref(), root.as_deref()) })
+        }
+    };
+    let runner = runner.map(str::to_owned).or_else(|| decided.as_ref().map(|d| d.value.clone())).unwrap_or_else(|| "pytest".into());
     let name = ident(&format!("{} {}", r.method, r.route.as_deref().unwrap_or(&r.path())));
     let (code, filename) = match runner.as_str() {
-        "jest" | "vitest" => (request_js(r, &runner, &name), format!("{name}.regression.test.{}", if runner == "vitest" { "mjs" } else { "js" })),
+        "jest" | "vitest" | "node" | "mocha" => (request_js(r, &runner, &name), js_filename(&name, &runner, runner != "jest")),
         "laravel" => (request_laravel(r, &name), format!("tests/Feature/{}RegressionTest.php", pascal(&name))),
         "phpunit" => (request_phpunit(r, &name), format!("tests/{}RegressionTest.php", pascal(&name))),
         _ => (request_py(r, &name), format!("test_{name}_regression.py")),
     };
-    Generated { what: "request", runner, runners: RUNNERS.to_vec(), filename, code, run: r.run.clone(), event: r.event.clone() }
+    Generated { what: "request", runner, runners: RUNNERS.to_vec(), decided, filename, code, run: r.run.clone(), event: r.event.clone() }
 }
 
 fn comment_head(r: &Recorded, c: &str) -> String {
@@ -379,15 +401,40 @@ fn request_py(r: &Recorded, name: &str) -> String {
     s
 }
 
+/// Where a JS test goes and its extension: Mocha reads `test/`; ESM gets `.mjs`.
+fn js_filename(name: &str, runner: &str, esm: bool) -> String {
+    let ext = if esm { "mjs" } else { "js" };
+    match runner {
+        "mocha" => format!("test/{name}.regression.test.{ext}"),
+        _ => format!("{name}.regression.test.{ext}"),
+    }
+}
+
+/// The lines that bring in a JS runner's test function and assertions.
+fn js_imports(runner: &str, esm: bool) -> &'static str {
+    match (runner, esm) {
+        ("vitest", _) => "import { expect, test } from \"vitest\";\n",
+        ("node", true) => "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\n",
+        ("node", false) => "const test = require(\"node:test\");\nconst assert = require(\"node:assert/strict\");\n",
+        ("mocha", true) => "import assert from \"node:assert/strict\";\n",
+        ("mocha", false) => "const assert = require(\"node:assert/strict\");\n",
+        _ => "",
+    }
+}
+
 fn request_js(r: &Recorded, runner: &str, name: &str) -> String {
     let l = Lang::Js;
     let mut s = comment_head(r, "//");
-    if runner == "vitest" {
-        s.push_str("import { expect, test } from \"vitest\";\n\n");
+    let imports = js_imports(runner, true);
+    if !imports.is_empty() {
+        s.push_str(imports);
+        s.push('\n');
     }
+    let plain = matches!(runner, "node" | "mocha");
+    let test_fn = if runner == "mocha" { "it" } else { "test" };
     s.push_str(&format!("const BASE_URL = process.env.APP_URL ?? {};\n", string_lit(&base_url(r), l)));
     s.push_str(&secret_lines(&secret_names(r), l, ""));
-    s.push_str(&format!("\ntest({}, async () => {{\n", string_lit(&format!("{} {} does not fail", r.method, r.route.as_deref().unwrap_or(&r.path())), l)));
+    s.push_str(&format!("\n{test_fn}({}, async () => {{\n", string_lit(&format!("{} {} does not fail", r.method, r.route.as_deref().unwrap_or(&r.path())), l)));
     let _ = name;
     s.push_str(&format!("  const response = await fetch(BASE_URL + {}, {{\n    method: {},\n", expr(&path_parts(r), l), string_lit(&r.method, l)));
     let headers = header_list(r);
@@ -407,10 +454,11 @@ fn request_js(r: &Recorded, runner: &str, name: &str) -> String {
     }
     s.push_str("    redirect: \"manual\",\n  });\n");
     let (fixed, st) = status_check(r);
-    if fixed {
-        s.push_str(&format!("  expect(response.status).toBeLessThan(500); // Glint recorded {st}\n"));
-    } else {
-        s.push_str(&format!("  expect(response.status).toBe({st});\n"));
+    match (fixed, plain) {
+        (true, false) => s.push_str(&format!("  expect(response.status).toBeLessThan(500); // Glint recorded {st}\n")),
+        (false, false) => s.push_str(&format!("  expect(response.status).toBe({st});\n")),
+        (true, true) => s.push_str(&format!("  assert.ok(response.status < 500, \"Glint recorded {st}\");\n")),
+        (false, true) => s.push_str(&format!("  assert.equal(response.status, {st});\n")),
     }
     s.push_str("});\n");
     s
@@ -626,19 +674,20 @@ fn params(source: &str, func: &str, line: u64, l: Lang) -> Option<Vec<String>> {
     Some(out)
 }
 
-fn function_test(e: &Envelope, t: &Target, runner: Option<&str>) -> Result<Generated, String> {
+fn function_test(e: &Envelope, t: &Target, runner: Option<&str>, evidence: &Evidence) -> Result<Generated, String> {
     let lang = lang_of(e, Some(&t.file));
     let root = project_root(&t.file);
-    let default = default_runner(&lang, root.as_deref());
     let runners: Vec<&'static str> = match lang.as_str() {
         "php" => vec!["phpunit", "laravel"],
-        "js" => vec!["jest", "vitest"],
+        "js" => vec!["jest", "vitest", "node", "mocha"],
         _ => vec!["pytest"],
     };
-    let runner = match runner {
+    // A unit test is written in the failing code's language: the first runner of that language.
+    let decided = runner.is_none().then(|| glint_core::detect::runner_for(&evidence.candidates(root.as_deref()), Some(&lang), root.as_deref()));
+    let runner: &str = match runner {
         Some(r) if runners.contains(&r) => r,
         Some(r) => return Err(format!("a unit test of {} code is written for {}, not {r}; a request test can use any runner", lang, runners.join(" or "))),
-        None => default,
+        None => runners.iter().copied().find(|r| decided.as_ref().is_some_and(|d| d.value == *r)).unwrap_or(runners[0]),
     };
     let l = match lang.as_str() {
         "php" => Lang::Php,
@@ -681,10 +730,10 @@ fn function_test(e: &Envelope, t: &Target, runner: Option<&str>) -> Result<Gener
     }
     let (code, filename) = match l {
         Lang::Py => (function_py(t, &file, &head, &args, &secrets, &name), format!("test_{name}_regression.py")),
-        Lang::Js => (function_js(t, &file, &head, &args, &secrets, runner, root.as_deref()), format!("{name}.regression.test.{}", if runner == "vitest" || is_esm(root.as_deref(), &t.file) { "mjs" } else { "js" })),
+        Lang::Js => (function_js(t, &file, &head, &args, &secrets, runner, root.as_deref()), js_filename(&name, runner, runner == "vitest" || is_esm(root.as_deref(), &t.file))),
         Lang::Php => (function_php(t, &file, &head, &args, &secrets, &name, runner), format!("tests/{}RegressionTest.php", pascal(&name))),
     };
-    Ok(Generated { what: "function", runner: runner.to_owned(), runners, filename, code, run: e.run.clone(), event: e.id.clone() })
+    Ok(Generated { what: "function", runner: runner.to_owned(), runners, decided, filename, code, run: e.run.clone(), event: e.id.clone() })
 }
 
 fn arg_lines(args: &[(String, Option<String>, String)], l: Lang, indent: &str) -> Vec<String> {
@@ -738,12 +787,11 @@ fn is_esm(root: Option<&Path>, file: &str) -> bool {
 
 fn function_js(t: &Target, file: &str, head: &[String], args: &[(String, Option<String>, String)], secrets: &[String], runner: &str, root: Option<&Path>) -> String {
     let mut s: String = head.iter().map(|h| format!("// {h}\n")).collect();
-    let path = format!("./{file}");
+    // Mocha's tests live in test/, one folder down from the project root.
+    let path = if runner == "mocha" { format!("../{file}") } else { format!("./{file}") };
     let esm = runner == "vitest" || is_esm(root, &t.file);
     let what = t.class.clone().unwrap_or_else(|| t.func.clone());
-    if runner == "vitest" {
-        s.push_str("import { expect, test } from \"vitest\";\n");
-    }
+    s.push_str(js_imports(runner, esm));
     if esm {
         s.push_str(&format!("import {{ {what} }} from {};\n", string_lit(&path, Lang::Js)));
     } else {
@@ -757,9 +805,14 @@ fn function_js(t: &Target, file: &str, head: &[String], args: &[(String, Option<
         Some(c) => format!("new {c}(/* Glint recorded no constructor arguments: build the instance */).{}", t.func),
         None => t.func.clone(),
     };
-    s.push_str(&format!("\ntest({}, () => {{\n", string_lit(&format!("{} does not throw", t.func), Lang::Js)));
+    let test_fn = if runner == "mocha" { "it" } else { "test" };
+    s.push_str(&format!("\n{test_fn}({}, () => {{\n", string_lit(&format!("{} does not throw", t.func), Lang::Js)));
     let body = if args.is_empty() { format!("{call}()") } else { format!("{call}(\n{}\n    )", arg_lines(args, Lang::Js, "      ").join("\n")) };
-    s.push_str(&format!("  expect(() =>\n    {body},\n  ).not.toThrow();\n}});\n"));
+    if matches!(runner, "node" | "mocha") {
+        s.push_str(&format!("  assert.doesNotThrow(() =>\n    {body},\n  );\n}});\n"));
+    } else {
+        s.push_str(&format!("  expect(() =>\n    {body},\n  ).not.toThrow();\n}});\n"));
+    }
     s
 }
 
@@ -866,16 +919,42 @@ mod tests {
         }))
         .unwrap();
         let r = replay::from_event(&e).unwrap();
-        for runner in ["pytest", "jest", "vitest", "laravel", "phpunit"] {
-            let g = request_test(&r, Some(runner));
+        for runner in ["pytest", "jest", "vitest", "node", "mocha", "laravel", "phpunit"] {
+            let g = request_test(&r, Some(runner), &Evidence::default());
             assert!(!g.code.contains(MARKER), "{runner}: {}", g.code);
             assert!(g.code.contains("js-01RUN"), "{runner}");
             assert!(g.code.contains("PASSWORD") && g.code.contains("AUTHORIZATION"), "{runner}: {}", g.code);
             assert!(!g.code.contains("User-Agent"), "{runner}");
         }
-        let py = request_test(&r, Some("pytest")).code;
+        let py = request_test(&r, Some("pytest"), &Evidence::default()).code;
         assert!(py.contains("\"Authorization\": \"Bearer \" + AUTHORIZATION,"), "{py}");
         assert!(py.contains("BASE_URL + \"/login?next=%2F\""), "{py}");
         assert!(py.contains("assert response.status_code < 500"), "{py}");
+        let node = request_test(&r, Some("node"), &Evidence::default());
+        assert!(node.code.contains("import test from \"node:test\";") && node.code.contains("assert.ok(response.status < 500"), "{}", node.code);
+        assert_eq!(node.filename, "post_login.regression.test.mjs");
+        let mocha = request_test(&r, Some("mocha"), &Evidence::default());
+        assert!(mocha.code.contains("\nit(\"POST /login does not fail\"") && !mocha.code.contains("expect("), "{}", mocha.code);
+        assert!(mocha.filename.starts_with("test/"));
+    }
+
+    #[test]
+    fn without_a_runner_the_project_decides() {
+        let e: Envelope = serde_json::from_value(json!({
+            "v": 1, "id": "01R", "ts": "2026-11-29T10:00:00Z", "run": "php-01RUN", "project": "shop", "kind": "core.measure", "origin": {"lang": "php"},
+            "payload": {"name": "GET /cart → 500", "method": "GET", "url": "http://127.0.0.1:8000/cart", "status": 500}
+        }))
+        .unwrap();
+        let r = replay::from_event(&e).unwrap();
+        // The server is PHP and Glint saw PHPUnit run: a PHPUnit test, and it says why.
+        let ev = Evidence { ev: glint_core::detect::RunnerEvidence { runners: vec!["vitest".into(), "phpunit".into()], commands: vec![] }, ..Evidence::default() };
+        let g = request_test(&r, None, &ev);
+        assert_eq!(g.runner, "phpunit");
+        assert_eq!(g.decided.unwrap().source, glint_core::detect::Source::Recorded);
+        // The project's choice wins for a request test, whatever the server's language.
+        let ev = Evidence { choice: Some("jest".into()), ..Evidence::default() };
+        assert_eq!(request_test(&r, None, &ev).runner, "jest");
+        // An explicit runner is not "decided".
+        assert!(request_test(&r, Some("pytest"), &Evidence::default()).decided.is_none());
     }
 }

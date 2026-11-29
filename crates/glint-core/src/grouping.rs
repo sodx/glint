@@ -213,6 +213,9 @@ pub fn run_kind(r: &RunSummary) -> &'static str {
 pub struct ProjectPrefs {
     pub pinned: bool,
     pub hidden: bool,
+    /// The test runner chosen for this project's regression tests; `None`: Glint decides
+    /// (`detect::runners`).
+    pub runner: Option<String>,
 }
 
 /// One project in the menu.
@@ -551,7 +554,7 @@ mod tests {
         ];
         let mut repo_of = |d: &str| d.starts_with("/src/shop").then(|| "shop".to_owned());
         let problems = vec![("wp-admin".to_owned(), "a".to_owned()), ("blog".to_owned(), "a".to_owned()), ("scratch".into(), "b".into())];
-        let prefs = HashMap::from([("scratch".to_owned(), ProjectPrefs { pinned: true, hidden: false })]);
+        let prefs = HashMap::from([("scratch".to_owned(), ProjectPrefs { pinned: true, hidden: false, runner: None })]);
         let c = catalog(&runs, &problems, &prefs, &mut repo_of);
         let kind = |n: &str| c.get(n).map(|p| p.kind);
         assert_eq!(kind("shop"), Some("repo"));

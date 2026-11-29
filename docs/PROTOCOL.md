@@ -386,9 +386,12 @@ failing test) whose frame in the app's own code recorded values (`frames[].vars`
 calling that function with those values, which fails while it still raises. Parameters come from
 the function's source (Python and JavaScript) or the recorded argument names (PHP); a value that
 is not a literal (an object, a cut value) is left for the reader with what Glint recorded. Every
-test names the Glint run in a comment. The default runner follows the project: `artisan` means
-Laravel, `vitest` in `package.json` means Vitest, otherwise Jest for JavaScript and pytest for
-Python.
+test names the Glint run in a comment. Without `runner=`, the runner is the project's choice
+(`POST /v1/projects/{name}` `{"runner": "vitest"}`, `""` for automatic), else the runner Glint saw
+run its tests, else its files, else its events' language; a unit test always uses a runner of the
+failing code's language. The answer's `decided` says which (`GET /v1/project/defaults?project=`
+returns every decided value: editor, runner, Agents window, docs language, each with `value`,
+`source`, `confidence` and `why`).
 
 Filter expression (shared by `/v1/stream`, `/v1/wait` and MCP): `kind:sql.* level>=warn project:shop-api "free text"`.
 
