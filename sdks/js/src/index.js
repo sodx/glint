@@ -84,7 +84,9 @@ function isEnabled() {
   const v = (env("GLINT_ENABLED") || "").toLowerCase();
   if (v === "0" || v === "false" || v === "off") return false;
   if (v === "1" || v === "true" || v === "on") return true;
-  return env("NODE_ENV") !== "production";
+  // Off by default when any of these names production: the same names and values in every SDK
+  // (spec/conformance/README.md, rule 6), plus NODE_ENV.
+  return !["NODE_ENV", "APP_ENV", "ENV", "ENVIRONMENT"].some((k) => ["production", "prod", "live"].includes((env(k) || "").trim().toLowerCase()));
 }
 
 // ---------------------------------------------------------------- ids

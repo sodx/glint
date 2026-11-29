@@ -506,3 +506,46 @@ fn react_native_module_reports_what_an_app_does() {
     let out = Command::new("node").arg("sdks/js/test/react-native.mjs").current_dir(&root).env_remove("NODE_OPTIONS").output().unwrap();
     assert!(out.status.success(), "{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
 }
+
+/// Every SDK is off by default in production by the same rule (spec/conformance/README.md, rule
+/// 7): `production`, `prod` or `live` in `APP_ENV`, `ENV` or `ENVIRONMENT`, any case, plus the
+/// ecosystem's own variables; `GLINT_ENABLED` wins either way.
+#[test]
+fn every_sdk_is_off_in_production_by_the_same_rule() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
+    let js = format!("import {{ enabled }} from 'file://{}'; console.log(enabled())", root.join("sdks/js/src/index.js").display());
+    let py = format!("import sys; sys.path.insert(0, {:?}); import _config; print(str(_config._enabled_from_env()).lower())", root.join("sdks/python/glint").display().to_string());
+    let php = format!(
+        "require {:?}; $m = new ReflectionMethod('Glint\\\\Transport', 'enabledFromEnv'); $m->setAccessible(true); echo $m->invoke(null) ? 'true' : 'false';",
+        root.join("sdks/php/src/Transport.php").display().to_string()
+    );
+    let sdks: [(&str, Vec<&str>, &str); 3] = [("node", vec!["--input-type=module", "-e"], js.as_str()), ("python3", vec!["-s", "-c"], py.as_str()), ("php", vec!["-n", "-r"], php.as_str())];
+    let vars = ["GLINT_ENABLED", "APP_ENV", "ENV", "ENVIRONMENT", "NODE_ENV", "PYTHON_ENV", "DJANGO_ENV", "FLASK_ENV", "NODE_OPTIONS"];
+    let cases: &[(&[(&str, &str)], bool)] = &[
+        (&[], true),
+        (&[("APP_ENV", "production")], false),
+        (&[("APP_ENV", "prod")], false),
+        (&[("ENV", " Live ")], false),
+        (&[("ENVIRONMENT", "PRODUCTION")], false),
+        (&[("APP_ENV", "staging")], true),
+        (&[("APP_ENV", "prod"), ("GLINT_ENABLED", "1")], true),
+        (&[("GLINT_ENABLED", "0")], false),
+    ];
+    for (runtime, args, code) in &sdks {
+        if !has(runtime) {
+            eprintln!("skipping {runtime}: not installed");
+            continue;
+        }
+        for (env, want) in cases {
+            let mut cmd = Command::new(runtime);
+            cmd.args(args).arg(code);
+            for v in vars {
+                cmd.env_remove(v);
+            }
+            cmd.envs(env.iter().copied());
+            let out = cmd.output().unwrap();
+            let got = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+            assert_eq!(got, want.to_string(), "{runtime} with {env:?}: {}", String::from_utf8_lossy(&out.stderr));
+        }
+    }
+}

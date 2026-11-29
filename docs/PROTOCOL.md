@@ -412,7 +412,8 @@ A client is conformant when it:
 4. Sets `origin.lang`, `origin.sdk`, and a stable `run` per process (or per request in frameworks).
 5. Serialises non-JSON values faithfully: cyclic refs as `{"$ref": "..."}`, binary as base64 with
    `{"$bin": ...}`, special floats as strings, and depth or size limits with `{"$truncated": true}`.
-6. Is disabled by default in production (`GLINT_ENABLED` / framework env check).
+6. Is disabled by default in production (`GLINT_ENABLED`, then `production`, `prod` or `live` in
+   `APP_ENV`, `ENV`, `ENVIRONMENT` or the ecosystem's own variable; spec/conformance/README.md).
 7. Passes `glint conformance -- <command running its conformance program>`: every scenario in
    `spec/conformance/scenarios.json`, plus the unreachable-server and `GLINT_ENABLED=0` runs.
    The SDK surface and exact rules are in `spec/conformance/README.md`.

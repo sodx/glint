@@ -456,7 +456,14 @@ final class Transport
         if (in_array($v, ['1', 'true', 'on'], true)) {
             return true;
         }
-        return trim((string) self::env('APP_ENV')) !== 'production';
+        // Off by default when any of these names production: the same names and values in every
+        // SDK (spec/conformance/README.md, rule 6).
+        foreach (['APP_ENV', 'ENV', 'ENVIRONMENT'] as $k) {
+            if (in_array(strtolower(trim((string) self::env($k))), ['production', 'prod', 'live'], true)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** One POST of a JSON array to /v1/events. False when Glint is unreachable or answers 5xx. */
