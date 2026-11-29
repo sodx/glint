@@ -430,6 +430,9 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 .sib:hover { background: var(--hover); color: var(--text); }
 .sib:active { transform: var(--press); }
 .searching .sibs { display: none; }
+.run-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin: calc(-1 * var(--sp-1)) 0 var(--sp-3); }
+.run-actions[hidden] { display: none; }
+.run-actions .sel { font-size: var(--fs-3); }
 /* Narrow column: the run's siblings and its compare action take their own line under the run switch,
    so they never run under the search control. */
 @media (max-width: 639px) { .run-head { flex-wrap: wrap; row-gap: var(--sp-1); } .sibs { order: 3; flex: 0 0 100%; overflow-x: auto; scrollbar-width: none; } }
@@ -1190,6 +1193,7 @@ ol.gal-list { margin: 0; }
     <span class="stale-note" id="staleNote"></span>
     <div class="menu runs" id="runMenu" role="menu" aria-label="Runs"></div>
   </div>
+  <div class="run-actions" id="runActions" role="group" aria-label="Run actions" hidden></div>
   <div class="tests-note" id="testNote" role="note" aria-label="Expected in tests" hidden></div>
   <div class="run-diff" id="runDiff" role="region" aria-label="Compared with the last passing run" hidden></div>
   <p class="cap" id="cap" role="status" hidden></p>
@@ -1387,13 +1391,13 @@ glint junit build/test-results/test/*.xml</code><button class="cc" data-cc aria-
 <p>It waits for a file the app creates later and starts over after rotation. Only error lines count: an upper-case <code>FAIL</code>, a failure count above zero or an error word, never a line that says <code>error: null</code>, <code>0 errors</code> or ok. For other formats, <code>--error-pattern</code> and <code>--ok-pattern</code> decide. A Node app that prints failures with <code>console.log</code>: set <code>GLINT_LOG_PATTERN</code> to a regex, and matching lines count too. Handled errors stay out of the status line; Glint keeps no info or debug lines.</p>
 </section><section id="d-replay">
 <h2>Replay a request, and a test from it</h2>
-<p>Every request a framework served (Laravel, Django, Flask, FastAPI, Express, Next.js, a <code>node:http</code> server, WordPress, or an OpenTelemetry server span) keeps its method, URL, headers and body, the body up to 64 KB and without multipart uploads. Secrets are redacted before storing, like everywhere else. Open the request at the top of its run:</p>
+<p>Every request a framework served (Laravel, Django, Flask, FastAPI, Express, Next.js, a <code>node:http</code> server, WordPress, or an OpenTelemetry server span) keeps its method, URL, headers and body, the body up to 64 KB and without multipart uploads. Secrets are redacted before storing, like everywhere else. A request run's actions sit in one row under its title, and act on the whole request:</p>
 <ul>
 <li><b>Copy as curl</b> gives it as a command. A redacted value is a shell variable, so the command stops with <code>redacted by Glint, set PASSWORD</code> until you export it.</li>
 <li><b>Replay</b> sends it again and shows the answer as a new run, listed under the original with its status. Glint asks for each redacted value first (it goes to the app in that request only and is not stored) and asks before sending anything but GET, HEAD or OPTIONS again.</li>
 <li><b>Copy as test</b> gives a regression test that sends the recorded request and fails while the app still answers 5xx: pytest with <code>requests</code>, Jest or Vitest with <code>fetch</code>, or PHPUnit, with Laravel's HTTP test helpers in a Laravel app. The runner follows the project; the menu next to the button picks another. <code>APP_URL</code> points the test at another address.</li>
 </ul>
-<p>On an exception whose frame recorded its values, <b>Copy as test</b> gives a unit test that calls that function with them and fails while it still raises. A value that is not a literal, such as an object, is left for you to build, with what Glint recorded next to it.</p>
+<p><b>Copy for agent</b> copies a failed run's failure with its stack and run id, for a coding agent. On a failed run that is not a request, <b>Copy as test</b> gives a unit test that calls the failing function with the values its frame recorded, and fails while it still raises. A value that is not a literal, such as an object, is left for you to build, with what Glint recorded next to it.</p>
 <p>Replay goes only to this machine: <code>localhost</code>, <code>*.localhost</code>, <code>127.0.0.1</code>, <code>::1</code>, <code>0.0.0.0</code> or <code>host.docker.internal</code>, read from the recorded URL with no DNS lookup, and only over <code>http://</code>. Glint never writes a test into your project; you paste it where it belongs. Each test names the Glint run it came from, and reads redacted values from the environment.</p>
 <p>A coding agent gets the same through MCP: <code>glint_runs run=&lt;run&gt; action=curl</code> or <code>action=replay</code>, and <code>glint_last_error action=test</code>. The rules are in <code>docs/PROTOCOL.md</code> §7.3.</p>
 </section><section id="d-wp">
@@ -1580,7 +1584,7 @@ export OTEL_SERVICE_NAME=shop</code><button class="cc" data-cc aria-label="Copy"
 });</code></pre>
 </section><section id="d-diff">
 <h2>Compare with the last good run</h2>
-<p>A failed run has <b>Compare with last good run</b> in its run head, and each problem has <b>Compare</b>. Glint finds the newest run of the same thing that passed in this project and lists what differed, most telling first: values sent with <code>glint()</code> (by label and line), SQL statements with their bindings, row counts and errors, outgoing HTTP calls and their status, log lines seen in only one of the two, timings that changed three times or more, and the values the failing frame held. Steps the passing run took after the failed one stopped are counted, not listed.</p>
+<p>A failed run has <b>Compare with last good run</b> in its action row under the title, and each problem has <b>Compare</b>. Glint finds the newest run of the same thing that passed in this project and lists what differed, most telling first: values sent with <code>glint()</code> (by label and line), SQL statements with their bindings, row counts and errors, outgoing HTTP calls and their status, log lines seen in only one of the two, timings that changed three times or more, and the values the failing frame held. Steps the passing run took after the failed one stopped are counted, not listed.</p>
 <table class="ref">
 <tr><td>request</td><td>same method and route; ids in the path are blanked (<code>/orders/771</code> and <code>/orders/9</code> are one route), the query string is left out</td></tr>
 <tr><td>test run</td><td>same runner; a run with the same number of tests comes first</td></tr>
@@ -1758,7 +1762,7 @@ const S = {
   fail: null, fails: [], seen: null, ack: new Set(store.get("ack", [])), pauses: [], answered: [],
   answering: null, pauseEv: new Map(), pval: new Map(), moreOpen: false, cameFrom: null, obOpen: {},
   editor: null, editors: [], replay: new Map(), testRunner: store.get("testRunner", ""),
-  testsFor: new Map(), expectedProblems: [], testRuns: [], expOpen: false, findings: [], findOpen: false, diff: null, upd: null, version: "",
+  testsFor: new Map(), expectedProblems: [], testRuns: [], groupOpen: {}, findings: [], diff: null, upd: null, version: "",
   offline: false, offlineSince: null, offlineWhy: "", loaded: false,
   gen: 0, switching: null, switchSlow: false, scope: "run", hits: null,
   view: store.get("view", "runs"), problems: null, pmOpen: {}, extraRun: null,
@@ -2334,7 +2338,7 @@ function pane(e) {
       const sent = frames.find(f => !f.vendor && f.snippet), first = frames.findIndex(f => !f.vendor && isAbs(f.file));
       const [stack, moreStack] = longText(e, "stack", p.stacktrace);
       // Copy for agent sits at the top, next to the full class name when the row shortened it.
-      const head = `<div class="pane-actions exc-head">${p.class && shortClass(p.class) !== p.class ? `<span class="exc-class">${esc(p.class)}</span>` : ""}<span class="pane-actions">${testable(e) ? `<button class="btn" data-act="copytest" data-id="${esc(e.id)}" title="A regression test that calls the failing function with the values Glint recorded">Copy as test</button>${runnerSelect(e.id)}` : ""}<button class="btn" data-act="copyexc" data-id="${esc(e.id)}">Copy for agent</button></span></div>`;
+      const head = p.class && shortClass(p.class) !== p.class ? `<div class="pane-actions exc-head"><span class="exc-class">${esc(p.class)}</span></div>` : "";
       h = head + (sent ? snippet(sent) : first >= 0 ? srcSlot(e, first) : "") + (frames.length ? frameList(frames, e) : p.stacktrace ? `<div class="code">${esc(stack)}</div>${moreStack}` : "") + h;
       if (p.test) {
         const tv = v => typeof v === "string" ? v : JSON.stringify(v);
@@ -2533,7 +2537,7 @@ function runHead() {
   const r = S.runs.find(x => x.run === S.run);
   $("runHead").hidden = !r;
   testNote(r);
-  if (!r) return;
+  if (!r) { $("runActions").hidden = true; return; }
   // Only part of a big run is loaded: the counts are the stored ones then.
   const loadedErrs = S.entries.filter(e => rowLevel(e) === "error" && !e.meta?.expected).length;
   const errs = S.moreEvents ? Math.max(r.errors, loadedErrs) : loadedErrs, n = S.moreEvents ? Math.max(r.events, S.entries.length) : S.entries.length;
@@ -2541,7 +2545,8 @@ function runHead() {
   // Events from a linked git worktree carry origin.worktree / origin.branch (see project.rs).
   const wo = S.entries.find(e => e.origin && (e.origin.branch || e.origin.worktree))?.origin;
   const wt = wo ? `<span class="wt" title="Git worktree ${esc(wo.worktree || "")}">${esc(wo.branch || wo.worktree)}</span> · ` : "";
-  $("runSibs").innerHTML = runSibs(r) + diffBtn(r);
+  $("runSibs").innerHTML = runSibs(r);
+  drawRunActions(r);
   drawDiff(r);
   $("runSwitch").innerHTML = `<span class="title">${mark(runMark(S.runInfo.get(r.run) || r))}${esc(runTitle(r.run))}</span><span class="meta">${wt}${n.toLocaleString()} event${n === 1 ? "" : "s"}${errs ? " · " + errs + " error" + (errs > 1 ? "s" : "") : ""}${exp} · ${rel(r.last)}</span><svg class="i"><use href="#i-down"/></svg>`;
   const rm = $("runMenu"); // an open menu keeps its order under the pointer
@@ -2561,10 +2566,32 @@ function runHead() {
 }
 /* Compare with the last passing run of the same request, test or script (GET /v1/runs/diff):
    offered on a failed run; the answer is a small two-column table under the run head. */
+/* The run's actions, each once, in one row under the run switch and only what applies to this run.
+   Most used first: Copy for agent, Compare, Copy as test, Replay, Copy as curl. */
+function drawRunActions(r) {
+  const bar = $("runActions"), root = S.entries.find(isRequest);
+  if (root && !S.replay.has(r.run)) loadReplay(r.run, r.project);
+  const info = root ? S.replay.get(r.run)?.info : null;
+  const bad = S.entries.filter(e => rowLevel(e) === "error" && !e.meta?.expected);
+  const exc = [...bad].reverse().find(e => e.kind === "core.exception") || bad[bad.length - 1] || null;
+  const failed = !!exc || r.errors > 0;
+  const acts = [];
+  if (exc) acts.push(`<button class="link" data-act="copyexc" data-id="${esc(exc.id)}" title="The failure with its stack and run, for a coding agent">Copy for agent</button>`);
+  acts.push(diffBtn(r));
+  if (failed && (root || (exc && testable(exc))))
+    acts.push(`<button class="link" data-act="copytest"${root ? ` data-run="${esc(r.run)}"` : ` data-id="${esc(exc.id)}"`} title="A regression test for this failure">Copy as test</button>${runnerSelect(root ? r.run : exc.id)}`);
+  if (root) {
+    acts.push(`<button class="link" data-act="replay" data-run="${esc(r.run)}"${info && !info.replayable ? ` disabled title="${esc(info.why_not || "")}"` : ` title="Send it again to this machine; the answer becomes a new run"`}>Replay</button>`);
+    acts.push(`<button class="link" data-act="curl" data-run="${esc(r.run)}">Copy as curl</button>`);
+  }
+  const html = acts.filter(Boolean).join("");
+  bar.innerHTML = html;
+  bar.hidden = !html;
+}
 function diffBtn(r) {
   if (!r.errors) return "";
   const open = S.diff?.run === r.run;
-  return `<button class="sib" data-act="${open ? "diff-close" : "diff-open"}" aria-expanded="${open}" aria-controls="runDiff" title="What this run did differently from the last run of the same thing that passed">${icon("compare")}<span>Compare<span class="sib-more"> with last good run</span></span></button>`;
+  return `<button class="link" data-act="${open ? "diff-close" : "diff-open"}" aria-expanded="${open}" aria-controls="runDiff" title="What this run did differently from the last run of the same thing that passed">${icon("compare")}Compare with last good run</button>`;
 }
 async function openDiff(run) {
   S.diff = { run, data: undefined };
@@ -2849,7 +2876,7 @@ function enterView(v, focus) {
 }
 /* Sticks to the top while a long page scrolls: then it gets a background of its own. */
 new IntersectionObserver(([en]) => $("sections").classList.toggle("stuck", en.intersectionRatio < 1 && en.boundingClientRect.top < 1), { threshold: [1] }).observe($("sections"));
-$("problemsView").addEventListener("toggle", e => { if (e.target.classList?.contains("findings")) S.findOpen = e.target.open; else if (e.target.classList?.contains("exp-probs")) S.expOpen = e.target.open; }, true);
+$("problemsView").addEventListener("toggle", e => { const g = e.target.dataset?.group; if (g) S.groupOpen[g] = e.target.open; }, true);
 $("sections").addEventListener("click", ev => {
   const a = ev.target.closest("[data-sec]");
   if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return;
@@ -2904,23 +2931,32 @@ function probRow(p, expected = false) {
     + `<span class="acts">${expected ? "" : `<button class="link" data-act="prob-diff" data-diff-run="${esc(p.last_run)}" aria-label="Compare the latest with the last good run: ${esc(clip(p.title, 80))}" title="What its run did differently from the last passing run of the same thing">Compare</button>`}<button class="link" data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}">Open latest</button></span></li>`;
 }
 let probKey = "";
+/* One shape for every folded group under the failures: a summary (count and what the rows are, with
+   how many are new), the rows, and a footer that says where they come from. An empty group is not drawn. */
+function probGroup(name, rows, n, summary, foot) {
+  if (!n) return "";
+  const nNew = rows.filter(p => p.new).length;
+  return `<details class="prob-group" data-group="${name}"${S.groupOpen[name] ? " open" : ""}><summary>${summary}${nNew ? ` <span class="tag-new">${nNew} new</span>` : ""}</summary>`
+    + `<ol>${rows.map(p => probRow(p, name === "expected")).join("")}</ol><p class="view-foot">${foot}</p></details>`;
+}
 function drawProblems() {
-  const list = S.problems || [], el = $("problemsView");
+  const all = S.problems || [], list = all.filter(p => !p.handled), handled = all.filter(p => p.handled), el = $("problemsView");
   const exp = S.expectedProblems || [];
   const fnd = S.findings || [];
-  const key = JSON.stringify([S.project, list.map(p => [p.signature, p.count, p.last]), exp.map(p => [p.signature, p.count, p.new]), S.expOpen, fnd.map(f => [f.kind, f.title, f.last]), S.findOpen]);
+  const key = JSON.stringify([S.project, all.map(p => [p.signature, p.count, p.last, p.handled]), exp.map(p => [p.signature, p.count, p.new]), S.groupOpen, fnd.map(f => [f.kind, f.title, f.last])]);
   if (key === probKey && el.children.length) return;
   probKey = key;
   const sum = `<div class="view-bar"><p class="view-sum">${list.length ? `<b>${plural(list.length, "problem")}</b> in ${esc(S.project)}` : `No problems in ${esc(S.project)}`} · last 7 days</p></div>`;
-  const nNew = exp.filter(p => p.new).length;
-  const expHtml = exp.length ? `<details class="exp-probs" data-act="exp-toggle"${S.expOpen ? " open" : ""}><summary>${plural(exp.reduce((n, p) => n + p.count, 0), "failure")} expected in passing test runs${nNew ? ` <span class="tag-new">${nNew} new</span>` : ""}</summary>`
-    + `<ol>${exp.map(p => probRow(p, true)).join("")}</ol><p class="view-foot">Recorded while a test command passed: a mock answering an error, a stub that throws on purpose. They stay out of the status line and the list above. New: no earlier passing run had it, so look once; the test may be checking the wrong thing.</p></details>` : "";
   const FIND = { n_plus_one: "N+1 queries", slow_sql: "Slow SQL", slower: "Slower than usual", flaky: "Flaky" };
   const fRow = f => `<li class="prob">${icon("finding")}<div><span class="t">${esc(f.title)}</span><span class="m">${FIND[f.kind] || esc(f.kind)} · ${esc(f.detail)} · seen ${agoSpan(f.last)}</span></div>`
     + (f.id ? `<span class="acts"><button class="link" data-act="prob-open" data-id="${esc(f.id)}" aria-label="Open: ${esc(clip(f.title, 80))}">Open</button></span>` : "") + `</li>`;
-  const findHtml = fnd.length ? `<details class="exp-probs findings"${S.findOpen ? " open" : ""}><summary>${plural(fnd.length, "finding")}: nothing failed, worth a look</summary>`
-    + `<ol>${fnd.map(fRow).join("")}</ol><p class="view-foot">From what Glint already recorded in the last 7 days: the same query run once per row (N+1), a statement or a run much slower than its usual time, and a test or request that both passed and failed with no code change in between. Thresholds are cautious on purpose; these never reach the status line.</p></details>` : "";
-  el.innerHTML = sum + (list.length ? `<ol>${list.map(p => probRow(p)).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`) + expHtml + findHtml
+  const groups = probGroup("handled", handled, handled.length, `${plural(handled.length, "handled error")}`,
+      "Errors a program caught and logged, so it did not crash. They are failures like any other, grouped here, and stay out of the status line.")
+    + probGroup("expected", exp, exp.length, `${exp.length.toLocaleString()} expected in tests`,
+      "Recorded while a test command passed: a mock answering an error, a stub that throws on purpose. They stay out of the status line and the list above. New: no earlier passing run had it, so look once; the test may be checking the wrong thing.")
+    + (fnd.length ? `<details class="prob-group" data-group="findings"${S.groupOpen.findings ? " open" : ""}><summary>${plural(fnd.length, "finding")}</summary>`
+      + `<ol>${fnd.map(fRow).join("")}</ol><p class="view-foot">Nothing failed, but worth a look. From what Glint already recorded in the last 7 days: the same query run once per row (N+1), a statement or a run much slower than its usual time, and a test or request that both passed and failed with no code change in between. Thresholds are cautious on purpose; these never reach the status line.</p></details>` : "");
+  el.innerHTML = sum + (list.length ? `<ol>${list.map(p => probRow(p)).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`) + groups
     + `<p class="view-foot">Failures with the same signature are one problem: an exception's class and the line of your code it came from, or a message with its numbers left out, and where it was reported. Agents' own tool errors are not counted, and inline code run here (a heredoc, <code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is under Elsewhere, in inline code.</p>`;
 }
 
@@ -3410,6 +3446,7 @@ async function loadRun() {
     const r = known || { run, project: S.project, first: events[0].ts, last: events[events.length - 1].ts, events: events.length, errors, last_id: events[events.length - 1].id };
     S.runInfo.set(run, r); S.runs = [...S.runs, r];
   }
+  const rr = S.runs.find(x => x.run === run); if (rr && S.run === run) drawRunActions(rr); // the events are in now
   loadReads();
 }
 /* The page of events before the oldest one loaded. */
@@ -3594,10 +3631,7 @@ function reqBox(e) {
   const p = e.payload, st = S.replay.get(e.run);
   if (!st) loadReplay(e.run, e.project);
   const info = st?.info, form = st?.form;
-  let h = `<div class="req-box" data-req="${esc(e.id)}" data-run="${esc(e.run)}"><div class="req-line">${esc(p.method)} ${esc(p.url)}</div>`
-    + `<div class="pane-actions"><button class="btn" data-act="curl" data-run="${esc(e.run)}">Copy as curl</button>`
-    + `<button class="btn" data-act="replay" data-run="${esc(e.run)}"${info && !info.replayable ? ` disabled title="${esc(info.why_not || "")}"` : ` title="Send it again to this machine; the answer becomes a new run"`}>Replay</button>`
-    + `<button class="btn" data-act="copytest" data-run="${esc(e.run)}">Copy as test</button>${runnerSelect(e.run)}</div>`;
+  let h = `<div class="req-box" data-req="${esc(e.id)}" data-run="${esc(e.run)}"><div class="req-line">${esc(p.method)} ${esc(p.url)}</div>`;
   h += replayOf(e);
   if (info && !info.replayable && info.why_not) h += `<p class="redacted-note">${esc(info.why_not)}</p>`;
   if (info?.body_note) h += `<p class="redacted-note">The recorded body is not complete (${esc(info.body_note)}).</p>`;
@@ -3616,6 +3650,7 @@ async function loadReplay(run, project) {
   S.replay.set(run, { info: null });
   try { S.replay.set(run, { ...S.replay.get(run), info: await api(`/v1/replay?run=${encodeURIComponent(run)}&project=${encodeURIComponent(project || "")}`) }); } catch { S.replay.set(run, { info: { replayable: false, replays: [], fill: [] } }); }
   redrawReq(run);
+  const rr = S.runs.find(x => x.run === run); if (rr && S.run === run) drawRunActions(rr);
 }
 /* The request box redraws in place, like a source snippet: the rest of the run stays as it is. */
 function redrawReq(run, focus) {
@@ -3787,7 +3822,7 @@ document.addEventListener("click", ev => {
     document.querySelector(`[data-id="${CSS.escape(id)}"] .row`)?.focus(); return;
   }
   if (act === "diff-open") return openDiff(S.run);
-  if (act === "diff-close") { S.diff = null; render(); return $("runSibs").querySelector('[data-act="diff-open"]')?.focus(); }
+  if (act === "diff-close") { S.diff = null; render(); return $("runActions").querySelector('[data-act="diff-open"]')?.focus(); }
   if (act === "prob-diff") { const run = b.dataset.diffRun; toRuns(); return goRun(run).then(() => openDiff(run)); }
   if (act === "prob-open") { toRuns(); return api(`/v1/events/${encodeURIComponent(b.dataset.id)}`).then(e => openEvent(e)).catch(err => toast(`Could not open it: ${err.message}`)); }
   if (b.dataset.pact) return projAction(b);

@@ -411,13 +411,13 @@ def sections():
 """))
     s.append(("d-replay", "Replay and tests", f"""
 <h2>Replay a request, and a test from it</h2>
-<p>Every request a framework served (Laravel, Django, Flask, FastAPI, Express, Next.js, a <code>node:http</code> server, WordPress, or an OpenTelemetry server span) keeps its method, URL, headers and body, the body up to 64 KB and without multipart uploads. Secrets are redacted before storing, like everywhere else. Open the request at the top of its run:</p>
+<p>Every request a framework served (Laravel, Django, Flask, FastAPI, Express, Next.js, a <code>node:http</code> server, WordPress, or an OpenTelemetry server span) keeps its method, URL, headers and body, the body up to 64 KB and without multipart uploads. Secrets are redacted before storing, like everywhere else. A request run's actions sit in one row under its title, and act on the whole request:</p>
 <ul>
 <li><b>Copy as curl</b> gives it as a command. A redacted value is a shell variable, so the command stops with <code>redacted by Glint, set PASSWORD</code> until you export it.</li>
 <li><b>Replay</b> sends it again and shows the answer as a new run, listed under the original with its status. Glint asks for each redacted value first (it goes to the app in that request only and is not stored) and asks before sending anything but GET, HEAD or OPTIONS again.</li>
 <li><b>Copy as test</b> gives a regression test that sends the recorded request and fails while the app still answers 5xx: pytest with <code>requests</code>, Jest or Vitest with <code>fetch</code>, or PHPUnit, with Laravel's HTTP test helpers in a Laravel app. The runner follows the project; the menu next to the button picks another. <code>APP_URL</code> points the test at another address.</li>
 </ul>
-<p>On an exception whose frame recorded its values, <b>Copy as test</b> gives a unit test that calls that function with them and fails while it still raises. A value that is not a literal, such as an object, is left for you to build, with what Glint recorded next to it.</p>
+<p><b>Copy for agent</b> copies a failed run's failure with its stack and run id, for a coding agent. On a failed run that is not a request, <b>Copy as test</b> gives a unit test that calls the failing function with the values its frame recorded, and fails while it still raises. A value that is not a literal, such as an object, is left for you to build, with what Glint recorded next to it.</p>
 <p>Replay goes only to this machine: <code>localhost</code>, <code>*.localhost</code>, <code>127.0.0.1</code>, <code>::1</code>, <code>0.0.0.0</code> or <code>host.docker.internal</code>, read from the recorded URL with no DNS lookup, and only over <code>http://</code>. Glint never writes a test into your project; you paste it where it belongs. Each test names the Glint run it came from, and reads redacted values from the environment.</p>
 <p>A coding agent gets the same through MCP: <code>glint_runs run=&lt;run&gt; action=curl</code> or <code>action=replay</code>, and <code>glint_last_error action=test</code>. The rules are in <code>docs/PROTOCOL.md</code> §7.3.</p>
 """))
@@ -617,7 +617,7 @@ export OTEL_SERVICE_NAME=shop""")}
 """))
     s.append(("d-diff", "Compare and findings", f"""
 <h2>Compare with the last good run</h2>
-<p>A failed run has <b>Compare with last good run</b> in its run head, and each problem has <b>Compare</b>. Glint finds the newest run of the same thing that passed in this project and lists what differed, most telling first: values sent with <code>glint()</code> (by label and line), SQL statements with their bindings, row counts and errors, outgoing HTTP calls and their status, log lines seen in only one of the two, timings that changed three times or more, and the values the failing frame held. Steps the passing run took after the failed one stopped are counted, not listed.</p>
+<p>A failed run has <b>Compare with last good run</b> in its action row under the title, and each problem has <b>Compare</b>. Glint finds the newest run of the same thing that passed in this project and lists what differed, most telling first: values sent with <code>glint()</code> (by label and line), SQL statements with their bindings, row counts and errors, outgoing HTTP calls and their status, log lines seen in only one of the two, timings that changed three times or more, and the values the failing frame held. Steps the passing run took after the failed one stopped are counted, not listed.</p>
 <table class="ref">
 <tr><td>request</td><td>same method and route; ids in the path are blanked (<code>/orders/771</code> and <code>/orders/9</code> are one route), the query string is left out</td></tr>
 <tr><td>test run</td><td>same runner; a run with the same number of tests comes first</td></tr>
