@@ -128,8 +128,17 @@ async fn bad_bodies_hosts_and_origins_are_refused() {
 async fn serves_ui_and_info() {
     let addr = start().await;
     let http = client();
-    let page = http.get(format!("http://{addr}/")).send().await.unwrap().text().await.unwrap();
+    let res = http.get(format!("http://{addr}/")).send().await.unwrap();
+    let csp = res.headers()["content-security-policy"].to_str().unwrap().to_owned();
+    let page = res.text().await.unwrap();
     assert!(page.contains("<title>Glint</title>"));
+    // Only the page's own scripts run: each carries this response's nonce, and nothing else may.
+    let nonce = csp.split("'nonce-").nth(1).and_then(|s| s.split('\'').next()).unwrap();
+    assert_eq!(nonce.len(), 32);
+    assert!(!page.contains("<script>"));
+    assert_eq!(page.matches(&format!("<script nonce=\"{nonce}\">")).count(), 2);
+    assert!(csp.contains(&format!("ws://{addr}")), "{csp}");
+    assert!(!csp.contains("unsafe-inline';") || csp.contains("script-src 'nonce-"), "{csp}");
     let info: Value = http.get(format!("http://{addr}/v1/info")).send().await.unwrap().json().await.unwrap();
     assert_eq!(info["protocol"][0], 1);
 }

@@ -139,7 +139,7 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 }
 
 /// 128 random bits as hex, from the operating system.
-fn new_token() -> String {
+pub(crate) fn new_token() -> String {
     let mut bytes = [0u8; 16];
     let filled = std::fs::File::open("/dev/urandom").and_then(|mut f| std::io::Read::read_exact(&mut f, &mut bytes)).is_ok();
     if !filled {
