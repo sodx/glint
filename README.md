@@ -144,7 +144,7 @@ The logos are trademarks of their owners and only name what Glint works with.
 
 ## Coding agents
 
-<img alt="The Agents view: tool calls by Claude Code and Cursor, which tools they used, and how soon a failure reached them" src="docs/assets/agents.png">
+<img alt="The Agents view: tool calls by Claude Code, Codex, Cursor and Gemini CLI, and which Glint tools they used" src="docs/assets/agents.png">
 
 Setup registers Glint with the agents it finds. When a command fails, Claude Code, Codex, Gemini
 CLI and Cursor get the error,

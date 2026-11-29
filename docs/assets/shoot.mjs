@@ -57,8 +57,9 @@ async function open(url, { width = 1280, height = 800, dark = true } = {}) {
   await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] });
   await cdp("Page.navigate", { url });
   await sleep(2500);
-  // The key hints at the bottom are for people at the keyboard, not for a picture.
-  await js(`(() => { const s = document.createElement("style"); s.textContent = ".keys { display: none !important; }"; document.head.append(s); return document.fonts.ready.then(() => true); })()`);
+  // The key hints at the bottom are for people at the keyboard, and the "not set up" line is about
+  // the Mac that takes the pictures: neither belongs in one.
+  await js(`(() => { const s = document.createElement("style"); s.textContent = ".keys, .setup-note { display: none !important; }"; document.head.append(s); return document.fonts.ready.then(() => true); })()`);
 }
 async function capture(file) {
   await sleep(700);

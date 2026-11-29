@@ -537,6 +537,13 @@ svg.i.fi { width: var(--icon-sm); height: var(--icon-sm); stroke-width: 2; color
 .tag-new { display: inline-block; margin-right: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); text-transform: uppercase; vertical-align: middle; }
 .tests-note { margin: 0 0 var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .tests-note[hidden] { display: none; }
+/* This Mac is not set up while events already arrive (a daemon started by hand, tests sending):
+   one quiet line above every section, until it is set up or put off for a week. */
+.setup-note { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); margin: var(--sp-3) 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-4); color: var(--text); }
+.setup-note[hidden] { display: none; }
+.setup-note .i { color: var(--faint); flex: none; }
+.setup-note .t { flex: 1 1 18rem; min-width: 0; }
+.setup-note .t .m { color: var(--muted); }
 .tests-note ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; }
 .tests-note li { display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-1) 0; font-size: var(--fs-4); color: var(--text); }
 .tests-note li .m { color: var(--muted); font-size: var(--fs-3); }
@@ -1234,6 +1241,7 @@ ol.gal-list { margin: 0; }
     <span class="sec-page" id="secPage" hidden><span class="sec-name" id="secPageName" aria-current="page"></span><button class="icon-btn sec-x" id="secClose" data-act="page-close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></span>
   </nav>
 
+  <div class="setup-note" id="setupNote" role="note" aria-label="This Mac is not set up" hidden></div>
   <section class="view" id="runsView" aria-label="Runs" hidden>
   <div class="run-head" id="runHead">
     <button class="run-switch" id="runSwitch" aria-haspopup="menu" aria-expanded="false" aria-controls="runMenu"></button>
@@ -1326,7 +1334,7 @@ ol.gal-list { margin: 0; }
 <h1>Glint shows what your programs did</h1>
 <p class="lead">Values, logs, SQL, exceptions, timings and LLM calls from PHP, Python, Node and the browser arrive here as they happen, grouped by project and run. Your coding agent reads the same events.</p>
 <h2>Install once</h2>
-<p>Open the Glint app and click <b>Set up this Mac</b> (on the first screen, or in Settings under This Mac). The same from a terminal:</p>
+<p>On the first launch Glint asks whether to set up this Mac: click <b>Set up</b>. Later, click <b>Set up this Mac</b> in the line above the sections, on the first screen, or in Settings under This Mac. Then open a new terminal window and start a new agent session. Updates refresh what setup installed by themselves. The same from a terminal:</p>
 <pre class="code cmd"><code data-lang="bash">/Applications/Glint.app/Contents/Resources/bin/glint install</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <p>This starts <code>glintd</code> at login, makes <code>glint()</code> a global in every PHP, Python and Node program, reports their uncaught errors, and tells the coding agents it finds (Claude Code, Cursor, VS Code, Windsurf, Gemini CLI, Codex) about Glint. Open a new terminal, then check that everything answers:</p>
 <pre class="code cmd"><code data-lang="bash">glint doctor</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
@@ -1427,7 +1435,7 @@ curl -s &quot;localhost:23600/v1/ctl/p-42?timeout_s=25&quot;</code></pre></div><
 <tr><td>PHP</td><td>PHPUnit 10 and later, and Pest. For PHPUnit 9, run it with <code>glint run</code>.</td></tr>
 </table>
 <p>Each failing test arrives as one failure: the test's name, the file and line of the assertion that failed, expected and actual when it compared two values, and the error with its stack. Passing tests are not sent one by one; the run ends with one summary that names it, such as <code>pytest: 2 failed, 41 passed in 3.2 s</code>, and the run is listed under Test runs. Workers and the servers a test starts report into the same run. <code>GLINT_TESTS=off</code> turns this off.</p>
-<p>Another runner, or one Glint cannot hook into: run it through <code>glint run</code>. It keeps the output and exit code as they are, reads the JUnit XML files the command wrote, and as a last resort the common <code>FAIL</code> lines and summary lines of its output.</p>
+<p>Another runner, or one Glint cannot hook into: run it through <code>glint run</code>. It keeps the output and exit code as they are, reads the JUnit XML files the command wrote, and as a last resort the common <code>FAIL</code> lines and summary lines of its output. When the tests pass, <code>glint run</code> exits 0 even if the app failed inside them: a stub that answers 401 or a dead port the tests use on purpose is expected in tests, and its summary says so. A program that is not a test command exits 1 when Glint recorded a failure.</p>
 <pre class="code cmd"><code data-lang="bash">glint run -- npx playwright test
 glint junit build/test-results/test/*.xml</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <h3>Errors a program catches and logs</h3>
@@ -1941,6 +1949,12 @@ function runTitle(id) {
     const r = S.runInfo.get(id);
     if (r?.head && /^[A-Z]+ \/\S*/.test(r.head)) return r.head.split(" ").slice(0, 2).join(" ");
     if (r?.name) return clip(r.name, 60);
+    // Code passed inline (`python -c`, `node -e`, `php -r`) has no file: Python says <string>,
+    // Node [eval], PHP "Command line code". Name it by the command and what it sent first.
+    if (r?.file && /^(<string>|<stdin>|\[eval\d*\]|\[stdin\]|Command line code|Standard input code)$/.test(r.file.split(/[\\/]/).pop())) {
+      const how = { python: "python -c", js: "node -e", php: "php -r" }[id.split("-")[0]];
+      return r.head ? `${how} · ${clip(r.head, 48)}` : how;
+    }
     if (r?.file) return r.file.split(/[\\/]/).pop();
   }
   if ((m = id.match(/^(claude-code|codex|gemini-cli|cursor):(.+)$/))) return agentName(m[1]) + " session " + m[2].slice(0, 8);
@@ -2973,7 +2987,7 @@ $("sections").addEventListener("click", ev => {
 function moreMenu() {
   const it = (act, ico, label, key, cur) => row({ attrs: ` role="menuitem" tabindex="-1" data-act="${act}"${cur ? ' aria-current="true"' : ""}`, lead: `<svg class="i"><use href="#${ico}"/></svg>`, title: label, trail: key ? `<kbd aria-hidden="true">${key}</kbd>` : "" });
   $("moreMenu").innerHTML = it("settings", "i-gear", "Settings", ",", S.page === "settings") + it("docs", "i-help", "Docs", "?", S.page === "docs")
-    + `<div class="sep" role="separator"></div>` + it("setup", "i-spark", "Set up this Mac") + it("report", "i-copy", "Save diagnostics report") + it("sample", "i-run", "Show me an example run")
+    + `<div class="sep" role="separator"></div>` + it("setup", "i-spark", "Set up this Mac") + it("bug", "i-open", "Report a problem") + it("sample", "i-run", "Show me an example run")
     + updateItems();
 }
 /* The version, and in the app the way to update without the menu bar: the same check as the
@@ -3353,6 +3367,21 @@ async function sendReport() {
   } catch (err) { toast(`Could not write the report: ${err.message}`); }
   S.reporting = false; render(); drawSetMac();
 }
+/* Report a problem: the diagnostics report goes to Downloads (shown in Finder), and a new GitHub
+   issue opens with the version filled in. Nothing is sent by Glint: the person reads the report,
+   attaches it and submits the issue themselves. */
+const ISSUES = "https://github.com/sodx/glint/issues/new";
+async function reportProblem() {
+  let file = "";
+  try { file = (await api("/v1/report", { method: "POST" })).path.split("/").pop(); } catch {}
+  const v = window.glintAppVersion || S.version || "";
+  const body = `### What happened\n\n\n### What you expected\n\n\n### How to make it happen\n\n\n---\nGlint ${v}${window.glintApp ? " (app)" : " (browser)"}\n`
+    + (file ? `Diagnostics: drag ${file} from Downloads here. Read it first: it lists paths and your shell's PATH, nothing else.\n` : "");
+  const url = `${ISSUES}?body=${encodeURIComponent(body)}`;
+  if (window.glintApp) location.href = "glint-app://open?u=" + encodeURIComponent(url);
+  else window.open(url, "_blank", "noopener");
+  toast(file ? `Saved ${file} in Downloads; attach it to the issue` : "Opened a new issue");
+}
 /* `fold`: in the first-run view each card folds to its heading, so the first screen shows one next
    action: set up this Mac while something is missing, else try it. */
 const obCard = (key, title, hint, body, fold) => fold === undefined ? `<div class="ob-card"><h2>${title}</h2>${body}</div>`
@@ -3454,6 +3483,7 @@ function draw() {
   projMenu();
   const empty = S.loaded && !S.runs.length && !S.offline && !S.switching && !S.problems?.length;
   sections(empty);
+  setupNote(empty);
   if (empty) { $("runHead").hidden = true; onboarding(); chrome(); syncHash(); return; }
   // Never an empty selection: a run that is not listed and has nothing loaded (an address to a run
   // that is gone, a run of another project) gives way to the newest run.
@@ -3601,7 +3631,7 @@ async function loadDefaults() {
   render();
 }
 async function loadAll() {
-  try { await loadProjects(); await loadRuns(); await Promise.all([loadRun(), loadStatus(), loadProblems()]); S.loaded = true; if (!S.defaults || (S.defaults.project || null) !== (S.project || null)) loadDefaults(); setOnline(); if (!S.version) api("/v1/info").then(i => { S.version = i.version || ""; }).catch(() => {}); }
+  try { await loadProjects(); await loadRuns(); await Promise.all([loadRun(), loadStatus(), loadProblems()]); S.loaded = true; if (S.setup === null) { S.setup = undefined; loadSetup(); } if (!S.defaults || (S.defaults.project || null) !== (S.project || null)) loadDefaults(); setOnline(); if (!S.version) api("/v1/info").then(i => { S.version = i.version || ""; }).catch(() => {}); }
   catch (err) { if (err instanceof Stale) return; goneOffline(err instanceof TypeError ? "" : err.message); console.warn("glint: load failed", err); }
   render();
 }
@@ -3871,7 +3901,7 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("button"); if (!b) return;
   const act = b.dataset.act;
   // Checking for updates answers in the menu, so it stays open.
-  if (b.closest("#moreMenu") && !["update-check", "update-install"].includes(act)) closeMenu($("moreMenu"), ["report", "sample", "setup", "releases"].includes(act));
+  if (b.closest("#moreMenu") && !["update-check", "update-install"].includes(act)) closeMenu($("moreMenu"), ["report", "bug", "sample", "setup", "releases"].includes(act));
   if (act === "update-check") return checkUpdates();
   if (act === "update-install") return installUpdate();
   if (act === "releases") return void window.open(RELEASES, "_blank", "noopener");
@@ -3897,7 +3927,9 @@ document.addEventListener("click", ev => {
   if (act === "twig") { const id = b.dataset.id; S.collapsed.has(id) ? S.collapsed.delete(id) : S.collapsed.add(id); return render(); }
   if (act === "docs") return openDocs(b.dataset.hash);
   if (act === "setup") return runSetup();
+  if (act === "setup-later") { const m = setupMissing(); store.set("setupNoteOff", { key: m ? [...m.parts, m.service ? "service" : ""].join(",") : "", at: Date.now() }); return render(); }
   if (act === "report") return working(b, sendReport());
+  if (act === "bug") return reportProblem();
   if (act === "setup-check") { S.setup = null; render(); return loadSetup().then(drawSetMac); }
   if (act === "sample") return working(b, sendSample());
   if (act === "settings") return openSettings();
@@ -4388,6 +4420,29 @@ async function showSettings(focus) {
   body.classList.remove("set-loading"); body.removeAttribute("aria-busy"); $("setLoading").hidden = true;
   drawSettings(); if (focus && !d.contains(document.activeElement)) d.querySelector("[data-key]:not(:disabled)")?.focus({ preventScroll: true });
   drawSetMac(); if (!S.setup || S.setup.error) loadSetup().then(drawSetMac);
+}
+/* The parts that make Glint useful beyond this window; "Glint opens at login" is not one of them. */
+const NOTE_PARTS = { node: "Node", python: "Python", php: "PHP", agents: "some coding agents" };
+function setupMissing() {
+  const steps = S.setup?.steps; if (!steps) return null;
+  const fail = n => steps.some(x => x.name === n && x.status === "fail");
+  const parts = Object.keys(NOTE_PARTS).filter(fail);
+  return parts.length || fail("service") ? { parts, service: fail("service") } : null;
+}
+function setupNote(onboard) {
+  const el = $("setupNote"), m = setupMissing();
+  const key = m ? [...m.parts, m.service ? "service" : ""].join(",") : "";
+  const off = store.get("setupNoteOff", null);
+  const hide = !m || onboard || S.setup?.running || !$("settings").hidden || (off && off.key === key && Date.now() - off.at < 7 * 864e5);
+  if (hide) { el.hidden = true; return; }
+  const names = m.parts.map(k => NOTE_PARTS[k]);
+  const list = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0];
+  const say = names.length ? `${esc(list)} ${names.length > 1 || m.parts[0] === "agents" ? "are" : "is"} not connected to Glint yet` : "Glint records only while this window is open";
+  const sub = m.parts.includes("agents") ? " Coding agents get the Glint tools and hear about failures after setup." : m.parts.length ? " glint() then works with no import." : "";
+  const html = `<svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span class="t"><b>This Mac is not set up.</b> ${say}.<span class="m">${sub}</span></span>`
+    + `<button class="btn primary" data-act="setup">Set up this Mac</button><button class="link" data-act="setup-later">Not now</button>`;
+  if (el.innerHTML !== html) el.innerHTML = html;
+  el.hidden = false;
 }
 function drawSetMac() { const el = $("setMac"); if (el && !$("settings").hidden) el.innerHTML = setupCard(true); }
 function drawSettings() {

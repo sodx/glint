@@ -509,10 +509,12 @@ fn reported(url: &str, run: &str) -> (usize, bool) {
 
 /// What `glint run` sends when the command is done: nothing when Glint's runner hooks reported into
 /// the run (`GLINT_RUN`), else the JUnit XML files it wrote, else what its output said.
-pub fn report(url: &str, base: &Base, client: &Client, scan: &OutputScan, started: SystemTime, secs: f64) {
+/// Returns whether the command ran tests (Glint's runner hooks saw them, a JUnit file, or its
+/// output said so).
+pub fn report(url: &str, base: &Base, client: &Client, scan: &OutputScan, started: SystemTime, secs: f64) -> bool {
     let (tests, summary) = reported(url, &base.run);
     if summary || tests > 0 {
-        return; // Glint's runner hooks saw it, stacks included
+        return true; // Glint's runner hooks saw it, stacks included
     }
     let root = std::env::current_dir().ok();
     let mut events = Vec::new();
@@ -535,13 +537,14 @@ pub fn report(url: &str, base: &Base, client: &Client, scan: &OutputScan, starte
         (scan.runner.unwrap_or("junit"), total)
     };
     if !counts.any() && events.is_empty() {
-        return; // not a test command, or one Glint cannot read
+        return scan.runner.is_some(); // not a test command, or one Glint cannot read
     }
     let counts = Counts { seconds: Some(counts.seconds.unwrap_or(secs)), ..counts };
     events.push(summary_event(runner, &counts, base));
     if let Err(e) = client.post(&events) {
         eprintln!("glint: test results not sent ({e})");
     }
+    true
 }
 
 #[cfg(test)]

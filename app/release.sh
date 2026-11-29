@@ -4,6 +4,7 @@
 #   app/release.sh 0.1.1 --notes "What changed"            # build into target/release/dist-0.1.1
 #   app/release.sh 0.1.1 --notes-file notes.md --publish   # … and create the GitHub release
 #   app/release.sh 0.1.1 --mirror-only                     # only the source repo's release page
+#   app/release.sh 0.1.1 --check [--notes-file notes.md]   # only check that a release can go out
 #
 # Steps: set the version in Cargo.toml, app/Cargo.toml and app/tauri.conf.json; build Glint.app
 # and its disk image (app/bundle-macos.sh --dmg); pack Glint.app into a .app.tar.gz; sign it with
@@ -12,6 +13,9 @@
 # updates) the release of the same tag on the source repo, with no files: its notes start with a
 # link to the downloads, so a link shared to the source repo's release still leads to them.
 # --mirror-only does just that for an existing release (its notes are taken from it).
+# --check builds and publishes nothing: it checks the version, git, the tag, the keys, the notes
+# and free disk, then runs the tests, clippy, the token check, the docs build and the end-to-end
+# run against a throwaway glintd. --publish runs the quick half of it (not the tests) first.
 #
 # Environment:
 #   GLINT_UPDATER_KEY       private key file   (default ~/.glint-release/updater.key)
@@ -33,12 +37,14 @@ version=""
 notes=""
 publish=""
 mirror_only=""
+check=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --notes) notes="$2"; shift 2 ;;
     --notes-file) notes=$(cat "$2"); shift 2 ;;
     --publish) publish=1; shift ;;
     --mirror-only) mirror_only=1; shift ;;
+    --check) check=1; shift ;;
     -h|--help) usage ;;
     -*) echo "unknown option $1" >&2; usage ;;
     *) version="$1"; shift ;;
@@ -72,6 +78,62 @@ mirror() {
   fi
   rm -f "$body"
 }
+
+# The checks: each prints one line, ✓ or ✗, and a failure makes the script stop at the end.
+bad=0
+ok() { printf '  \342\234\223  %s\n' "$1"; }
+no() { printf '  \342\234\227  %s\n' "$1"; bad=1; }
+quick_checks() {
+  have=$(sed -n '/^\[workspace\.package\]/,/^\[/ s/^version = "\(.*\)"/\1/p' Cargo.toml)
+  newer=$(python3 -c "import sys; p=lambda s: tuple(map(int, s.split('.'))); print(int(p(sys.argv[1]) > p(sys.argv[2])))" "$version" "$have")
+  [ "$newer" = 1 ] && ok "version $version is newer than $have" || no "version $version is not newer than $have in Cargo.toml"
+  [ "$(git rev-parse --abbrev-ref HEAD)" = main ] && ok "on main" || no "not on main ($(git rev-parse --abbrev-ref HEAD))"
+  [ -z "$(git status --porcelain --untracked-files=no)" ] && ok "no uncommitted changes" || no "uncommitted changes: commit them first"
+  if git fetch -q origin main 2>/dev/null; then
+    [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && ok "main matches origin/main" || no "main and origin/main differ: push or pull first"
+  else no "could not fetch origin"; fi
+  git rev-parse -q --verify "refs/tags/v$version" >/dev/null && no "tag v$version exists already" || ok "no tag v$version yet"
+  if "$gh" auth status >/dev/null 2>&1; then
+    ok "gh is signed in"
+    "$gh" release view "v$version" --repo "$repo" >/dev/null 2>&1 && no "release v$version exists on $repo" || ok "no release v$version on $repo yet"
+  else no "gh is not signed in (gh auth login)"; fi
+  key="${GLINT_UPDATER_KEY:-$HOME/.glint-release/updater.key}"
+  [ -f "$key" ] && ok "updater key at $key" || no "no updater key at $key (see docs/RELEASING.md)"
+  if [ -z "$notes" ]; then no "no notes: pass --notes or --notes-file"
+  elif printf '%s' "$notes" | grep -q "$(printf '\342\200\224')\|$(printf '\342\200\223')"; then no "the notes have an em or en dash"
+  else ok "notes: $(printf '%s' "$notes" | head -1 | cut -c1-60)"; fi
+  free=$(df -g "$root" | awk 'NR==2 {print $4}')
+  [ "${free:-0}" -ge 8 ] && ok "${free} GB free" || no "only ${free} GB free; a build needs about 8"
+}
+full_checks() {
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}" CARGO_INCREMENTAL=0 CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_DEBUG=0
+  log="$root/target/release-check.log"; : > "$log"
+  run() { what="$1"; shift; if "$@" >> "$log" 2>&1; then ok "$what"; else no "$what (see $log)"; fi; }
+  run "cargo test --workspace" cargo test --release --workspace
+  run "clippy, workspace" cargo clippy --release --workspace --all-targets -- -D warnings
+  run "clippy, app" sh -c 'cd app && cargo clippy --release -- -D warnings'
+  run "design tokens" "${PYTHON:-python3}" ui/check_tokens.py
+  before=$(shasum ui/index.html)
+  run "docs build" "${PYTHON:-python3}" ui/docs/build.py
+  [ "$before" = "$(shasum ui/index.html)" ] && ok "docs in ui/index.html are current" || no "ui/docs/build.py changed ui/index.html: commit it"
+  run "build glintd" cargo build --release -p glintd -p glint-cli
+  sb=$(mktemp -d); port=23891
+  GLINT_ADDR="127.0.0.1:$port" GLINT_DB="$sb/glint.db" "$CARGO_TARGET_DIR/release/glintd" >> "$log" 2>&1 &
+  pid=$!; sleep 1
+  run "end-to-end" env GLINT_URL="http://127.0.0.1:$port" python3 examples/e2e/run.py
+  kill "$pid" 2>/dev/null; rm -rf "$sb"
+}
+if [ -n "$check" ]; then
+  echo "checking release $version"
+  quick_checks
+  full_checks
+  [ "$bad" = 0 ] && { echo "ready to release $version"; exit 0; } || { echo "not ready"; exit 1; }
+fi
+if [ -n "$publish" ]; then
+  echo "checking before publishing $version"
+  quick_checks
+  [ "$bad" = 0 ] || { echo "not publishing; app/release.sh $version --check runs every check" >&2; exit 1; }
+fi
 
 if [ -n "$mirror_only" ]; then
   # The notes of the existing release, unless given.

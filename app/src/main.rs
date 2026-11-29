@@ -389,6 +389,16 @@ fn save_report(app: &AppHandle) {
 
 const HELP_URL: &str = "https://github.com/sodx/glint/blob/main/docs/INSTALL.md";
 
+/// Asks on the first launch whether to set up this Mac, saying what that changes.
+fn confirm_setup() -> bool {
+    let script = r#"display dialog "Set up this Mac for Glint?
+
+Glint will record in the background from login, add glint() to PHP, Python and Node with no import, and connect the coding agents it finds (Claude Code, Cursor, VS Code, Windsurf, Gemini CLI, Codex).
+
+It changes your shell profile, PHP and Python settings and those agents' settings, keeps a backup of each file, and Uninstall Glint removes it all." with title "Glint" buttons {"Not now", "Set up"} default button "Set up" cancel button "Not now""#;
+    Command::new("osascript").args(["-e", script]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
 /// Asks before uninstalling, in a standard dialog (no dialog plugin needed).
 fn confirm_uninstall() -> bool {
     let script = r#"display dialog "Uninstall Glint?
@@ -771,6 +781,13 @@ fn main() {
                             Some("start-glintd") => {
                                 std::thread::spawn(ensure_daemon);
                             }
+                            // Report a problem: only Glint's own new-issue page opens this way.
+                            Some("open") => {
+                                let u = url.query_pairs().find(|(k, _)| k == "u").map(|(_, v)| v.into_owned()).unwrap_or_default();
+                                if u.starts_with("https://github.com/sodx/glint/issues/new") {
+                                    open_url(&u);
+                                }
+                            }
                             Some("setup-done") => {
                                 if !in_front(&nav) {
                                     let (title, body) = setup_note(url.query().unwrap_or(""));
@@ -806,15 +823,26 @@ fn main() {
             });
 
             let seen = seen_by_user.clone();
-            // First run on this Mac: point at the one-click setup.
+            // First run on this Mac: ask once, in a standard dialog, whether to set it up now.
+            // "Not now" leaves the window's This Mac card and its quiet line to do the asking.
             let first_run = std::env::var_os("HOME").map(PathBuf::from).is_some_and(|h| !h.join(".glint/bin/glint").exists());
-            if first_run && !at_login && bundled_cli().is_some() {
-                let _ = app
-                    .notification()
-                    .builder()
-                    .title("Welcome to Glint")
-                    .body("Click \"Set up this Mac\" in the Glint window, or click the spark in the menu bar and choose \"Set up this Mac…\", to get glint() in PHP, Python and Node and connect your coding agents.")
-                    .show();
+            let asked = state::glint_dir().join("asked-setup");
+            if first_run && !at_login && !asked.exists() && bundled_cli().is_some() {
+                let app = app.handle().clone();
+                std::thread::spawn(move || {
+                    // The window runs the setup, so wait for glintd to answer first.
+                    for _ in 0..40 {
+                        if daemon_up() {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(250));
+                    }
+                    let _ = std::fs::create_dir_all(state::glint_dir());
+                    let _ = std::fs::write(&asked, "");
+                    if confirm_setup() {
+                        set_up_this_mac(&app);
+                    }
+                });
             }
             std::thread::spawn(move || watch(handle, status, seen));
             Ok(())

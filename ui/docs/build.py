@@ -353,7 +353,7 @@ def sections():
 <h1>Glint shows what your programs did</h1>
 <p class="lead">Values, logs, SQL, exceptions, timings and LLM calls from PHP, Python, Node and the browser arrive here as they happen, grouped by project and run. Your coding agent reads the same events.</p>
 <h2>Install once</h2>
-<p>Open the Glint app and click <b>Set up this Mac</b> (on the first screen, or in Settings under This Mac). The same from a terminal:</p>
+<p>On the first launch Glint asks whether to set up this Mac: click <b>Set up</b>. Later, click <b>Set up this Mac</b> in the line above the sections, on the first screen, or in Settings under This Mac. Then open a new terminal window and start a new agent session. Updates refresh what setup installed by themselves. The same from a terminal:</p>
 {cmd("/Applications/Glint.app/Contents/Resources/bin/glint install")}
 <p>This starts <code>glintd</code> at login, makes <code>glint()</code> a global in every PHP, Python and Node program, reports their uncaught errors, and tells the coding agents it finds (Claude Code, Cursor, VS Code, Windsurf, Gemini CLI, Codex) about Glint. Open a new terminal, then check that everything answers:</p>
 {cmd("glint doctor")}
@@ -396,7 +396,7 @@ def sections():
 <tr><td>PHP</td><td>PHPUnit 10 and later, and Pest. For PHPUnit 9, run it with <code>glint run</code>.</td></tr>
 </table>
 <p>Each failing test arrives as one failure: the test's name, the file and line of the assertion that failed, expected and actual when it compared two values, and the error with its stack. Passing tests are not sent one by one; the run ends with one summary that names it, such as <code>pytest: 2 failed, 41 passed in 3.2 s</code>, and the run is listed under Test runs. Workers and the servers a test starts report into the same run. <code>GLINT_TESTS=off</code> turns this off.</p>
-<p>Another runner, or one Glint cannot hook into: run it through <code>glint run</code>. It keeps the output and exit code as they are, reads the JUnit XML files the command wrote, and as a last resort the common <code>FAIL</code> lines and summary lines of its output.</p>
+<p>Another runner, or one Glint cannot hook into: run it through <code>glint run</code>. It keeps the output and exit code as they are, reads the JUnit XML files the command wrote, and as a last resort the common <code>FAIL</code> lines and summary lines of its output. When the tests pass, <code>glint run</code> exits 0 even if the app failed inside them: a stub that answers 401 or a dead port the tests use on purpose is expected in tests, and its summary says so. A program that is not a test command exits 1 when Glint recorded a failure.</p>
 """ + cmd('glint run -- npx playwright test\nglint junit build/test-results/test/*.xml') + """
 <h3>Errors a program catches and logs</h3>
 <p>An app that catches its errors and writes them to a log never crashes, so nothing of it reached Glint. These now arrive marked <b>handled</b>: they show in Problems grouped like any failure, and the row says the program caught them.</p>

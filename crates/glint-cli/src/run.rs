@@ -24,7 +24,9 @@
 //!
 //! Then one short summary on stderr: the failures Glint recorded from those processes while it
 //! ran, grouped like Problems. Exit status: the program's own when it failed, else 1 when Glint
-//! recorded a failure, else 0 (also when the time limit stopped it). 130 after Ctrl-C.
+//! recorded a failure, else 0 (also when the time limit stopped it). 130 after Ctrl-C. A test
+//! command that passed exits 0 even with failures inside: those are expected in tests, and the
+//! summary says so.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -95,9 +97,10 @@ pub fn run(base: &str, a: &Args) -> ExitCode {
     eprintln!("glint run: {}", ending(end, took, a.timeout));
 
     // Test results Glint's hooks did not see: from JUnit files, else the output.
-    if !a.no_parse && cursor.is_some() {
-        crate::testrun::report(base, &a.run, &crate::client::Client::new(base), &scan, started_at, took);
-    }
+    let tests = !a.no_parse && cursor.is_some() && crate::testrun::report(base, &a.run, &crate::client::Client::new(base), &scan, started_at, took);
+    // A test command that passed: what failed inside it is what the tests made fail on purpose
+    // (a stub answering 401, a dead port), the same "expected in tests" the window shows.
+    let expected = tests && end == End::Exited(0);
     let mut failed = 0;
     if let Some(cursor) = cursor {
         // Events of the last moments are still on their way (a renderer's go through the main
@@ -119,7 +122,7 @@ pub fn run(base: &str, a: &Args) -> ExitCode {
                 pids.insert(std::process::id());
                 let lines = summarize(&events, &pids);
                 failed = lines.iter().map(|l| l.count).sum::<usize>();
-                print_summary(&lines, base);
+                print_summary(&lines, base, expected);
             }
             None => eprintln!("glint run: could not read what Glint recorded from {base}"),
         }
@@ -127,7 +130,7 @@ pub fn run(base: &str, a: &Args) -> ExitCode {
     let code = match end {
         End::Interrupted => 130,
         End::Exited(c) if c != 0 => c,
-        _ if failed > 0 => 1,
+        _ if failed > 0 && !expected => 1,
         _ => 0,
     };
     ExitCode::from(u8::try_from(code.clamp(0, 255)).unwrap_or(1))
@@ -464,13 +467,18 @@ fn summarize(events: &[Envelope], pids: &HashSet<u32>) -> Vec<Line> {
     lines
 }
 
-fn print_summary(lines: &[Line], base: &str) {
+fn print_summary(lines: &[Line], base: &str, expected: bool) {
     if lines.is_empty() {
         eprintln!("glint run: no failures recorded");
         return;
     }
     let n: usize = lines.iter().map(|l| l.count).sum();
-    eprintln!("glint run: {n} failure{} recorded:", if n == 1 { "" } else { "s" });
+    let s = if n == 1 { "" } else { "s" };
+    if expected {
+        eprintln!("glint run: the tests passed; {n} failure{s} inside them, expected in tests (exit status 0):");
+    } else {
+        eprintln!("glint run: {n} failure{s} recorded:");
+    }
     for l in lines.iter().take(10) {
         let title: String = l.title.chars().take(160).collect();
         let times = if l.count > 1 { format!(" ×{}", l.count) } else { String::new() };

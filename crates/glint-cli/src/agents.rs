@@ -234,8 +234,40 @@ fn codex_block(a: &Args) -> String {
 
 // ------------------------------------------------------------------ Claude Code
 
+/// The `claude` command: on PATH, else where its installers put it. The login shell setup runs in
+/// often has no nvm, volta or ~/.local/bin on PATH, and then Claude Code looked missing and never
+/// got Glint's MCP server.
+fn claude_bin(a: &Args) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    if let Some(p) = std::env::split_paths(&path).map(|d| d.join("claude")).find(|p| p.is_file()) {
+        return Some(p);
+    }
+    let h = &a.home;
+    let fixed = [
+        h.join(".claude/local/claude"),
+        h.join(".local/bin/claude"),
+        h.join(".npm-global/bin/claude"),
+        h.join(".bun/bin/claude"),
+        h.join(".volta/bin/claude"),
+        h.join("Library/pnpm/claude"),
+        PathBuf::from("/opt/homebrew/bin/claude"),
+        PathBuf::from("/usr/local/bin/claude"),
+    ];
+    if let Some(p) = fixed.into_iter().find(|p| p.is_file()) {
+        return Some(p);
+    }
+    // nvm: the newest Node that has it.
+    let mut nvm: Vec<PathBuf> = fs::read_dir(h.join(".nvm/versions/node")).into_iter().flatten().flatten().map(|e| e.path().join("bin/claude")).filter(|p| p.is_file()).collect();
+    nvm.sort_by_key(|p| p.parent().and_then(|b| b.parent()).and_then(|v| v.file_name()).map(|v| v.to_string_lossy().trim_start_matches('v').split('.').map(|n| n.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>()).unwrap_or_default());
+    nvm.pop()
+}
+
 fn claude(a: &Args, args: &[&str]) -> Option<std::process::Output> {
-    Command::new("claude").args(args).env("HOME", &a.home).output().ok()
+    let bin = claude_bin(a)?;
+    // A `claude` installed with npm starts with `#!/usr/bin/env node`: its own folder has that node.
+    let mut path = bin.parent().map(|d| vec![d.to_path_buf()]).unwrap_or_default();
+    path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+    Command::new(&bin).args(args).env("HOME", &a.home).env("PATH", std::env::join_paths(path).ok()?).output().ok()
 }
 
 /// What one `claude …` command did: success, stdout, stderr. `None`: it could not run.
@@ -499,7 +531,15 @@ fn install_claude(a: &Args, steps: &mut Vec<Step>) {
     // editing that file directly could lose either side's change).
     let url = mcp_url(a);
     if !has_cli {
-        steps.push(skip("claude", format!("`claude` is not on PATH; run: claude mcp add --scope user --transport http {NAME} {url}")));
+        // No `claude` command anywhere (the desktop app or an editor extension alone): put the
+        // server in ~/.claude.json directly, with a backup, as `claude mcp add --scope user` would.
+        let file = a.home.join(".claude.json");
+        let server = json!({ "type": "http", "url": url });
+        steps.push(match edit_json(a, &file, |root| put_server(root, "mcpServers", server)) {
+            Ok(true) => done("claude", format!("MCP server {NAME} → {url} in {} (no `claude` command found)", file.display())),
+            Ok(false) => skip("claude", format!("MCP server {NAME} already in {}", file.display())),
+            Err(e) => fail("claude", format!("{e}; or run: claude mcp add --scope user --transport http {NAME} {url}")),
+        });
     } else if a.dry_run {
         steps.push(done("claude", format!("would register MCP server {NAME} → {url} (user scope)")));
     } else {
@@ -604,7 +644,8 @@ pub fn uninstall(a: &Args) -> Vec<Step> {
     steps
 }
 
-pub fn doctor(a: &Args) -> Vec<Step> {
+/// Agents that have Glint's MCP server now, and agents found without it.
+fn connected(a: &Args) -> (Vec<String>, Vec<String>) {
     let mut found = Vec::new();
     let mut missing = Vec::new();
     // Found by its folder, extension or app even without the `claude` command (the VS Code
@@ -626,6 +667,40 @@ pub fn doctor(a: &Args) -> Vec<Step> {
         let ok = fs::read_to_string(a.home.join(".codex/config.toml")).is_ok_and(|t| t.contains(&format!("[mcp_servers.{NAME}]")));
         if ok { found.push("Codex".into()) } else { missing.push("Codex".into()) }
     }
+    (found, missing)
+}
+
+/// After an update (`glint sync-sdk`): what this version adds for the agents that already have
+/// Glint, such as hooks for an agent that had only the MCP server. An agent without Glint stays
+/// without it (the user set it up that way, or installed it after setup); Set up this Mac adds it.
+pub fn refresh(a: &Args) -> Vec<Step> {
+    let (found, _) = connected(a);
+    let has = |n: &str| found.iter().any(|f| f == n);
+    let mut steps = Vec::new();
+    if has("Claude Code") {
+        let ours: Value = serde_json::from_str(&crate::hook::claude_code_config(&glint_bin(a).display().to_string())).unwrap_or_default();
+        if let Ok(true) = ensure_bin(a).and_then(|()| edit_json(a, &a.home.join(".claude/settings.json"), |root| add_hooks(root, &ours))) {
+            steps.push(done("agents", "Claude Code: hooks updated".into()));
+        }
+    }
+    for ag in hook_agents(a) {
+        let name = ag.agent.name();
+        if !ag.present || !has(name) {
+            continue;
+        }
+        let ours: Value = serde_json::from_str(&crate::hook::config(ag.agent, &glint_bin(a).display().to_string())).unwrap_or_default();
+        let edit = |root: &mut Map<String, Value>| if ag.flat { add_flat_hooks(root, &ours) } else { add_hooks(root, &ours) };
+        match ensure_bin(a).and_then(|()| edit_json(a, &ag.config, edit)) {
+            Ok(true) => steps.push(done("agents", format!("{name}: hooks in {}", ag.config.display()))),
+            Ok(false) => {}
+            Err(e) => steps.push(fail("agents", format!("{name}: {e}"))),
+        }
+    }
+    steps
+}
+
+pub fn doctor(a: &Args) -> Vec<Step> {
+    let (found, missing) = connected(a);
     let mut steps = vec![match (found.is_empty(), missing.is_empty()) {
         (true, true) => skip("agents", "no coding agent found; Glint works with Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Codex".into()),
         (_, true) => done("agents", format!("Glint's MCP server is set up in {}", found.join(", "))),
@@ -759,6 +834,25 @@ mod tests {
         let g = read(".gemini/settings.json");
         assert_eq!(g["hooks"], serde_json::from_str::<Value>(gemini_user).unwrap()["hooks"]);
         assert!(g["mcpServers"].get("glint").is_none());
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn refresh_after_an_update_adds_hooks_only_where_glint_already_is() {
+        let home = sandbox("agent-refresh");
+        let a = args(&home);
+        for d in [".codex", ".gemini"] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        // Set up before hooks existed: Codex has the MCP server, Gemini CLI never got Glint.
+        fs::write(home.join(".codex/config.toml"), format!("model = \"x\"\n{}", codex_block(&a))).unwrap();
+        fs::write(home.join(".gemini/settings.json"), r#"{"theme":"dark"}"#).unwrap();
+        let done = refresh(&a);
+        assert_eq!(done.len(), 1, "{:?}", done.iter().map(|s| s.result.clone()).collect::<Vec<_>>());
+        let codex: Value = serde_json::from_str(&fs::read_to_string(home.join(".codex/hooks.json")).unwrap()).unwrap();
+        assert!(codex["hooks"]["PostToolUse"][0]["hooks"][0]["command"].as_str().unwrap().ends_with("hook --agent codex"));
+        assert_eq!(fs::read_to_string(home.join(".gemini/settings.json")).unwrap(), r#"{"theme":"dark"}"#, "an agent without Glint stays without it");
+        assert!(refresh(&a).is_empty(), "a second refresh changes nothing");
         let _ = fs::remove_dir_all(home);
     }
 

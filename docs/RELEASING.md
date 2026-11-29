@@ -39,6 +39,20 @@ user. Never commit it.
   another copy);
 - `gh`, signed in with write access to `sodx/glint-releases`.
 
+## Check first
+
+```bash
+app/release.sh 0.1.1 --check --notes-file notes.md
+```
+
+It builds and publishes nothing. It checks that the version is newer than the one in
+`Cargo.toml`, that main is clean and matches origin, that neither the tag nor the release exists,
+that `gh` is signed in, that the updater key is there, that the notes have no em or en dash, and
+that at least 8 GB are free. Then it runs the workspace tests, clippy for the workspace and the
+app, the design token check, the docs build and the end-to-end run against a throwaway glintd on
+port 23891. The log is in `target/release-check.log`. `--publish` runs the quick half (everything
+but the tests) by itself and stops if any of it fails.
+
 ## Make a release
 
 ```bash

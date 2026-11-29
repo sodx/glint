@@ -637,6 +637,14 @@ fn main() -> ExitCode {
                 Ok(done) if done.is_empty() => ExitCode::SUCCESS,
                 Ok(done) => {
                     eprintln!("glint: SDK in ~/.glint/sdk updated to {} ({})", env!("CARGO_PKG_VERSION"), done.join(", "));
+                    // A new version may bring more for the agents that already have Glint.
+                    let a = install::Args { targets: vec![], dry_run: false, home, php_ini_dir: None, shell_profile: None, url: cli.url.clone(), probe: true };
+                    for s in agents::refresh(&a) {
+                        match s.result {
+                            Ok(d) => eprintln!("glint: {d}"),
+                            Err(e) => eprintln!("glint: {e}"),
+                        }
+                    }
                     ExitCode::SUCCESS
                 }
                 Err(e) => {

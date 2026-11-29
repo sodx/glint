@@ -4,6 +4,19 @@ Glint shows what your programs did: values, logs, SQL, exceptions, timings and L
 Python, Node, the browser and WordPress, in a window on your Mac. Your coding agent (Claude Code,
 Cursor and others) reads the same events. Everything stays on your machine.
 
+## In short
+
+1. Drag Glint from the DMG into Applications and open it. The first time, allow it in System
+   Settings > Privacy & Security > Open Anyway (step 2 below).
+2. Glint asks "Set up this Mac for Glint?". Click **Set up**.
+3. Open a new terminal window and start a new session of your coding agent.
+4. Check: `glint doctor` shows a check mark on every line, and
+   `node -e 'glint({ hello: 1 })'` shows up in the Glint window.
+
+Updates install themselves and bring new parts to what you already set up (new agent hooks, for
+example). Until this Mac is set up, the Glint window says so above every section, with a **Set up
+this Mac** button.
+
 ## What you need
 
 - A Mac with Apple silicon (M1 or newer) and macOS 11 or later. This build does not run on Intel
@@ -35,8 +48,11 @@ Cursor and others) reads the same events. Everything stays on your machine.
    macOS asks. Glint uses them to tell you when a program fails or waits for you. Click the spark
    to open its menu; **Open Glint** (or ⌥⌘G from anywhere) brings the window back.
 
-4. The Glint window shows what is set up on this Mac. Click **Set up this Mac** there (or click
-   the spark and choose **Set up this Mac…**, which opens the same list). After a few seconds the
+4. On the first launch Glint asks whether to set up this Mac, and lists what that changes. Click
+   **Set up**. If you clicked **Not now**, the window shows what is set up on this Mac: click **Set
+   up this Mac** there (or click the spark and choose **Set up this Mac…**, which opens the same
+   list). Once Glint has events, a line above every section says the Mac is not set up until it is;
+   **Not now** hides that line for a week. After a few seconds the
    list shows a check mark next to each part that is ready. Open a new terminal window afterwards,
    so your shell picks up the changes. From then on Glint opens at login, with its window closed,
    so the spark is back after a restart; **Open at login** in the spark's menu turns that off. **Show me an example** fills the window with a sample run, so you can
@@ -97,6 +113,10 @@ example of every method in every language, and `,` for Settings.
 Code that runs in Docker, a dev container or on a machine you reach over SSH needs one more step:
 run `glint docker` in the project folder and add what it prints to your compose file (see
 "Docker and remote machines" in the README).
+
+After an update Glint refreshes what setup installed: the SDKs that PHP, Python and Node load,
+and the hooks of each coding agent that already has Glint. An agent you never connected, or one you
+installed after setup, stays as it is until you click **Set up this Mac** again.
 
 Glint updates itself: when a new version is out, the spark's menu shows **Update to x.y.z…** and
 the window shows a banner with **Update and restart**; one click installs it, glintd and the `glint` command included, and
@@ -171,10 +191,15 @@ is closed and after Quit.
 | Node says `--import` is not allowed or unknown | That Node is older than 18.19. Setup leaves NODE_OPTIONS alone for it; if you switched Node versions afterwards, update Node or remove the glint lines from your shell profile. |
 | The menu says "Not recording" | Open Glint: the window says why and can start it again. Glint starts its own copy when the login service does not answer; the reason is in `~/.glint/glintd.log` and in the diagnostics report. |
 | `glint: command not found` | Open a new terminal window, or run `/Applications/Glint.app/Contents/Resources/bin/glint`. |
+| The window says "This Mac is not set up" | Click **Set up this Mac** in that line. It names what is missing; Settings > This Mac shows each part and why. |
 | Claude Code says it has no Glint server | Glint was not set up yet, or the session started before setup. Click **Set up this Mac** in the Glint window, then start a new Claude Code session. An agent you install later gets Glint the next time you click it. |
 | Setup reported a problem | Read `~/.glint/setup.log`. PHP's configuration folder may need `sudo` on some setups; run the install command from step 4 in Terminal to see the details. |
 
 ## Sending diagnostics
+
+To report a bug, choose **Report a problem** in the window's ⋯ menu. Glint saves the
+diagnostics report described below to Downloads and opens a new issue on GitHub with the version
+filled in. Read the report, drag it into the issue and submit it yourself; Glint sends nothing.
 
 When something still does not work, click the spark and choose **Save diagnostics report…**. It
 works even when Glint is not recording. The same report is in the Glint window (Settings > This
