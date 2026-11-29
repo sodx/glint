@@ -617,7 +617,7 @@ export OTEL_SERVICE_NAME=shop""")}
 """))
     s.append(("d-diff", "Compare and findings", f"""
 <h2>Compare with the last good run</h2>
-<p>A failed run has <b>Compare with last good run</b> in its action row under the title, and each problem has <b>Compare</b>. Glint finds the newest run of the same thing that passed in this project and lists what differed, most telling first: values sent with <code>glint()</code> (by label and line), SQL statements with their bindings, row counts and errors, outgoing HTTP calls and their status, log lines seen in only one of the two, timings that changed three times or more, and the values the failing frame held. Steps the passing run took after the failed one stopped are counted, not listed.</p>
+<p>A failed run has <b>Compare with last good run</b> in its action row under the title. Glint finds the newest run of the same thing that passed in this project and lists what differed, most telling first: values sent with <code>glint()</code> (by label and line), SQL statements with their bindings, row counts and errors, outgoing HTTP calls and their status, log lines seen in only one of the two, timings that changed three times or more, and the values the failing frame held. Steps the passing run took after the failed one stopped are counted, not listed.</p>
 <table class="ref">
 <tr><td>request</td><td>same method and route; ids in the path are blanked (<code>/orders/771</code> and <code>/orders/9</code> are one route), the query string is left out</td></tr>
 <tr><td>test run</td><td>same runner; a run with the same number of tests comes first</td></tr>

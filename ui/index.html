@@ -433,6 +433,11 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 .run-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin: calc(-1 * var(--sp-1)) 0 var(--sp-3); }
 .run-actions[hidden] { display: none; }
 .run-actions .sel { font-size: var(--fs-3); }
+/* "Copy as test" and its runner stay together, and the runner reads as part of the link, not a form box. */
+.run-actions .act-pair { display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap; }
+.run-actions .sel select { height: auto; padding: var(--sp-0) var(--sp-6) var(--sp-0) var(--sp-1); background: transparent; border-color: transparent; color: var(--muted); font-weight: var(--fw-regular); }
+.run-actions .sel select:hover { color: var(--text); border-color: var(--line); }
+.run-actions .sel svg { right: var(--sp-1); }
 /* Narrow column: the run's siblings and its compare action take their own line under the run switch,
    so they never run under the search control. */
 @media (max-width: 639px) { .run-head { flex-wrap: wrap; row-gap: var(--sp-1); } .sibs { order: 3; flex: 0 0 100%; overflow-x: auto; scrollbar-width: none; } }
@@ -519,10 +524,16 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 .problems { padding: var(--sp-1) 0 var(--sp-8); }
 .problems[hidden] { display: none; }
 .problems ol { list-style: none; margin: 0; padding: 0; }
-.exp-probs { margin-top: var(--sp-5); }
-.exp-probs > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-4); padding: var(--sp-2) 0; }
-.exp-probs > summary:focus-visible { outline: none; box-shadow: var(--ring-inset); border-radius: var(--r-sm); }
-.exp-probs .prob .i, .tests-note .i { color: var(--faint); }
+/* The folded groups under the failures (handled, expected in tests, findings): one shape. */
+.prob-group { margin-top: var(--sp-4); }
+.prob-group > summary { list-style: none; display: flex; align-items: center; gap: var(--sp-2); cursor: pointer; color: var(--muted); font-size: var(--fs-4); padding: var(--sp-2) 0; }
+.prob-group > summary::-webkit-details-marker { display: none; }
+.prob-group > summary .glyph { color: var(--faint); transform: rotate(-90deg); transition: transform var(--d-base) var(--ease-out); }
+.prob-group[open] > summary .glyph { transform: none; }
+.prob-group > summary:hover { color: var(--text); }
+.prob-group > summary:focus-visible { outline: none; box-shadow: var(--ring-inset); border-radius: var(--r-sm); }
+.prob-group .prob .glyph, .tests-note .i { color: var(--faint); }
+.prob-group[data-group="findings"] .prob .t { font-family: var(--mono); font-size: var(--fs-3); font-weight: var(--fw-regular); }
 .tag-new { display: inline-block; margin-right: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); text-transform: uppercase; vertical-align: middle; }
 .tests-note { margin: 0 0 var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .tests-note[hidden] { display: none; }
@@ -560,8 +571,6 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
   .dg-v::before { content: "now "; color: var(--faint); font-family: var(--sans); }
   .dg-v.base::before { content: "was "; }
 }
-.findings .prob .glyph { color: var(--faint); }
-.findings .prob .t { font-family: var(--mono); font-size: var(--fs-3); font-weight: var(--fw-regular); }
 .entry .exp { color: var(--muted); font-size: var(--fs-2); }
 .prob { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: start; padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); }
 .prob .glyph { color: var(--red); margin-top: var(--sp-0); }
@@ -1584,7 +1593,7 @@ export OTEL_SERVICE_NAME=shop</code><button class="cc" data-cc aria-label="Copy"
 });</code></pre>
 </section><section id="d-diff">
 <h2>Compare with the last good run</h2>
-<p>A failed run has <b>Compare with last good run</b> in its action row under the title, and each problem has <b>Compare</b>. Glint finds the newest run of the same thing that passed in this project and lists what differed, most telling first: values sent with <code>glint()</code> (by label and line), SQL statements with their bindings, row counts and errors, outgoing HTTP calls and their status, log lines seen in only one of the two, timings that changed three times or more, and the values the failing frame held. Steps the passing run took after the failed one stopped are counted, not listed.</p>
+<p>A failed run has <b>Compare with last good run</b> in its action row under the title. Glint finds the newest run of the same thing that passed in this project and lists what differed, most telling first: values sent with <code>glint()</code> (by label and line), SQL statements with their bindings, row counts and errors, outgoing HTTP calls and their status, log lines seen in only one of the two, timings that changed three times or more, and the values the failing frame held. Steps the passing run took after the failed one stopped are counted, not listed.</p>
 <table class="ref">
 <tr><td>request</td><td>same method and route; ids in the path are blanked (<code>/orders/771</code> and <code>/orders/9</code> are one route), the query string is left out</td></tr>
 <tr><td>test run</td><td>same runner; a run with the same number of tests comes first</td></tr>
@@ -2572,14 +2581,15 @@ function drawRunActions(r) {
   const bar = $("runActions"), root = S.entries.find(isRequest);
   if (root && !S.replay.has(r.run)) loadReplay(r.run, r.project);
   const info = root ? S.replay.get(r.run)?.info : null;
-  const bad = S.entries.filter(e => rowLevel(e) === "error" && !e.meta?.expected);
+  // A run with only caught-and-logged errors did not fail: no failure actions for it.
+  const bad = S.entries.filter(e => rowLevel(e) === "error" && !e.meta?.expected && !e.meta?.handled);
   const exc = [...bad].reverse().find(e => e.kind === "core.exception") || bad[bad.length - 1] || null;
-  const failed = !!exc || r.errors > 0;
+  const failed = !!exc;
   const acts = [];
   if (exc) acts.push(`<button class="link" data-act="copyexc" data-id="${esc(exc.id)}" title="The failure with its stack and run, for a coding agent">Copy for agent</button>`);
-  acts.push(diffBtn(r));
+  if (failed) acts.push(diffBtn(r));
   if (failed && (root || (exc && testable(exc))))
-    acts.push(`<button class="link" data-act="copytest"${root ? ` data-run="${esc(r.run)}"` : ` data-id="${esc(exc.id)}"`} title="A regression test for this failure">Copy as test</button>${runnerSelect(root ? r.run : exc.id)}`);
+    acts.push(`<span class="act-pair"><button class="link" data-act="copytest"${root ? ` data-run="${esc(r.run)}"` : ` data-id="${esc(exc.id)}"`} title="A regression test for this failure">Copy as test</button>${runnerSelect(root ? r.run : exc.id)}</span>`);
   if (root) {
     acts.push(`<button class="link" data-act="replay" data-run="${esc(r.run)}"${info && !info.replayable ? ` disabled title="${esc(info.why_not || "")}"` : ` title="Send it again to this machine; the answer becomes a new run"`}>Replay</button>`);
     acts.push(`<button class="link" data-act="curl" data-run="${esc(r.run)}">Copy as curl</button>`);
@@ -2854,7 +2864,8 @@ function sections(empty) {
     a.href = `#/project/${encodeURIComponent(S.project || "")}/${sec}`;
     if (sec === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  const n = S.problems?.length || 0;
+  // Failures only: handled errors, expected ones and findings sit in their groups and count nowhere.
+  const n = (S.problems || []).filter(p => !p.handled).length;
   $("probN").textContent = n ? n.toLocaleString() : "";
   bar.querySelector('[data-sec="problems"]').setAttribute("aria-label", n ? `Problems, ${n}` : "Problems");
   $("secPage").hidden = !S.page;
@@ -2927,17 +2938,18 @@ function probRow(p, expected = false) {
   const at = p.file ? `<span class="mono">${esc(base(p.file))}${p.line ? ":" + p.line : ""}</span> · ` : "";
   const times = `<span class="cnt">${p.count === 1 ? "once" : p.count.toLocaleString() + " times"}</span>${p.runs > 1 ? ` in ${p.runs.toLocaleString()} runs` : ""}`;
   const old = Date.now() - Date.parse(p.last) > 864e5;
-  return `<li class="prob${old ? " old" : ""}">${icon(expected ? "check" : "x")}<div><span class="t">${p.new ? `<span class="tag-new">new</span>` : ""}${esc(p.title)}</span><span class="m">${at}${times} · seen ${agoSpan(p.last)}${p.count > 1 ? ` · first ${agoSpan(p.first)}` : ""}${p.system ? " · a system tool" : ""}${p.handled ? " · handled: caught and logged, not a crash" : ""}</span></div>`
-    + `<span class="acts">${expected ? "" : `<button class="link" data-act="prob-diff" data-diff-run="${esc(p.last_run)}" aria-label="Compare the latest with the last good run: ${esc(clip(p.title, 80))}" title="What its run did differently from the last passing run of the same thing">Compare</button>`}<button class="link" data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}">Open latest</button></span></li>`;
+  return `<li class="prob${old ? " old" : ""}">${icon(expected ? "check" : "x")}<div><span class="t">${p.new ? `<span class="tag-new">new</span>` : ""}${esc(p.title)}</span><span class="m">${at}${times} · seen ${agoSpan(p.last)}${p.count > 1 ? ` · first ${agoSpan(p.first)}` : ""}${p.system ? " · a system tool" : ""}</span></div>`
+    // Compare lives once, in the run's action row, where Glint knows whether a good run exists.
+    + `<span class="acts"><button class="link" data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}">Open latest</button></span></li>`;
 }
 let probKey = "";
 /* One shape for every folded group under the failures: a summary (count and what the rows are, with
    how many are new), the rows, and a footer that says where they come from. An empty group is not drawn. */
-function probGroup(name, rows, n, summary, foot) {
+function probGroup(name, rows, n, summary, foot, row = p => probRow(p, name === "expected")) {
   if (!n) return "";
   const nNew = rows.filter(p => p.new).length;
-  return `<details class="prob-group" data-group="${name}"${S.groupOpen[name] ? " open" : ""}><summary>${summary}${nNew ? ` <span class="tag-new">${nNew} new</span>` : ""}</summary>`
-    + `<ol>${rows.map(p => probRow(p, name === "expected")).join("")}</ol><p class="view-foot">${foot}</p></details>`;
+  return `<details class="prob-group" data-group="${name}"${S.groupOpen[name] ? " open" : ""}><summary>${icon("down")}<span>${summary}</span>${nNew ? `<span class="tag-new">${nNew} new</span>` : ""}</summary>`
+    + `<ol>${rows.map(row).join("")}</ol><p class="view-foot">${foot}</p></details>`;
 }
 function drawProblems() {
   const all = S.problems || [], list = all.filter(p => !p.handled), handled = all.filter(p => p.handled), el = $("problemsView");
@@ -2954,8 +2966,8 @@ function drawProblems() {
       "Errors a program caught and logged, so it did not crash. They are failures like any other, grouped here, and stay out of the status line.")
     + probGroup("expected", exp, exp.length, `${exp.length.toLocaleString()} expected in tests`,
       "Recorded while a test command passed: a mock answering an error, a stub that throws on purpose. They stay out of the status line and the list above. New: no earlier passing run had it, so look once; the test may be checking the wrong thing.")
-    + (fnd.length ? `<details class="prob-group" data-group="findings"${S.groupOpen.findings ? " open" : ""}><summary>${plural(fnd.length, "finding")}</summary>`
-      + `<ol>${fnd.map(fRow).join("")}</ol><p class="view-foot">Nothing failed, but worth a look. From what Glint already recorded in the last 7 days: the same query run once per row (N+1), a statement or a run much slower than its usual time, and a test or request that both passed and failed with no code change in between. Thresholds are cautious on purpose; these never reach the status line.</p></details>` : "");
+    + probGroup("findings", fnd, fnd.length, plural(fnd.length, "finding"),
+      "Nothing failed, but worth a look. From what Glint already recorded in the last 7 days: the same query run once per row (N+1), a statement or a run much slower than its usual time, and a test or request that both passed and failed with no code change in between. Thresholds are cautious on purpose; these never reach the status line.", fRow);
   el.innerHTML = sum + (list.length ? `<ol>${list.map(p => probRow(p)).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`) + groups
     + `<p class="view-foot">Failures with the same signature are one problem: an exception's class and the line of your code it came from, or a message with its numbers left out, and where it was reported. Agents' own tool errors are not counted, and inline code run here (a heredoc, <code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is under Elsewhere, in inline code.</p>`;
 }
