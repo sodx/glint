@@ -17,6 +17,9 @@ use serde_json::{Value, json};
 
 const CONTEXT: usize = 6;
 
+/// `meta` key glintd sets on events that came in through a listener for other machines.
+pub(crate) const VIA_KEY: &str = "glint_via";
+
 static DEFAULT_EDITOR: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
 
 /// The editor from glintd's settings, used when a request names none. Settings change it live.
@@ -71,7 +74,23 @@ async fn locate(hub: &Hub, w: &Where) -> Result<(PathBuf, u32), (StatusCode, Str
     if !path.is_absolute() || !path.is_file() {
         return Err(nf("the file is not on this machine"));
     }
+    // A container or phone may name any path; only code in a git checkout is shown for it.
+    if e.meta.extra.get(VIA_KEY).and_then(Value::as_str) == Some("remote") && !in_checkout(&path) {
+        return Err(nf("an event from another machine can only show files of a git checkout here"));
+    }
     Ok((path, line.and_then(|l| u32::try_from(l).ok()).unwrap_or(1).max(1)))
+}
+
+/// Whether `path`, with symlinks resolved, lies in a git checkout, outside its `.git`. A checkout
+/// at the home folder (dotfiles) or the file system root does not count: it would cover ~/.ssh.
+fn in_checkout(path: &Path) -> bool {
+    let Ok(real) = path.canonicalize() else { return false };
+    let home = std::env::var_os("HOME").and_then(|h| PathBuf::from(h).canonicalize().ok());
+    let Some(root) = real.ancestors().skip(1).find(|d| d.join(".git").exists()) else { return false };
+    if root.parent().is_none() || home.as_deref() == Some(root) {
+        return false;
+    }
+    real.strip_prefix(root).is_ok_and(|rel| rel.components().next().is_some_and(|c| c.as_os_str() != ".git"))
 }
 
 /// `GET /v1/source?event=&frame=` → `{file, line, start, lines}`.

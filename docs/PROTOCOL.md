@@ -71,6 +71,12 @@ treat the token as known to that network while the listener is on. Nobody can re
 settings or files through it. Simulators, emulators and USB Android phones (`adb reverse`) never
 need it.
 
+Events taken by this listener or by the one for containers (`remote_addr`) get
+`meta.glint_via: "remote"`, set by glintd over whatever the sender wrote. For them `/v1/source`
+and `/v1/open` show a file only when it lies in a git checkout on this machine (symlinks resolved,
+not its `.git`, not a checkout at the home folder), so an event cannot name `~/.ssh/...` and have
+the window or an agent read it.
+
 ## 2. Sending events
 
 ```

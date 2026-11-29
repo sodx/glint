@@ -52,6 +52,8 @@ pub struct AppState {
     /// Adapters this daemon runs, for `/v1/info`.
     pub adapters: std::sync::Arc<Vec<String>>,
     pub admin: Option<std::sync::Arc<dyn crate::Admin>>,
+    /// This router serves a listener for other machines (`Options::remote`).
+    pub remote: bool,
 }
 
 impl axum::extract::FromRef<AppState> for Hub {
@@ -294,13 +296,20 @@ async fn info(State(s): State<AppState>) -> Json<serde_json::Value> {
     }))
 }
 
-async fn ingest(State(hub): State<Hub>, headers: HeaderMap, body: Bytes) -> Response {
+async fn ingest(State(s): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let hub = s.hub;
     let ct = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
     let decoded = match native::decode(&body, ct) {
         Ok(d) => d,
         Err(e) => return error(StatusCode::BAD_REQUEST, e.to_string()),
     };
-    let events = hub.normalise(decoded.envelopes);
+    let mut events = hub.normalise(decoded.envelopes);
+    if s.remote {
+        // Set here, never trusted from the sender: /v1/source reads less for these.
+        for e in &mut events {
+            e.meta.extra.insert(crate::source::VIA_KEY.into(), serde_json::Value::from("remote"));
+        }
+    }
     warn_eval_leak(&events);
     let ids: Vec<String> = events.iter().map(|e| e.id.clone()).collect();
     match hub.submit(events).await {

@@ -82,7 +82,7 @@ pub async fn enable(hub: Hub, port: u16) -> Result<Status, String> {
     let accepted = Arc::new(AtomicU64::new(0));
     let (stop, stop_rx) = watch::channel(false);
     let guard_state = DeviceGuard { token: token.clone(), accepted: accepted.clone() };
-    let opts = crate::Options { adapters: vec!["native".to_owned()], admin: None, editor: None };
+    let opts = crate::Options { adapters: vec!["native".to_owned()], admin: None, editor: None, remote: true };
     let app = crate::router_for(hub, Allowlist::for_remote(addr), stop_rx.clone(), opts)
         .layer(axum::middleware::from_fn_with_state(guard_state, device_guard));
     let mut shutdown = stop_rx;
