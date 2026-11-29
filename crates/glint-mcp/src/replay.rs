@@ -6,6 +6,9 @@
 //! - values glintd redacted are never sent as `[redacted]`: each becomes a named placeholder the
 //!   caller fills in (`fill`), and a replay with an unfilled one is refused;
 //! - methods other than GET, HEAD and OPTIONS need `confirm`, so the window and agents ask first;
+//! - a request recorded on another machine (an event glintd marked `glint_via: "remote"`: a
+//!   container, a phone) is never sent: its loopback URL meant that machine, not this one, and
+//!   anyone there could aim it at a service here. Its curl is still printed;
 //! - the replay is a new run (`X-Glint-Run`) that names the original (`X-Glint-Replay-Of`), and
 //!   glintd records the answer it got in that run.
 
@@ -72,6 +75,9 @@ pub struct Recorded {
     /// Python, PHP or JavaScript, from the SDK that recorded it.
     pub lang: Option<String>,
     pub file: Option<String>,
+    /// Recorded on another machine (`meta.glint_via = "remote"`): curl only, never replayed.
+    #[serde(skip)]
+    pub remote: bool,
 }
 
 impl Recorded {
@@ -260,6 +266,7 @@ pub fn from_event(e: &Envelope) -> Option<Recorded> {
         secrets,
         lang: e.origin.lang.clone(),
         file: e.origin.file.clone(),
+        remote: e.meta.extra.get("glint_via").and_then(Value::as_str) == Some("remote"),
     })
 }
 
@@ -449,6 +456,12 @@ pub struct Replayed {
 /// Checks the rules, sends the request again and records the answer in a new run.
 pub async fn replay(hub: &Hub, r: &Recorded, o: &Options) -> Result<Replayed, Refusal> {
     let refused = |m: String| Refusal::Refused { message: m };
+    if r.remote {
+        return Err(refused(format!(
+            "run {} was recorded on another machine (a container or a phone): its URL meant that machine, so Glint does not send it from here. Copy it as curl and run it where the app runs",
+            r.run
+        )));
+    }
     let missing: Vec<(String, String)> = r.secrets.iter().filter(|(n, _)| o.fill.get(n).is_none_or(|v| v.is_empty())).cloned().collect();
     if !missing.is_empty() {
         return Err(Refusal::NeedsValues {

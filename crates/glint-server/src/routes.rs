@@ -52,6 +52,8 @@ pub struct AppState {
     /// Adapters this daemon runs, for `/v1/info`.
     pub adapters: std::sync::Arc<Vec<String>>,
     pub admin: Option<std::sync::Arc<dyn crate::Admin>>,
+    /// This router serves a listener for other machines (`Options::remote`).
+    pub remote: bool,
 }
 
 impl axum::extract::FromRef<AppState> for Hub {
@@ -272,8 +274,27 @@ async fn browser_js() -> Response {
         .into_response()
 }
 
-async fn index() -> Html<&'static str> {
-    Html(crate::INDEX_HTML)
+/// The window, with a Content-Security-Policy: its two inline scripts run by a nonce made for
+/// this response, so markup that an event slipped past `esc` cannot run script and reach the
+/// control API. Styles stay inline (style="" is how the page lays out).
+async fn index(headers: HeaderMap) -> Response {
+    let nonce = crate::devices::new_token();
+    let html = crate::INDEX_HTML.replace("<script>", &format!("<script nonce=\"{nonce}\">"));
+    let mut r = Html(html).into_response();
+    if let Ok(v) = header::HeaderValue::from_str(&csp(&nonce, headers.get(header::HOST).and_then(|h| h.to_str().ok()))) {
+        r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, v);
+    }
+    r
+}
+
+fn csp(nonce: &str, host: Option<&str>) -> String {
+    // 'self' covers ws: only in newer engines; name the socket's origin too. ipc: is how the
+    // desktop app's window talks to Tauri. The guard already
+    // checked Host against the allowlist; this only keeps odd characters out of the header.
+    let ws = host.filter(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric() || ".:-[]".contains(c))).map(|h| format!(" ws://{h} wss://{h}")).unwrap_or_default();
+    format!(
+        "default-src 'self'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'{ws} ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'self'"
+    )
 }
 
 async fn info(State(s): State<AppState>) -> Json<serde_json::Value> {
@@ -294,13 +315,20 @@ async fn info(State(s): State<AppState>) -> Json<serde_json::Value> {
     }))
 }
 
-async fn ingest(State(hub): State<Hub>, headers: HeaderMap, body: Bytes) -> Response {
+async fn ingest(State(s): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let hub = s.hub;
     let ct = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
     let decoded = match native::decode(&body, ct) {
         Ok(d) => d,
         Err(e) => return error(StatusCode::BAD_REQUEST, e.to_string()),
     };
-    let events = hub.normalise(decoded.envelopes);
+    let mut events = hub.normalise(decoded.envelopes);
+    if s.remote {
+        // Set here, never trusted from the sender: /v1/source reads less for these.
+        for e in &mut events {
+            e.meta.extra.insert(crate::source::VIA_KEY.into(), serde_json::Value::from("remote"));
+        }
+    }
     warn_eval_leak(&events);
     let ids: Vec<String> = events.iter().map(|e| e.id.clone()).collect();
     match hub.submit(events).await {

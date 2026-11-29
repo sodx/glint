@@ -46,6 +46,25 @@ const TRAY_FAIL: &[u8] = include_bytes!("../icons/tray-fail.png");
 const TRAY_WAIT: &[u8] = include_bytes!("../icons/tray-wait.png");
 const TRAY_OFFLINE: &[u8] = include_bytes!("../icons/tray-offline.png");
 
+/// capabilities/window.json lets only glintd's default address call the update commands. When
+/// GLINT_URL names another loopback port, the window's page there gets the same two, and no
+/// other page does.
+fn window_capability(app: &AppHandle) {
+    let url = base_url();
+    let loopback = ["http://127.0.0.1:", "http://localhost:"].iter().any(|p| url.starts_with(p));
+    if !loopback || url == "http://127.0.0.1:23600" || url == "http://localhost:23600" {
+        return;
+    }
+    let cap = tauri::ipc::CapabilityBuilder::new("window-updates-glint-url")
+        .window("main")
+        .remote(url)
+        .permission("allow-check-for-updates")
+        .permission("allow-install-update");
+    if let Err(e) = app.add_capability(cap) {
+        eprintln!("glint: the window cannot offer updates at GLINT_URL: {e}");
+    }
+}
+
 fn base_url() -> String {
     std::env::var("GLINT_URL").unwrap_or_else(|_| "http://127.0.0.1:23600".into()).trim_end_matches('/').to_owned()
 }
@@ -726,6 +745,7 @@ fn main() {
         )
         .setup(move |app| {
             let handle = app.handle().clone();
+            window_capability(&handle);
             let _ = app.global_shortcut().register(hotkey);
 
             let status = MenuItem::with_id(app, "status", "Connecting…", false, None::<&str>)?;

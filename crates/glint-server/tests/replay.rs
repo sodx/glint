@@ -172,3 +172,35 @@ async fn replay_needs_the_glint_header() {
         .unwrap();
     assert_eq!(r.status(), 403, "a dev page may not make glintd replay requests");
 }
+
+/// A request recorded by a container or a phone named its own loopback, not this machine's, so
+/// glintd never sends it from here; Copy as curl still works.
+#[tokio::test]
+async fn requests_recorded_on_another_machine_are_never_resent() {
+    let store = glint_store_sqlite::SqliteStore::open_in_memory().unwrap();
+    let (hub, _writer) = glint_core::Hub::start(Arc::new(store), glint_core::HubConfig::default());
+    let main = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let glint = main.local_addr().unwrap();
+    tokio::spawn(glint_server::serve(main, hub.clone(), glint_server::Options::default(), std::future::pending()));
+    let remote = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let raddr = remote.local_addr().unwrap();
+    tokio::spawn(glint_server::serve_remote(remote, hub, std::future::pending()));
+    let (app, seen) = app().await;
+
+    let sent = reqwest::Client::new()
+        .post(format!("http://{raddr}/v1/events"))
+        .json(&json!([{"run": "python-01FAR", "project": "shop", "kind": "core.measure", "meta": {"level": "error"},
+            "payload": {"name": "GET /x → 500", "method": "GET", "url": format!("http://{app}/x"), "status": 500, "request": {"headers": {}}}}]))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(sent.status(), 202);
+    let r = client().post(format!("http://{glint}/v1/replay")).json(&json!({"run": "python-01FAR"})).send().await.unwrap();
+    assert_eq!(r.status(), 400);
+    let body: Value = r.json().await.unwrap();
+    assert_eq!(body["error"], "refused", "{body}");
+    assert!(body["message"].as_str().unwrap().contains("another machine"), "{body}");
+    assert!(seen.lock().unwrap().is_empty(), "nothing reached the app");
+    let curl = client().get(format!("http://{glint}/v1/replay?run=python-01FAR")).send().await.unwrap();
+    assert_eq!(curl.status(), 200);
+}

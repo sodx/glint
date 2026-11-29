@@ -9,7 +9,10 @@ DEFAULT_URL = "http://127.0.0.1:23600"
 # Inside a container 127.0.0.1 is the container itself; Docker Desktop (and `host-gateway` on
 # Linux) names the host machine host.docker.internal.
 CONTAINER_URL = "http://host.docker.internal:23600"
-_PRODUCTION_VARS = ("APP_ENV", "ENV", "PYTHON_ENV", "DJANGO_ENV")
+# Off by default when any of these names production (spec/conformance/README.md, rule 6). The
+# same names and values in every SDK, plus each ecosystem's own variables.
+_PRODUCTION_VARS = ("APP_ENV", "ENV", "ENVIRONMENT", "PYTHON_ENV", "DJANGO_ENV", "FLASK_ENV")
+_PRODUCTION_VALUES = ("production", "prod", "live")
 
 
 def _env(name: str) -> Optional[str]:
@@ -26,7 +29,7 @@ def _enabled_from_env() -> bool:
     if flag in ("1", "true", "on"):
         return True
     # Default: off in production, on everywhere else.
-    return not any((_env(name) or "").strip().lower() == "production" for name in _PRODUCTION_VARS)
+    return not any((_env(name) or "").strip().lower() in _PRODUCTION_VALUES for name in _PRODUCTION_VARS)
 
 
 def _in_container() -> bool:

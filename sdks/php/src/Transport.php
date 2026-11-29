@@ -366,7 +366,7 @@ final class Transport
                     $batch[0]['meta'] = array_merge($batch[0]['meta'] ?? [], ['dropped' => $reported]);
                     self::$dropped = 0;
                 }
-                $json = json_encode($batch, self::JSON_FLAGS);
+                $json = json_encode(self::remote() ? self::scrub($batch) : $batch, self::JSON_FLAGS);
                 if ($json === false) {
                     self::$dropped += $reported + count($batch);
                     continue;
@@ -438,6 +438,32 @@ final class Transport
         }
     }
 
+    /** Whether events go to another machine (a container's host, GLINT_URL elsewhere). */
+    private static function remote(): bool
+    {
+        $host = strtolower((string) parse_url(self::$url, PHP_URL_HOST));
+        return !($host === 'localhost' || $host === '[::1]' || $host === '::1' || str_starts_with($host, '127.'));
+    }
+
+    /**
+     * Secrets replaced before events leave this machine; glintd redacts again before storing.
+     * Numbers and booleans stay (token counts of an LLM call).
+     */
+    private static function scrub(mixed $v, int $depth = 0): mixed
+    {
+        if (!is_array($v) || $depth > 40) {
+            return $v;
+        }
+        foreach ($v as $k => $x) {
+            if (is_string($k) && preg_match('/pass|secret|token|api_?key|auth|cookie|session|credential|private/i', $k) && !($x === null || is_bool($x) || is_int($x) || is_float($x))) {
+                $v[$k] = '[redacted]';
+            } else {
+                $v[$k] = self::scrub($x, $depth + 1);
+            }
+        }
+        return $v;
+    }
+
     private static function inContainer(): bool
     {
         if (@is_file('/.dockerenv') || @is_file('/run/.containerenv')) {
@@ -456,7 +482,14 @@ final class Transport
         if (in_array($v, ['1', 'true', 'on'], true)) {
             return true;
         }
-        return trim((string) self::env('APP_ENV')) !== 'production';
+        // Off by default when any of these names production: the same names and values in every
+        // SDK (spec/conformance/README.md, rule 6).
+        foreach (['APP_ENV', 'ENV', 'ENVIRONMENT'] as $k) {
+            if (in_array(strtolower(trim((string) self::env($k))), ['production', 'prod', 'live'], true)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** One POST of a JSON array to /v1/events. False when Glint is unreachable or answers 5xx. */

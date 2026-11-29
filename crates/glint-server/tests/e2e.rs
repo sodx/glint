@@ -128,8 +128,17 @@ async fn bad_bodies_hosts_and_origins_are_refused() {
 async fn serves_ui_and_info() {
     let addr = start().await;
     let http = client();
-    let page = http.get(format!("http://{addr}/")).send().await.unwrap().text().await.unwrap();
+    let res = http.get(format!("http://{addr}/")).send().await.unwrap();
+    let csp = res.headers()["content-security-policy"].to_str().unwrap().to_owned();
+    let page = res.text().await.unwrap();
     assert!(page.contains("<title>Glint</title>"));
+    // Only the page's own scripts run: each carries this response's nonce, and nothing else may.
+    let nonce = csp.split("'nonce-").nth(1).and_then(|s| s.split('\'').next()).unwrap();
+    assert_eq!(nonce.len(), 32);
+    assert!(!page.contains("<script>"));
+    assert_eq!(page.matches(&format!("<script nonce=\"{nonce}\">")).count(), 2);
+    assert!(csp.contains(&format!("ws://{addr}")), "{csp}");
+    assert!(!csp.contains("unsafe-inline';") || csp.contains("script-src 'nonce-"), "{csp}");
     let info: Value = http.get(format!("http://{addr}/v1/info")).send().await.unwrap().json().await.unwrap();
     assert_eq!(info["protocol"][0], 1);
 }
@@ -501,4 +510,38 @@ async fn otlp_exporters_reach_the_main_port_without_the_header() {
     assert_eq!(fetch.status(), 403);
     let form = plain.post(&url).header("content-type", "text/plain").body(body).send().await.unwrap();
     assert_eq!(form.status(), 403);
+}
+
+/// A container or phone may name any file in an event; glintd shows it only when it is code in a
+/// git checkout here, never something like ~/.ssh. Events from this machine are not limited.
+#[tokio::test]
+async fn source_for_events_from_other_machines_stays_in_git_checkouts() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let (hub, _writer) = Hub::start(Arc::new(store), HubConfig::default());
+    let main = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = main.local_addr().unwrap();
+    tokio::spawn(glint_server::serve(main, hub.clone(), glint_server::Options::default(), std::future::pending()));
+    let remote = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let raddr = remote.local_addr().unwrap();
+    tokio::spawn(glint_server::serve_remote(remote, hub, std::future::pending()));
+
+    let dir = std::env::temp_dir().join(format!("glint-source-{}", std::process::id()));
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    std::fs::write(repo.join(".git/config"), "[core]\n").unwrap();
+    std::fs::write(repo.join("app.py"), "x = 1\n").unwrap();
+    std::fs::write(dir.join("secret.txt"), "key\n").unwrap();
+
+    let send = |base: SocketAddr, file: std::path::PathBuf| async move {
+        let body = json!({"kind": "core.log", "payload": {"message": "m"}, "origin": {"file": file, "line": 1}});
+        let res: Value = reqwest::Client::new().post(format!("http://{base}/v1/events")).json(&body).send().await.unwrap().json().await.unwrap();
+        res["ids"][0].as_str().unwrap().to_owned()
+    };
+    let source = |id: String| async move { client().get(format!("http://{addr}/v1/source?event={id}")).send().await.unwrap().status().as_u16() };
+
+    assert_eq!(source(send(raddr, repo.join("app.py")).await).await, 200);
+    assert_eq!(source(send(raddr, dir.join("secret.txt")).await).await, 404);
+    assert_eq!(source(send(raddr, repo.join(".git/config")).await).await, 404);
+    assert_eq!(source(send(addr, dir.join("secret.txt")).await).await, 200);
+    let _ = std::fs::remove_dir_all(&dir);
 }

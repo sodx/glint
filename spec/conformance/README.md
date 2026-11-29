@@ -51,8 +51,10 @@ Requirements (`docs/PROTOCOL.md` §8):
    quickly (connect timeout ≤ 1 s), stops trying for a while, and lets the program exit normally.
 6. Delivers events queued before a normal exit (flush on exit, bounded by a timeout).
 7. `GLINT_ENABLED=0` disables the SDK entirely: no network calls, no output. It is also disabled by
-   default in the ecosystem's production mode (`NODE_ENV=production`, `APP_ENV=production`, …)
-   unless `GLINT_ENABLED=1`.
+   default in production unless `GLINT_ENABLED=1`: when `APP_ENV`, `ENV` or `ENVIRONMENT` (and the
+   ecosystem's own variables: `NODE_ENV`; `PYTHON_ENV`, `DJANGO_ENV`, `FLASK_ENV`) is
+   `production`, `prod` or `live`, in any case. A framework integration may also read the
+   framework's own mode (Symfony's kernel environment).
 8. `GLINT_URL` (default `http://127.0.0.1:23600`) selects the server.
 
 ## The conformance program

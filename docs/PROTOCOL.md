@@ -71,6 +71,12 @@ treat the token as known to that network while the listener is on. Nobody can re
 settings or files through it. Simulators, emulators and USB Android phones (`adb reverse`) never
 need it.
 
+Events taken by this listener or by the one for containers (`remote_addr`) get
+`meta.glint_via: "remote"`, set by glintd over whatever the sender wrote. For them `/v1/source`
+and `/v1/open` show a file only when it lies in a git checkout on this machine (symlinks resolved,
+not its `.git`, not a checkout at the home folder), so an event cannot name `~/.ssh/...` and have
+the window or an agent read it.
+
 ## 2. Sending events
 
 ```
@@ -361,6 +367,9 @@ environment and the test stops with a message naming it when unset.
   `127.0.0.0/8`, `::1`, `0.0.0.0` or `host.docker.internal` (sent to 127.0.0.1 with the recorded
   Host header). The check reads the URL as written, with no DNS lookup, so a name that resolves to
   127.0.0.1 elsewhere is still refused. Only `http://`; URLs with credentials are refused.
+- Only requests recorded here: an event from the remote or phones listener (`meta.glint_via:
+  "remote"`, §1.1) is refused, since its loopback meant the container or phone and its sender
+  could aim it at another service on this machine. `GET /v1/replay` still prints its curl.
 - Redacted values must be filled in (`fill`); they go to the app in that one request and are not
   stored. The app's SDK records the replayed request again, and redacts it again.
 - Methods other than GET, HEAD and OPTIONS need `confirm: true`. The window asks first; agents are
@@ -406,12 +415,17 @@ A client is conformant when it:
 4. Sets `origin.lang`, `origin.sdk`, and a stable `run` per process (or per request in frameworks).
 5. Serialises non-JSON values faithfully: cyclic refs as `{"$ref": "..."}`, binary as base64 with
    `{"$bin": ...}`, special floats as strings, and depth or size limits with `{"$truncated": true}`.
-6. Is disabled by default in production (`GLINT_ENABLED` / framework env check).
+6. Is disabled by default in production (`GLINT_ENABLED`, then `production`, `prod` or `live` in
+   `APP_ENV`, `ENV`, `ENVIRONMENT` or the ecosystem's own variable; spec/conformance/README.md).
 7. Passes `glint conformance -- <command running its conformance program>`: every scenario in
    `spec/conformance/scenarios.json`, plus the unreachable-server and `GLINT_ENABLED=0` runs.
    The SDK surface and exact rules are in `spec/conformance/README.md`.
 8. Assigns a client `id` (ULID) to every event, so fluent calls (`.label()`, `.red()`, `.hide()`) can target it
    with `core.update`.
+9. When `GLINT_URL` is not a loopback address (a container's host, a phone on Wi-Fi), replaces the
+   value of every key that looks secret (`pass`, `secret`, `token`, `api_key`, `auth`, `cookie`,
+   `session`, `credential`, `private`) with `"[redacted]"` before the event leaves the machine,
+   keeping numbers and booleans. glintd's own redaction still runs on everything it stores.
 
 ## 9. Foreign protocols
 

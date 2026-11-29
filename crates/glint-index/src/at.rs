@@ -90,6 +90,10 @@ pub async fn warm(mut events: tokio::sync::broadcast::Receiver<std::sync::Arc<En
         if !crate::runtime::is_failure(&e) || !e.payload.get("frames").is_some_and(Value::is_array) {
             continue;
         }
+        // A container's or phone's paths are not this machine's to index (glint-server sets this).
+        if e.meta.extra.get("glint_via").and_then(Value::as_str) == Some("remote") {
+            continue;
+        }
         let Some((file, _)) = app_frame(&e) else { continue };
         let Ok(Some(checkout)) = tokio::task::spawn_blocking(move || checkout_of(&file)).await else { continue };
         let _ = index_for(checkout, e.project.clone(), false).await;

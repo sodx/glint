@@ -38,6 +38,9 @@ pub struct Options {
     pub admin: Option<Arc<dyn Admin>>,
     /// The editor files open in when the request names none (config `editor`, `GLINT_EDITOR`).
     pub editor: Option<String>,
+    /// A listener for other machines (containers, phones): events it takes are marked
+    /// `meta.glint_via = "remote"`, and it never changes the daemon-wide editor.
+    pub remote: bool,
 }
 
 impl std::fmt::Debug for Options {
@@ -68,6 +71,7 @@ impl Default for Options {
             adapters: ["native", "hooks:claude-code", "hooks:codex", "hooks:gemini-cli", "hooks:cursor"].map(str::to_owned).to_vec(),
             admin: None,
             editor: None,
+            remote: false,
         }
     }
 }
@@ -79,13 +83,16 @@ pub fn router(hub: Hub, addr: SocketAddr, stop: watch::Receiver<bool>, opts: Opt
 }
 
 pub(crate) fn router_for(hub: Hub, allow: Allowlist, stop: watch::Receiver<bool>, opts: Options) -> Router {
-    source::set_default_editor(opts.editor.clone());
+    if !opts.remote {
+        source::set_default_editor(opts.editor.clone());
+    }
     let state = routes::AppState {
         mcp: glint_mcp::McpServer::new(hub.clone()),
         hub,
         stop,
         adapters: Arc::new(opts.adapters),
         admin: opts.admin,
+        remote: opts.remote,
     };
     let hub = state.hub.clone();
     routes::router(state).merge(otlp::routes(hub)).layer(axum::middleware::from_fn_with_state(allow, guard::check))
@@ -122,7 +129,7 @@ pub async fn serve_remote(
 ) -> std::io::Result<()> {
     let addr = listener.local_addr()?;
     let (stop_tx, stop_rx) = watch::channel(false);
-    let opts = Options { adapters: vec!["native".to_owned()], admin: None, editor: None };
+    let opts = Options { adapters: vec!["native".to_owned()], admin: None, editor: None, remote: true };
     let app = router(hub, addr, stop_rx, opts).layer(axum::middleware::from_fn(guard::ingest_only));
     axum::serve(listener, app)
         .with_graceful_shutdown(async move {

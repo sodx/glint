@@ -123,7 +123,7 @@ async fn main() -> Result<()> {
 
     let remote = remote_listener(&settings.remote_addr, hub.clone(), stopped())?;
     let otlp = otlp_listener.map(|l| tokio::spawn(glint_server::serve_otlp(l, hub.clone(), stopped())));
-    glint_server::serve(listener, hub, glint_server::Options { adapters, admin: Some(admin), editor: Some(settings.editor.clone()) }, stopped()).await?;
+    glint_server::serve(listener, hub, glint_server::Options { adapters, admin: Some(admin), editor: Some(settings.editor.clone()), remote: false }, stopped()).await?;
     if let Some(remote) = remote {
         remote.await.context("remote listener")??;
     }

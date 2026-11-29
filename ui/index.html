@@ -1880,7 +1880,7 @@ const S = {
 class Stale extends Error {}
 
 /* ---------------- helpers ---------------- */
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const rel = t => { const s = Math.max(1, Math.round((Date.now() - new Date(t)) / 1000)); return s < 60 ? s + " s ago" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " d ago"; };
 const clock = t => new Date(t).toLocaleTimeString([], { hour12: false });
 const icon = id => `<svg class="i glyph"><use href="#i-${id}"/></svg>`;
