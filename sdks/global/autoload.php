@@ -24,9 +24,9 @@ if (!function_exists('glint')) {
     require_once __DIR__ . '/src/helpers.php';
 }
 
-// Frameworks, with no plugin or package: when this script belongs to a WordPress site or a Laravel
-// app, Glint hooks in before it loads (see src/WordPress.php, src/Laravel.php). Other scripts only
-// pay for a few file checks.
+// Frameworks, with no plugin or package: when this script belongs to a WordPress site, a Laravel
+// app or a Symfony app, Glint hooks in before it loads (see src/WordPress.php, src/Laravel.php,
+// src/Symfony.php). Other scripts only pay for a few file checks.
 (static function (): void {
     $script = (string) ($_SERVER['SCRIPT_FILENAME'] ?? '');
     $dir = dirname($script !== '' && $script[0] !== '/' ? (string) realpath($script) : $script);
@@ -41,6 +41,13 @@ if (!function_exists('glint')) {
         if (is_file($dir . '/artisan') && is_dir($dir . '/vendor/laravel/framework')) {
             try {
                 \Glint\Laravel::preload($dir);
+            } catch (\Throwable) {
+            }
+            return;
+        }
+        if (is_file($dir . '/bin/console') && is_file($dir . '/vendor/autoload_runtime.php')) {
+            try {
+                \Glint\Symfony::preload($dir);
             } catch (\Throwable) {
             }
             return;

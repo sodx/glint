@@ -375,7 +375,8 @@ final class Transport
     {
         $file = self::marker();
         clearstatcache(true, $file);
-        $at = @filemtime($file);
+        // is_file() first: a debug error handler (Symfony's) still logs a silenced warning
+        $at = is_file($file) ? @filemtime($file) : false;
         if ($at === false) {
             return false;
         }
