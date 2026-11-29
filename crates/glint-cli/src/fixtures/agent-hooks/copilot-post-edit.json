@@ -1,0 +1,11 @@
+{
+  "timestamp": "2026-11-29T10:02:00.000Z",
+  "cwd": "/workspace/shop",
+  "session_id": "cp-7",
+  "hook_event_name": "PostToolUse",
+  "transcript_path": "/Users/jo/.copilot/session-state/cp-7/transcript.jsonl",
+  "tool_name": "replace_string_in_file",
+  "tool_input": { "filePath": "/workspace/shop/app/cart.py", "oldString": "total = a", "newString": "total = a + b" },
+  "tool_use_id": "tu_4",
+  "tool_response": "The file was edited."
+}

@@ -4,9 +4,9 @@
 //!   sees it) and the hooks that show the agent's session in Glint (`~/.claude/settings.json`).
 //! - Cursor, VS Code, Windsurf, Gemini CLI: the MCP server in each one's user-level config, over
 //!   HTTP. Codex: over stdio (`glint mcp`), in a marked block of `~/.codex/config.toml`.
-//! - Codex, Gemini CLI, Cursor: Glint's hooks too (`glint hook --agent …`), in
-//!   `~/.codex/hooks.json`, the `hooks` of `~/.gemini/settings.json` and `~/.cursor/hooks.json`
-//!   (docs/design/agent-hooks.md).
+//! - Codex, Gemini CLI, Cursor, GitHub Copilot: Glint's hooks too (`glint hook --agent …`), in
+//!   `~/.codex/hooks.json`, the `hooks` of `~/.gemini/settings.json`, `~/.cursor/hooks.json` and
+//!   `~/.copilot/hooks/hooks.json` (docs/design/agent-hooks.md).
 //!
 //! Only agents that are installed are touched; existing settings are kept (keys keep their order)
 //! and a file that is not plain JSON, or cannot be read, is left alone with a hint. Each change
@@ -467,11 +467,28 @@ fn hook_agents(a: &Args) -> Vec<HookAgent> {
         HookAgent { agent: Agent::Codex, present: installed(a, &h.join(".codex"), &[], &["codex"]), config: h.join(".codex/hooks.json"), flat: false },
         HookAgent { agent: Agent::Gemini, present: installed(a, &h.join(".gemini"), &[], &["gemini"]), config: h.join(".gemini/settings.json"), flat: false },
         HookAgent { agent: Agent::Cursor, present: installed(a, &h.join(".cursor"), &["Cursor"], &["cursor", "cursor-agent"]), config: h.join(".cursor/hooks.json"), flat: true },
+        // VS Code agent mode and the Copilot CLI both read ~/.copilot/hooks/*.json; Glint's file
+        // is hooks.json there, merged with the user's own hooks in it.
+        HookAgent { agent: Agent::Copilot, present: installed(a, &h.join(".copilot"), &["Visual Studio Code"], &["copilot", "code"]), config: h.join(".copilot/hooks/hooks.json"), flat: false },
     ]
 }
 
-/// Adds Glint's hooks for Codex, Gemini CLI and Cursor: the failure report after a shell
-/// command, a file's recent failures, and the Stop guard (docs/design/agent-hooks.md).
+/// Adds Glint's hooks to a config of `ag`: Cursor's flat entries, Copilot's file with its
+/// `version` key, or Claude Code's groups. Returns whether anything changed.
+fn merge_hooks(ag: &HookAgent, ours: &Value, root: &mut Map<String, Value>) -> bool {
+    if ag.flat {
+        add_flat_hooks(root, ours)
+    } else if ag.agent == crate::hook::adapt::Agent::Copilot {
+        let versioned = !root.contains_key("version");
+        root.entry("version").or_insert_with(|| json!(1));
+        add_hooks(root, ours) || versioned
+    } else {
+        add_hooks(root, ours)
+    }
+}
+
+/// Adds Glint's hooks for Codex, Gemini CLI, Cursor and GitHub Copilot: the failure report after
+/// a shell command, a file's recent failures, and the Stop guard (docs/design/agent-hooks.md).
 fn install_hooks(a: &Args, steps: &mut Vec<Step>) {
     for ag in hook_agents(a) {
         if !ag.present {
@@ -479,7 +496,7 @@ fn install_hooks(a: &Args, steps: &mut Vec<Step>) {
         }
         let name = ag.agent.name();
         let ours: Value = serde_json::from_str(&crate::hook::config(ag.agent, &glint_bin(a).display().to_string())).unwrap_or_default();
-        let edit = |root: &mut Map<String, Value>| if ag.flat { add_flat_hooks(root, &ours) } else { add_hooks(root, &ours) };
+        let edit = |root: &mut Map<String, Value>| merge_hooks(&ag, &ours, root);
         steps.push(match ensure_bin(a).and_then(|()| edit_json(a, &ag.config, edit)) {
             Ok(true) if ag.agent == crate::hook::adapt::Agent::Codex => {
                 done("agents", format!("{name}: hooks in {} (open /hooks in Codex once and trust them; Codex skips new hooks until then)", ag.config.display()))
@@ -685,11 +702,13 @@ pub fn refresh(a: &Args) -> Vec<Step> {
     }
     for ag in hook_agents(a) {
         let name = ag.agent.name();
-        if !ag.present || !has(name) {
+        // Copilot has Glint's MCP server through VS Code's mcp.json.
+        let mcp = if ag.agent == crate::hook::adapt::Agent::Copilot { "VS Code" } else { name };
+        if !ag.present || !has(mcp) {
             continue;
         }
         let ours: Value = serde_json::from_str(&crate::hook::config(ag.agent, &glint_bin(a).display().to_string())).unwrap_or_default();
-        let edit = |root: &mut Map<String, Value>| if ag.flat { add_flat_hooks(root, &ours) } else { add_hooks(root, &ours) };
+        let edit = |root: &mut Map<String, Value>| merge_hooks(&ag, &ours, root);
         match ensure_bin(a).and_then(|()| edit_json(a, &ag.config, edit)) {
             Ok(true) => steps.push(done("agents", format!("{name}: hooks in {}", ag.config.display()))),
             Ok(false) => {}
@@ -834,6 +853,50 @@ mod tests {
         let g = read(".gemini/settings.json");
         assert_eq!(g["hooks"], serde_json::from_str::<Value>(gemini_user).unwrap()["hooks"]);
         assert!(g["mcpServers"].get("glint").is_none());
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn copilot_hooks_merge_install_once_uninstall_cleanly_and_refresh_with_vscode_mcp() {
+        let home = sandbox("agent-copilot");
+        let a = args(&home);
+        fs::create_dir_all(home.join(".copilot/hooks")).unwrap();
+        let user = r#"{"version":1,"hooks":{"PostToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"./lint.sh"}]}]}}"#;
+        fs::write(home.join(".copilot/hooks/hooks.json"), user).unwrap();
+        let t = |d: &[Step]| d.iter().map(|s| match &s.result { Ok(t) | Err(t) => t.clone() }).collect::<Vec<_>>().join("\n");
+
+        let first = t(&install(&a));
+        assert!(first.contains("GitHub Copilot: hooks in"), "{first}");
+        let read = || -> Value { serde_json::from_str(&fs::read_to_string(home.join(".copilot/hooks/hooks.json")).unwrap()).unwrap() };
+        let copilot = read();
+        assert_eq!(copilot["version"], 1);
+        assert_eq!(copilot["hooks"]["PostToolUse"][0]["hooks"][0]["command"], "./lint.sh", "the user's hook stays first");
+        let ours = copilot["hooks"]["PostToolUse"][1]["hooks"][0]["command"].as_str().unwrap();
+        assert!(ours.ends_with(".glint/bin/glint hook --agent copilot"), "{ours}");
+        assert_eq!(copilot["hooks"]["SessionStart"][0]["hooks"][0]["timeout"], 5);
+        assert!(copilot["hooks"]["Stop"][0]["hooks"][0]["command"].as_str().unwrap().ends_with("hook --agent copilot"));
+        assert!(fs::read_dir(home.join(".copilot/hooks")).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("hooks.json.glint-backup-")));
+        assert!(t(&doctor(&a)).contains("hooks are set up in GitHub Copilot"), "{}", t(&doctor(&a)));
+
+        let again = t(&install(&a));
+        assert!(again.contains("GitHub Copilot: hooks already there"), "{again}");
+        assert_eq!(read(), copilot, "a second install changes nothing");
+
+        t(&uninstall(&a));
+        assert_eq!(read(), serde_json::from_str::<Value>(user).unwrap());
+
+        // Refresh after an update: Copilot has Glint's MCP server in VS Code's mcp.json, so it gets
+        // the hooks; with no MCP server there, it does not.
+        fs::remove_file(home.join(".copilot/hooks/hooks.json")).unwrap();
+        let vscode = vscode_dir(&a);
+        fs::create_dir_all(&vscode).unwrap();
+        fs::write(vscode.join("mcp.json"), r#"{"servers":{"glint":{"type":"http","url":"http://127.0.0.1:23600/mcp"}}}"#).unwrap();
+        let refreshed = t(&refresh(&a));
+        assert!(refreshed.contains("GitHub Copilot: hooks in"), "{refreshed}");
+        assert!(read()["hooks"]["Stop"].is_array());
+        fs::write(vscode.join("mcp.json"), r#"{"servers":{}}"#).unwrap();
+        fs::remove_file(home.join(".copilot/hooks/hooks.json")).unwrap();
+        assert!(!t(&refresh(&a)).contains("GitHub Copilot"), "an agent without Glint stays without it");
         let _ = fs::remove_dir_all(home);
     }
 

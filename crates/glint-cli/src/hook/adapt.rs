@@ -1,11 +1,11 @@
 //! Other agents' hooks in Claude Code's shape, and Glint's replies in theirs
 //! (docs/design/agent-hooks.md).
 //!
-//! `normalize` turns a Codex, Gemini CLI or Cursor hook payload into the Claude Code payload the
-//! rest of `glint hook` handles (`hook_event_name`, `session_id`, `cwd`, `tool_name`,
-//! `tool_input`, `tool_use_id`, `tool_response`, `error`, `stop_hook_active`); `render` turns
-//! the Claude Code reply (`hookSpecificOutput.additionalContext`, or `decision: block` on Stop)
-//! into what the agent reads. Pure functions: no I/O.
+//! `normalize` turns a Codex, Gemini CLI, Cursor or GitHub Copilot hook payload into the Claude
+//! Code payload the rest of `glint hook` handles (`hook_event_name`, `session_id`, `cwd`,
+//! `tool_name`, `tool_input`, `tool_use_id`, `tool_response`, `error`, `stop_hook_active`);
+//! `render` turns the Claude Code reply (`hookSpecificOutput.additionalContext`, or
+//! `decision: block` on Stop) into what the agent reads. Pure functions: no I/O.
 
 use serde_json::{Map, Value, json};
 
@@ -16,6 +16,7 @@ pub enum Agent {
     Codex,
     Gemini,
     Cursor,
+    Copilot,
 }
 
 impl Agent {
@@ -26,6 +27,7 @@ impl Agent {
             "codex" => Some(Self::Codex),
             "gemini" | "gemini-cli" => Some(Self::Gemini),
             "cursor" => Some(Self::Cursor),
+            "copilot" => Some(Self::Copilot),
             _ => None,
         }
     }
@@ -37,6 +39,7 @@ impl Agent {
             Self::Codex => "codex",
             Self::Gemini => "gemini-cli",
             Self::Cursor => "cursor",
+            Self::Copilot => "copilot",
         }
     }
 
@@ -47,6 +50,7 @@ impl Agent {
             Self::Codex => "codex",
             Self::Gemini => "gemini",
             Self::Cursor => "cursor",
+            Self::Copilot => "copilot",
         }
     }
 
@@ -56,6 +60,7 @@ impl Agent {
             Self::Codex => "Codex",
             Self::Gemini => "Gemini CLI",
             Self::Cursor => "Cursor",
+            Self::Copilot => "GitHub Copilot",
         }
     }
 }
@@ -72,6 +77,7 @@ pub fn normalize(agent: Agent, raw: &Value) -> Option<Value> {
         Agent::Codex => Some(codex(raw)),
         Agent::Gemini => gemini(raw),
         Agent::Cursor => cursor(raw),
+        Agent::Copilot => copilot(raw),
     }
 }
 
@@ -98,6 +104,12 @@ pub fn render(agent: Agent, raw_event: &str, reply: &str) -> Option<String> {
             (Some(_), _) if lower(raw_event) == "beforesubmitprompt" => return None,
             (Some(c), _) => json!({ "additional_context": c }),
             (None, Some(r)) => json!({ "followup_message": r }),
+            _ => return None,
+        },
+        // Both reply shapes: VS Code reads hookSpecificOutput, the Copilot CLI the top level.
+        Agent::Copilot => match (context, block) {
+            (Some(c), _) => json!({ "hookSpecificOutput": { "hookEventName": raw_event, "additionalContext": c }, "additionalContext": c }),
+            (None, Some(r)) => json!({ "decision": "block", "reason": r }),
             _ => return None,
         },
         Agent::Claude | Agent::Codex => unreachable!(),
@@ -257,6 +269,48 @@ fn derived_id(session: &str, tool: &str, input: &Value) -> String {
     format!("g{h:016x}")
 }
 
+// ---------------------------------------------------------------------------------- Copilot
+
+fn copilot_tool(name: &str) -> &str {
+    match name {
+        "bash" | "run_in_terminal" => "Bash",
+        "view" | "read_file" => "Read",
+        "edit" | "replace_string_in_file" | "multi_replace_string_in_file" | "edit_file" => "Edit",
+        "create" | "create_file" => "Write",
+        other => other,
+    }
+}
+
+/// GitHub Copilot (VS Code agent mode and the Copilot CLI). Glint registers its hooks under
+/// PascalCase names, which both hosts send in the VS Code-compatible shape: snake_case fields
+/// and `hook_event_name` (docs/design/agent-hooks.md). Its tools have their own names, and a
+/// shell result is one string, like Codex's.
+fn copilot(raw: &Value) -> Option<Value> {
+    let event = s(raw, "hook_event_name")?;
+    if !matches!(event, "SessionStart" | "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "Stop") {
+        return None;
+    }
+    let mut v = raw.clone();
+    if let Some(name) = s(raw, "tool_name") {
+        let tool = copilot_tool(name);
+        v["tool_name"] = json!(tool);
+        if tool == "Bash"
+            && let Some(out) = raw.get("tool_response").and_then(Value::as_str)
+        {
+            v["tool_response"] = json!({ "stdout": out, "stderr": "" });
+        }
+        // Copilot's file tools name the path `filePath` (or `path`); the file line wants `file_path`.
+        let mut input = raw.get("tool_input").cloned().unwrap_or(Value::Null);
+        if input.get("file_path").is_none()
+            && let Some(p) = ["filePath", "path"].iter().find_map(|k| input.get(*k).cloned())
+        {
+            input["file_path"] = p;
+        }
+        v["tool_input"] = input;
+    }
+    Some(v)
+}
+
 // ---------------------------------------------------------------------------------- Cursor
 
 fn cursor_tool(name: &str) -> &str {
@@ -393,6 +447,22 @@ mod tests {
     }
 
     #[test]
+    fn copilot_events_and_tools_map_to_claude_codes() {
+        let start = normalize(Agent::Copilot, &fixture("copilot-session-start")).unwrap();
+        assert_eq!((start["hook_event_name"].as_str(), start["session_id"].as_str(), start["cwd"].as_str()), (Some("SessionStart"), Some("cp-7"), Some("/workspace/shop")));
+        let bash = normalize(Agent::Copilot, &fixture("copilot-post-bash")).unwrap();
+        assert_eq!((bash["tool_name"].as_str(), bash["tool_input"]["command"].as_str()), (Some("Bash"), Some("pytest -q")));
+        assert!(bash["tool_response"]["stdout"].as_str().unwrap().contains("1 failed"));
+        let edit = normalize(Agent::Copilot, &fixture("copilot-post-edit")).unwrap();
+        assert_eq!((edit["tool_name"].as_str(), edit["tool_input"]["file_path"].as_str()), (Some("Edit"), Some("/workspace/shop/app/cart.py")));
+        let stop = normalize(Agent::Copilot, &fixture("copilot-stop")).unwrap();
+        assert_eq!((stop["hook_event_name"].as_str(), stop["stop_hook_active"].as_bool()), (Some("Stop"), Some(false)));
+        assert!(normalize(Agent::Copilot, &json!({"hook_event_name": "SessionEnd", "session_id": "s"})).is_none());
+        assert!(normalize(Agent::Copilot, &json!({"hook_event_name": "PreCompact", "session_id": "s"})).is_none());
+        assert_eq!(Agent::parse("copilot").map(Agent::id), Some("copilot"));
+    }
+
+    #[test]
     fn replies_are_rendered_in_each_agents_format() {
         let ctx = |e: &str| json!({ "hookSpecificOutput": { "hookEventName": e, "additionalContext": "Glint: boom" } }).to_string();
         let stop = json!({ "decision": "block", "reason": "Before you finish: fix it" }).to_string();
@@ -410,6 +480,10 @@ mod tests {
         let c: Value = serde_json::from_str(&render(Agent::Cursor, "stop", &stop).unwrap()).unwrap();
         assert_eq!(c, json!({ "followup_message": "Before you finish: fix it" }));
         assert!(render(Agent::Cursor, "beforeSubmitPrompt", &ctx("UserPromptSubmit")).is_none());
+        // Copilot: both context fields, and the Stop block as the Claude Code reply has it.
+        let p: Value = serde_json::from_str(&render(Agent::Copilot, "PostToolUse", &ctx("PostToolUse")).unwrap()).unwrap();
+        assert_eq!(p, json!({ "hookSpecificOutput": { "hookEventName": "PostToolUse", "additionalContext": "Glint: boom" }, "additionalContext": "Glint: boom" }));
+        assert_eq!(render(Agent::Copilot, "Stop", &stop).unwrap(), stop);
         assert_eq!(Agent::parse("gemini").map(Agent::id), Some("gemini-cli"));
         assert_eq!(Agent::parse("claude").map(Agent::id), Some("claude-code"));
         assert!(Agent::parse("aider").is_none());

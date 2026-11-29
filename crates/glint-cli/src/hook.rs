@@ -17,9 +17,9 @@
 //! it going once: it is told what failed and asked to fix it or say why it is expected (Claude
 //! Code's Stop `decision: block`; never twice in a row; `GLINT_STOP_GUARD=0` turns it off).
 //!
-//! Codex, Gemini CLI and Cursor run it as `glint hook --agent <name>`: `adapt` turns their
-//! payloads into Claude Code's and the reply into their format, so all of the above works the
-//! same for them (docs/design/agent-hooks.md).
+//! Codex, Gemini CLI, Cursor and GitHub Copilot run it as `glint hook --agent <name>`: `adapt`
+//! turns their payloads into Claude Code's and the reply into their format, so all of the above
+//! works the same for them (docs/design/agent-hooks.md).
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -931,6 +931,13 @@ pub fn config(agent: Agent, binary: &str) -> String {
             5000,
             true,
         ),
+        // ~/.copilot/hooks/*.json (VS Code agent mode and the Copilot CLI): PascalCase events,
+        // Claude Code's groups; timeouts in seconds.
+        Agent::Copilot => {
+            let mut c = grouped(&[("SessionStart", false), ("UserPromptSubmit", false), ("PreToolUse", true), ("PostToolUse", true), ("Stop", false)], 5, false);
+            c["version"] = json!(1);
+            c
+        }
         // ~/.cursor/hooks.json: flat entries; timeouts in seconds.
         Agent::Cursor => {
             let mut hooks = serde_json::Map::new();

@@ -362,6 +362,7 @@ pub fn agent_name(id: &str) -> String {
     match id {
         "claude-code" | "claude-ai" => "Claude Code".into(),
         "cursor" | "cursor-vscode" => "Cursor".into(),
+        "copilot" => "GitHub Copilot".into(),
         "Visual Studio Code" | "vscode" => "VS Code".into(),
         "windsurf" => "Windsurf".into(),
         "gemini-cli-mcp-client" | "gemini-cli" => "Gemini CLI".into(),
