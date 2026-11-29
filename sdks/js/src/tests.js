@@ -15,11 +15,14 @@
 // - mocha: the runner's fail, pass, pending and end events.
 // - node --test: each test file runs in a child process that streams its results to the parent;
 //   the child reads its own stream as it goes out.
+// - Playwright Test: each worker sends its finished attempts to the runner process, which
+//   counts failed, flaky (passed on a retry), passed and skipped tests and sends at exit.
+// - Cypress: opt-in only (cypressEvents(on), one call in cypress.config): after:spec and after:run.
 //
 // Workers and the processes a test starts report into the runner's run (GLINT_RUN). Output, exit
 // codes and timing of the runner stay as they were. GLINT_TESTS=off turns it off.
 
-import { internal } from "./index.js";
+import glintDefault, { internal } from "./index.js";
 
 const { config, emit, parseStack, encode, SDK_PATH } = internal;
 
@@ -35,7 +38,7 @@ function where(frames, testFile) {
 }
 
 /** One failing test. Never throws. */
-export function sendFailure({ runner, name, error, file, line, expected, actual, phase }) {
+export function sendFailure({ runner, name, error, file, line, expected, actual, phase, extra }) {
   if (isOff()) return null;
   try {
     const e = error && typeof error === "object" ? error : { message: String(error == null ? "test failed" : error) };
@@ -54,6 +57,7 @@ export function sendFailure({ runner, name, error, file, line, expected, actual,
     if (at && at.file === file && at.line) test.line = at.line;
     else if (line) test.line = line;
     if (phase) test.phase = phase;
+    for (const [k, v] of Object.entries(extra || {})) if (v !== undefined && v !== null) test[k] = v;
     const exp = expected !== undefined ? expected : e.expected;
     const act = actual !== undefined ? actual : e.actual;
     if (exp !== undefined || act !== undefined) {
@@ -72,7 +76,7 @@ export function sendFailure({ runner, name, error, file, line, expected, actual,
 export function sendSummary(runner, counts, ms) {
   if (isOff()) return null;
   try {
-    const parts = ["failed", "errors", "passed", "skipped"].filter((k) => counts[k]).map((k) => `${counts[k]} ${k}`);
+    const parts = ["failed", "errors", "flaky", "passed", "skipped"].filter((k) => counts[k]).map((k) => `${counts[k]} ${k}`);
     const name = `${runner}: ${parts.join(", ") || "no tests"} in ${(ms / 1000).toFixed(1)} s`;
     const test = { runner };
     for (const [k, v] of Object.entries(counts)) test[k] = Number(v) || 0;
@@ -432,6 +436,205 @@ async function tapNodeTest() {
   };
 }
 
+// ---------------------------------------------------------------- playwright
+
+// Playwright runs each test in a worker process, and the runner process holds the final outcome.
+// Only the worker knows the title path, file, line and retry (test.info() at testBegin), and the
+// steps and their expected values. So each worker sends one extra IPC message per finished
+// attempt, "__glint_test__", over the channel Playwright already uses; Playwright ignores
+// messages it does not know. The runner listens to every worker it forks, decides per test (a
+// test that failed and then passed is flaky, not failed), and at exit sends one failure per test
+// that failed for good, and one summary.
+const PW_MSG = "__glint_test__";
+const PW_FAILED = new Set(["failed", "timedOut", "interrupted"]);
+
+async function playwrightWorker() {
+  const send = process.send;
+  if (typeof send !== "function") return;
+  const { createRequire } = (await import("node:module")).default;
+  let pw = null;
+  try {
+    pw = createRequire(`${process.cwd()}/`)("@playwright/test");
+  } catch {
+    // the project loads Playwright another way: this worker reports nothing
+  }
+  if (!pw || !pw.test || typeof pw.test.info !== "function") return;
+  const runs = new Map(); // testId -> { info, steps: Map<stepId, { title, category, expected, error, done }> }
+  const observe = (m) => {
+    const inner = m && m.method === "__dispatch__" ? m.params : null;
+    if (!inner || typeof inner.method !== "string") return;
+    const p = inner.params || {};
+    if (inner.method === "testBegin") {
+      let info = null;
+      try {
+        const ti = pw.test.info();
+        info = { title: ti.titlePath.slice(1), file: ti.file, line: ti.line, project: ti.project && ti.project.name, retry: ti.retry };
+      } catch {
+        info = null;
+      }
+      runs.set(p.testId, { info, steps: new Map() });
+    } else if (inner.method === "stepBegin") {
+      const r = runs.get(p.testId);
+      if (r) r.steps.set(p.stepId, { title: p.title, category: p.category, expected: p.params ? p.params.expected : undefined, done: false });
+    } else if (inner.method === "stepEnd") {
+      const s = runs.get(p.testId)?.steps.get(p.stepId);
+      if (s) {
+        s.done = true;
+        s.error = p.error;
+      }
+    } else if (inner.method === "testEnd") {
+      const r = runs.get(p.testId);
+      runs.delete(p.testId);
+      if (!r || !r.info) return;
+      const steps = [...r.steps.values()];
+      const failedExpect = steps.filter((s) => s.category === "expect" && (s.error || !s.done)).pop();
+      const failedStep = steps.filter((s) => s.category === "test.step" && (s.error || !s.done)).pop();
+      send.call(process, {
+        method: PW_MSG,
+        params: {
+          testId: p.testId,
+          status: p.status,
+          expectedStatus: p.expectedStatus,
+          duration: p.duration,
+          errors: p.errors || [],
+          ...r.info,
+          step: failedStep ? failedStep.title : undefined,
+          expected: failedExpect ? failedExpect.expected : undefined,
+        },
+      });
+    }
+  };
+  process.send = function (m, ...rest) {
+    try {
+      observe(m);
+    } catch {
+      // never change the run
+    }
+    return send.call(this, m, ...rest);
+  };
+}
+
+function playwrightRunner(glint, cp) {
+  const attempts = new Map(); // testId -> attempts, in the order they ended
+  const started = Date.now();
+  let sent = false;
+  if (!cp || typeof cp.fork !== "function") return;
+  const fork = cp.fork;
+  cp.fork = function (...a) {
+    const child = fork.apply(this, a);
+    try {
+      child.on("message", (m) => {
+        if (!m || m.method !== PW_MSG || !m.params) return;
+        const list = attempts.get(m.params.testId) || [];
+        list.push(m.params);
+        attempts.set(m.params.testId, list);
+      });
+    } catch {
+      // ignore
+    }
+    return child;
+  };
+  const finish = () => {
+    if (sent || attempts.size === 0) return;
+    sent = true;
+    try {
+      const counts = { failed: 0, flaky: 0, passed: 0, skipped: 0 };
+      for (const list of attempts.values()) {
+        const last = list[list.length - 1];
+        const earlierFailed = list.slice(0, -1).some((a) => PW_FAILED.has(a.status));
+        if (PW_FAILED.has(last.status)) {
+          counts.failed++;
+          const loc = (last.errors[0] && last.errors[0].location) || null;
+          const e = last.errors[0] || {};
+          sendFailure({
+            runner: "playwright",
+            name: (last.title || []).join(" › ") || last.testId,
+            error: { name: "Error", message: e.message || `${last.status}`, stack: e.stack || "" },
+            file: (loc && loc.file) || last.file,
+            line: (loc && loc.line) || last.line,
+            expected: last.expected,
+            // the matcher's message ends "Received: <value>" (expect(received).toBe(expected))
+            actual: last.expected !== undefined ? (/^Received: (.*)$/m.exec(strip(e.message || "")) || [])[1] : undefined,
+            extra: { project: last.project, retry: last.retry, step: last.step, status: last.status },
+          });
+        } else if (last.status === "skipped") counts.skipped++;
+        else if (earlierFailed) counts.flaky++;
+        else counts.passed++;
+      }
+      sendSummary("playwright", counts, Date.now() - started);
+    } catch {
+      // never change the run
+    }
+    try {
+      glint.flushSync(1500);
+    } catch {
+      // ignore
+    }
+  };
+  process.on("exit", finish);
+}
+
+// ---------------------------------------------------------------- cypress
+
+// Cypress runs its specs in a browser; the Node side (setupNodeEvents) runs in Cypress's server
+// process, which the global shim does not reach. So Cypress is opt-in: one call in
+// cypress.config.js, which reports the same events as the other runners.
+//
+//   async setupNodeEvents(on, config) {
+//     const { cypressEvents } = await import(pathToFileURL(join(homedir(), ".glint/sdk/js/src/tests.js")).href);
+//     cypressEvents(on);
+//     return config;
+//   }
+//
+// after:spec reports each failing test (title path, spec file, the error and the retry) and
+// after:run sends the run's one summary. Passing tests are not sent.
+export function cypressEvents(on) {
+  if (isOff() || typeof on !== "function") return;
+  const start = Date.now();
+  const seen = { failed: 0, flaky: 0, passed: 0, skipped: 0 };
+  on("after:spec", (spec, results) => {
+    try {
+      for (const t of (results && results.tests) || []) {
+        const attempts = Array.isArray(t.attempts) ? t.attempts : [];
+        if (t.state === "failed") {
+          seen.failed++;
+          const err = (attempts[attempts.length - 1] || {}).error || {};
+          sendFailure({
+            runner: "cypress",
+            name: (Array.isArray(t.title) ? t.title : [String(t.title)]).join(" › "),
+            error: { name: err.name || "Error", message: t.displayError || err.message || "test failed", stack: err.stack || "" },
+            file: spec && (spec.absolute || spec.relative),
+            extra: { spec: spec && spec.relative, retry: Math.max(0, attempts.length - 1) },
+          });
+        } else if (t.state === "passed") {
+          if (attempts.some((a) => a.state === "failed")) seen.flaky++;
+          else seen.passed++;
+        } else seen.skipped++;
+      }
+    } catch {
+      // never change the run
+    }
+  });
+  on("after:run", (results) => {
+    try {
+      const r = results || {};
+      sendSummary(
+        "cypress",
+        {
+          failed: r.totalFailed ?? seen.failed,
+          flaky: seen.flaky,
+          passed: r.totalPassed ?? seen.passed,
+          skipped: (r.totalSkipped || 0) + (r.totalPending || 0) || seen.skipped,
+        },
+        r.totalDuration ?? Date.now() - start,
+      );
+      glintDefault.flushSync(1500);
+    } catch {
+      // ignore
+    }
+  });
+}
+
 // ---------------------------------------------------------------- entry point
 
 let installed = false;
@@ -443,6 +646,8 @@ export function detect(argv = process.argv, env = process.env, realpath = (p) =>
   if (/\/jest(-cli)?\/bin\/jest(\.js)?$/.test(main)) return { runner: "jest", main };
   if (/\/vitest\/vitest\.mjs$/.test(main)) return { runner: "vitest", main };
   if (/\/mocha\/(bin\/(_?mocha|mocha\.js)|lib\/cli\/cli\.js)$/.test(main)) return { runner: "mocha", main };
+  if (/\/(@playwright\/test|playwright)\/cli\.js$/.test(main)) return { runner: "playwright", main };
+  if (/\/playwright\/lib\/worker\/workerProcessEntry\.js$/.test(main) && env.PLAYWRIGHT_TEST) return { runner: "playwright:worker", main };
   return null;
 }
 
@@ -461,9 +666,11 @@ export async function install(glint) {
     });
     if (!found) return;
     if (found.runner === "node:test") return await tapNodeTest();
+    if (found.runner === "playwright:worker") return await playwrightWorker();
     shareRun();
     const { createRequire } = (await import("node:module")).default;
     const req = createRequire(found.main);
+    if (found.runner === "playwright") return playwrightRunner(glint, (await import("node:child_process")).default);
     if (found.runner === "jest") await patchJest(req, glint);
     else if (found.runner === "vitest") await patchVitest(new URL(`file://${req.resolve("vitest/node")}`).href);
     else if (found.runner === "mocha") await patchMocha(req);
