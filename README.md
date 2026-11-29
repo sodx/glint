@@ -74,8 +74,9 @@ answer = glint.pause("check the discount before charging")         # waits until
   apart from failures. [More](docs/run-diff.md)
 - Glint works out your editor, your test runner and what to show from your projects and this Mac,
   and says why; your own choice always wins. [More](docs/settings.md)
-- Laravel, Django, Flask, FastAPI, Express, Next.js and WordPress report each request with its SQL
-  and exceptions, with no package or middleware. [More](docs/capture.md#frameworks)
+- Laravel, Symfony, Django, Flask, FastAPI, Express, Next.js and WordPress report each request
+  with its SQL and exceptions, and Celery, RQ, Laravel queue and Symfony Messenger workers each
+  task, with no package or middleware. [More](docs/capture.md#frameworks)
 - Go, Java, Kotlin, .NET, Ruby and Rust programs report requests, SQL, exceptions with their stack
   and error logs through OpenTelemetry: point the exporter at glintd, no Glint code.
   [More](docs/capture.md#any-language-through-opentelemetry)
@@ -115,10 +116,13 @@ answer = glint.pause("check the discount before charging")         # waits until
 
 **Frameworks**<br>
 <a href="docs/capture.md#frameworks"><img alt="Laravel" src="https://img.shields.io/badge/Laravel-181a21?style=flat&logo=laravel&logoColor=white"></a>
+<a href="docs/capture.md#frameworks"><img alt="Symfony" src="https://img.shields.io/badge/Symfony-181a21?style=flat&logo=symfony&logoColor=white"></a>
 <a href="docs/capture.md#frameworks"><img alt="WordPress" src="https://img.shields.io/badge/WordPress-181a21?style=flat&logo=wordpress&logoColor=white"></a>
 <a href="docs/capture.md#frameworks"><img alt="Django" src="https://img.shields.io/badge/Django-181a21?style=flat&logo=django&logoColor=white"></a>
 <a href="docs/capture.md#frameworks"><img alt="Flask" src="https://img.shields.io/badge/Flask-181a21?style=flat&logo=flask&logoColor=white"></a>
 <a href="docs/capture.md#frameworks"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-181a21?style=flat&logo=fastapi&logoColor=white"></a>
+<a href="docs/capture.md#frameworks"><img alt="Celery" src="https://img.shields.io/badge/Celery-181a21?style=flat&logo=celery&logoColor=white"></a>
+<a href="docs/capture.md#frameworks"><img alt="RQ" src="https://img.shields.io/badge/RQ-181a21?style=flat"></a>
 <a href="docs/capture.md#frameworks"><img alt="Express" src="https://img.shields.io/badge/Express-181a21?style=flat&logo=express&logoColor=white"></a>
 <a href="docs/capture.md#frameworks"><img alt="Next.js" src="https://img.shields.io/badge/Next.js-181a21?style=flat&logo=nextdotjs&logoColor=white"></a>
 <a href="docs/capture.md#frameworks"><img alt="Vite" src="https://img.shields.io/badge/Vite-181a21?style=flat&logo=vite&logoColor=white"></a>
