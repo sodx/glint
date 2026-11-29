@@ -533,6 +533,12 @@ svg.i.fi { width: var(--icon-sm); height: var(--icon-sm); stroke-width: 2; color
 .prob-group > summary:hover { color: var(--text); }
 .prob-group > summary:focus-visible { outline: none; box-shadow: var(--ring-inset); border-radius: var(--r-sm); }
 .tests-note .i { color: var(--faint); }
+.prob-group .group-first { color: var(--faint); }
+/* The comparison's button names the difference: it may wrap, never push the row wider. */
+.run-actions [data-act^="diff"] { white-space: normal; text-align: left; min-width: 0; }
+.run-actions [data-act^="diff"] .mono { overflow-wrap: anywhere; }
+.prob-group[open] .group-first { display: none; }
+.frag { color: var(--amber); }
 .prob-group[data-group="findings"] .r-title { font-family: var(--mono); font-size: var(--fs-3); font-weight: var(--fw-regular); }
 .tag-new { display: inline-block; margin-right: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); text-transform: uppercase; vertical-align: middle; }
 .tests-note { margin: 0 0 var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
@@ -1845,7 +1851,7 @@ const S = {
   fail: null, fails: [], seen: null, ack: new Set(store.get("ack", [])), pauses: [], answered: [],
   answering: null, pauseEv: new Map(), pval: new Map(), moreOpen: false, cameFrom: null, obOpen: {},
   editor: null, editors: [], replay: new Map(), defaults: null,
-  testsFor: new Map(), expectedProblems: [], testRuns: [], groupOpen: {}, findings: [], diff: null, upd: null, version: "",
+  testsFor: new Map(), expectedProblems: [], testRuns: [], groupOpen: {}, findings: [], fragile: [], diffPeek: new Map(), diff: null, upd: null, version: "",
   offline: false, offlineSince: null, offlineWhy: "", loaded: false,
   gen: 0, switching: null, switchSlow: false, scope: "run", hits: null,
   view: store.get("view", "runs"), problems: null, pmOpen: {}, extraRun: null,
@@ -2620,7 +2626,7 @@ function status() {
     }
   } else {
     const last = S.runs[0];
-    out.push(`<div class="say ok top">${icon("check")}<div class="text"><span class="line">All quiet</span><span class="sub">${last ? `Last run in ${esc(S.project)}: ${esc(runTitle(last.run))} · ${last.events} event${last.events === 1 ? "" : "s"} · ${last.errors ? last.errors + " error" + (last.errors > 1 ? "s" : "") : "no errors"} · ${rel(last.last)}` : "No runs yet"}</span></div></div>`);
+    out.push(`<div class="say ok top">${icon("check")}<div class="text"><span class="line">All quiet</span><span class="sub">${last ? `Last run in ${esc(S.project)}: ${esc(runTitle(last.run))} · ${last.events} event${last.events === 1 ? "" : "s"} · ${last.errors ? last.errors + " error" + (last.errors > 1 ? "s" : "") : "no errors"} · ${rel(last.last)}` : "No runs yet"}${findingsToday()}</span></div></div>`);
   }
   const seen = seenLine();
   if (seen) out.push(`<div class="say quiet">${icon("x")}<div class="text">${esc(runTitle(seen.run))} failed ${rel(seen.ts)}${inProj(seen.project)}. ${S.seenHow === "dismissed" ? "Dismissed." : "You have seen it."} <button class="link" data-act="show" data-again="1">${S.seenHow === "dismissed" ? "Show it" : "Show again"}</button></div></div>`);
@@ -2709,8 +2715,20 @@ function drawRunActions(r) {
 }
 function diffBtn(r) {
   if (!r.errors) return "";
+  // Asked once per failed run: the most telling difference names the button, and with no passing
+  // run to compare with there is no button at all.
+  const peek = S.diffPeek.get(r.run);
+  if (peek === undefined) {
+    S.diffPeek.set(r.run, "loading");
+    api(`/v1/runs/diff?run=${encodeURIComponent(r.run)}&project=${encodeURIComponent(S.project || "")}`)
+      .then(x => { S.diffPeek.set(r.run, x.diff || null); render(); }).catch(() => S.diffPeek.set(r.run, null));
+  }
+  if (peek && peek !== "loading" && !peek.base) return "";
   const open = S.diff?.run === r.run;
-  return `<button class="link" data-act="${open ? "diff-close" : "diff-open"}" aria-expanded="${open}" aria-controls="runDiff" title="What this run did differently from the last run of the same thing that passed">${icon("compare")}Compare with last good run</button>`;
+  const first = peek && peek !== "loading" ? peek.items?.[0] : null;
+  // The values, not the statement: the statement is in the list below, the values are the news.
+  const say = first ? `Differs from last good run: ${esc(DIFF_AREA[first.area] || first.area)} <span class="mono">${esc(clip(`${first.run ?? "not there"}, was ${first.base ?? "not there"}`, 56))}</span>` : "Compare with last good run";
+  return `<button class="link" data-act="${open ? "diff-close" : "diff-open"}" aria-expanded="${open}" aria-controls="runDiff" title="What this run did differently from the last run of the same thing that passed">${icon("compare")}${say}</button>`;
 }
 async function openDiff(run) {
   S.diff = { run, data: undefined };
@@ -2874,6 +2892,22 @@ async function loadProblems() {
   // Findings: nothing failed, worth a look (N+1, slow SQL, slower runs, flaky). Quiet, folded.
   try { const f = await api(`/v1/findings?project=${encodeURIComponent(p)}`); if (p === S.project) S.findings = f.findings; }
   catch { S.findings = []; } // an older glintd
+  // Fragile files (cached index only, never waits): a problem in one says so in its row.
+  try {
+    const fr = await api(`/v1/fragile?project=${encodeURIComponent(p)}&cached=1&limit=20`);
+    if (p === S.project) S.fragile = (fr.spots || []).filter(x => x.score >= 0.5 || (x.fan_in >= 8 && x.tested === false)).map(x => ({ path: x.path, why: (x.reasons || []).slice(0, 2).join(", ") }));
+  } catch { S.fragile = []; }
+}
+/* The fragile spot a file belongs to (absolute path from a stack, relative path from the index). */
+function fragileOf(file) {
+  if (!file || !S.fragile?.length) return null;
+  return S.fragile.find(x => file === x.path || file.endsWith("/" + x.path)) || null;
+}
+/* Findings of the last day, as a link in "All quiet": nothing failed, but worth a look. They never
+   change the status itself. */
+function findingsToday() {
+  const n = (S.findings || []).filter(f => Date.now() - Date.parse(f.last) < 864e5).length;
+  return n ? ` · <button class="link" data-act="findings-open">${plural(n, "finding")} today</button>` : "";
 }
 /* ---------------- navigation ----------------
    One frame for every place: the project's four sections in the section bar (Problems, Runs, Code,
@@ -3050,9 +3084,11 @@ function probRow(p, expected = false, quiet = expected) {
   // Only what changes a decision: how often (when more than once) and how recent.
   const times = p.count > 1 ? `<span class="cnt">${p.count.toLocaleString()}×</span>${p.runs > 1 ? ` in ${p.runs.toLocaleString()} runs` : ""} · ` : "";
   const old = Date.now() - Date.parse(p.last) > 864e5;
+  const fr = fragileOf(p.file);
+  const fragile = fr ? ` · <span class="frag" title="${esc(fr.why || "Fragile: see Code")}">fragile</span>` : "";
   // The whole row opens the latest occurrence; Compare and the rest live in that run's action row.
   return `<li>${row({ stack: true, cls: quiet ? "" : "lv-error", state: old ? "old" : "", attrs: ` data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}"`,
-    lead: icon(expected ? "check" : "x"), title: `${p.new ? `<span class="tag-new">new</span>` : ""}${esc(p.title)}`, meta: `${at}${times}${agoSpan(p.last)}${p.system ? " · a system tool" : ""}`, trail: goIcon })}</li>`;
+    lead: icon(expected ? "check" : "x"), title: `${p.new ? `<span class="tag-new">new</span>` : ""}${esc(p.title)}`, meta: `${at}${times}${agoSpan(p.last)}${fragile}${p.system ? " · a system tool" : ""}`, trail: goIcon })}</li>`;
 }
 let probKey = "";
 /* One shape for every folded group under the failures: a summary (count and what the rows are, with
@@ -3060,7 +3096,8 @@ let probKey = "";
 function probGroup(name, rows, n, summary, foot, item = p => probRow(p, name === "expected", true)) {
   if (!n) return "";
   const nNew = rows.filter(p => p.new).length;
-  return `<details class="prob-group" data-group="${name}"${S.groupOpen[name] ? " open" : ""}><summary>${icon("down")}<span>${summary}</span>${nNew ? `<span class="tag-new">${nNew} new</span>` : ""}</summary>`
+  const open = S.groupOpen[name] ?? (name === "findings" && !(S.problems || []).some(p => !p.handled));
+  return `<details class="prob-group" data-group="${name}"${open ? " open" : ""}><summary>${icon("down")}<span>${summary}</span>${nNew ? `<span class="tag-new">${nNew} new</span>` : ""}</summary>`
     + `<ol class="r-lines">${rows.map(item).join("")}</ol><div class="group-help">${helpNote(foot, "How this group works")}</div></details>`;
 }
 function drawProblems() {
@@ -3070,7 +3107,7 @@ function drawProblems() {
   const key = JSON.stringify([S.project, all.map(p => [p.signature, p.count, p.last, p.handled]), exp.map(p => [p.signature, p.count, p.new]), S.groupOpen, fnd.map(f => [f.kind, f.title, f.last])]);
   if (key === probKey && el.children.length) return;
   probKey = key;
-  const sum = `<div class="view-bar"><p class="view-sum">${list.length ? `<b>${plural(list.length, "problem")}</b> in ${esc(S.project)}` : `No problems in ${esc(S.project)}`} · last 7 days</p>${helpNote("One exception at one line of your code is one problem, whatever its values. Failures of agents' own tools are not counted. Inline code (<code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is listed under Elsewhere.", "How problems are grouped")}</div>`;
+  const sum = `<div class="view-bar"><p class="view-sum">${list.length ? `<b>${plural(list.length, "problem")}</b> in ${esc(S.project)}` : `Nothing failed in ${esc(S.project)}`} · last 7 days</p>${helpNote("One exception at one line of your code is one problem, whatever its values. Failures of agents' own tools are not counted. Inline code (<code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is listed under Elsewhere.", "How problems are grouped")}</div>`;
   const FIND = { n_plus_one: "N+1 queries", slow_sql: "Slow SQL", slower: "Slower than usual", flaky: "Flaky" };
   const fRow = f => `<li>${row({ stack: true, tag: f.id ? "button" : "div", attrs: f.id ? ` data-act="prob-open" data-id="${esc(f.id)}" aria-label="Open: ${esc(clip(f.title, 80))}"` : "",
     lead: icon("finding"), title: esc(f.title), meta: `${FIND[f.kind] || esc(f.kind)} · ${esc(f.detail)} · ${agoSpan(f.last)}`, trail: f.id ? goIcon : "" })}</li>`;
@@ -3078,9 +3115,9 @@ function drawProblems() {
       "Errors a program caught and logged, so it did not crash. Grouped here; they stay out of the status line.")
     + probGroup("expected", exp, exp.length, `${exp.length.toLocaleString()} expected in tests`,
       "Recorded while a test command passed: a mock answering an error, a stub that throws on purpose. New means no earlier passing run had it; the test may be checking the wrong thing.")
-    + probGroup("findings", fnd, fnd.length, plural(fnd.length, "finding"),
+    + probGroup("findings", fnd, fnd.length, `${plural(fnd.length, "finding")}${fnd[0] ? `<span class="group-first"> · ${esc(FIND[fnd[0].kind] || fnd[0].kind)}: <span class="mono">${esc(clip(fnd[0].title, 60))}</span></span>` : ""}`,
       "Nothing failed, but worth a look: a query run once per row (N+1), a statement or run much slower than usual, a test that both passed and failed with no code change. Thresholds are cautious; these never reach the status line.", fRow);
-  el.innerHTML = sum + (list.length ? `<ol class="r-lines">${list.map(p => probRow(p)).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`) + groups;
+  el.innerHTML = sum + (list.length ? `<ol class="r-lines">${list.map(p => probRow(p)).join("")}</ol>` : "") + groups;
 }
 
 /* ---------------- the list ---------------- */
@@ -3996,6 +4033,7 @@ document.addEventListener("click", ev => {
     document.querySelector(`.entry[data-id="${CSS.escape(id)}"] > .r`)?.focus(); return;
   }
   if (act === "diff-open") return openDiff(S.run);
+  if (act === "findings-open") { S.groupOpen.findings = true; probKey = ""; return goSection("problems"); }
   if (act === "diff-close") { S.diff = null; render(); return $("runActions").querySelector('[data-act="diff-open"]')?.focus(); }
   if (act === "more-acts") {
     S.moreActs = S.moreActs === S.run ? null : S.run;
