@@ -167,9 +167,14 @@ fn context(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
     let listed = grouped(&fails);
     let more = more_line(listed.len(), capped, &project, if event == "UserPromptSubmit" { last_seen.as_deref() } else { None });
     let text = if event == "SessionStart" {
-        // Silent unless this checkout has failures: then one line naming the newest, so an agent
-        // asked to fix "what broke last night" knows Glint saw it.
-        session_line(&project, &listed, fails.len(), cwd)?
+        // Silent unless there is something to act on: this checkout's failures (one line naming
+        // the newest, so an agent asked to fix "what broke last night" knows Glint saw it), the
+        // findings of the last day, and Glint's tools missing from this agent.
+        let parts: Vec<String> = [session_line(&project, &listed, fails.len(), cwd), findings_line(http, base, &project), mcp_missing_line(cwd, base)].into_iter().flatten().collect();
+        if parts.is_empty() {
+            return None;
+        }
+        parts.join("\n")
     } else {
         if fails.is_empty() || last_seen.is_none() {
             return None;
@@ -230,6 +235,13 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
         // A command that ran clean: the Stop guard's evidence that an earlier failure is fixed
         // even when the passing run recorded nothing (a script that prints and exits).
         write_mark(&turn.with_extension("clean"), &chrono::Utc::now().to_rfc3339());
+        if green.is_none()
+            && !command_failed(hook)
+            && let Some(text) = fixed_line(&turn, hook)
+        {
+            record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &[], json!({ "event": event, "fixed": true }));
+            return Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string());
+        }
         let (text, ids) = green?;
         record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": event, "new_in_tests": ids.len() }));
         return Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string());
@@ -257,6 +269,7 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
         more_line(listed.len(), capped, &project, Some(&mark))
     );
     let code_n = code.matches('\n').count();
+    remember_reported(&turn, hook, &list(&listed, here.root.as_deref()));
     record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": event, "failures": programs.len(), "code_lines": code_n }));
     Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string())
 }
@@ -352,21 +365,132 @@ fn file_line(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
     }
     let url = format!("{base}/v1/failures/file?project={}&file={}&days={FILE_DAYS}", enc(&project), enc(file));
     let r: Value = http.get(&url).call().ok()?.into_json().ok()?;
-    let n = r["count"].as_u64().filter(|n| *n > 0)?;
+    // A file many others use and no test mentions: said once, when the agent edits it.
+    let edits = matches!(hook["tool_name"].as_str(), Some("Edit" | "MultiEdit" | "Write"));
+    let fragile = if edits { fragile_note(http, base, &project, cwd, file) } else { None };
+    let Some(n) = r["count"].as_u64().filter(|n| *n > 0) else {
+        let text = fragile?;
+        let _ = std::fs::write(&told, format!("{already}{file}\n"));
+        record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &[], json!({ "event": "PostToolUse", "file": file, "fragile": true }));
+        return Some(json!({ "hookSpecificOutput": { "hookEventName": "PostToolUse", "additionalContext": text } }).to_string());
+    };
     let last = &r["last"];
     let mins = last["minutes_ago"].as_i64().unwrap_or(0);
     let ago = if mins < 60 { format!("{mins} min ago") } else if mins < 48 * 60 { format!("{} h ago", mins / 60) } else { format!("{} days ago", mins / 1440) };
     let at = last["line"].as_u64().map(|l| format!(" at line {l}")).unwrap_or_default();
     let values = last["values"].as_str().filter(|v| v.len() <= 100).map(|v| format!("  {v}")).unwrap_or_default();
     let _ = std::fs::write(&told, format!("{already}{file}\n"));
-    let text = format!(
+    let mut text = format!(
         "Glint: this file failed {} in the last {FILE_DAYS} days, last {}{at} ({ago}){values}.",
         if n == 1 { "once".to_owned() } else { format!("{n} times") },
         last["what"].as_str().unwrap_or("an error")
     );
+    if let Some(f) = fragile {
+        text = format!("{text}\n{f}");
+    }
     let ids: Vec<String> = last["id"].as_str().map(|s| vec![s.to_owned()]).unwrap_or_default();
     record(http, base, session, &project, glint_core::agents::HOOK_CONTEXT, &ids, json!({ "event": "PostToolUse", "file": file, "failures": n }));
     Some(json!({ "hookSpecificOutput": { "hookEventName": "PostToolUse", "additionalContext": text } }).to_string())
+}
+
+/// After the agent edits a file that many files use and no test mentions, or where slow queries
+/// start, one line from the fragile index (cached only, so it never waits): "Glint: careful with
+/// this file: 14 files use it and no test mentions it. glint_callers names them." `None` otherwise.
+fn fragile_note(http: &ureq::Agent, base: &str, project: &str, cwd: &str, file: &str) -> Option<String> {
+    let root = Checkouts::new(cwd).root?;
+    let rel = std::path::Path::new(file).strip_prefix(&root).ok()?.to_str()?.to_owned();
+    let url = format!("{base}/v1/fragile?project={}&root={}&path={}&cached=1&limit=1", enc(project), enc(&root.to_string_lossy()), enc(&rel));
+    let r: Value = http.get(&url).call().ok()?.into_json().ok()?;
+    let spot = r["spots"].as_array()?.iter().find(|s| s["path"].as_str() == Some(rel.as_str()))?;
+    let fan_in = spot["fan_in"].as_u64().unwrap_or(0);
+    let untested = spot["tested"] == Value::Bool(false);
+    let slow = spot["slow_queries"].as_u64().unwrap_or(0);
+    let mut why = Vec::new();
+    // Many users alone is a core file doing its job; many users and no test is the risk.
+    if fan_in >= FRAGILE_FAN_IN && untested {
+        why.push(format!("{fan_in} files use it and no test mentions it"));
+    }
+    if slow > 0 {
+        why.push(format!("{slow} slow quer{} start here", if slow == 1 { "y" } else { "ies" }));
+    }
+    if why.is_empty() {
+        return None;
+    }
+    let check = if fan_in >= FRAGILE_FAN_IN && untested { " glint_callers names them." } else { "" };
+    Some(format!("Glint: careful with this file: {}.{check}", why.join(", ")))
+}
+
+/// How many importing files make a file worth a word when an agent edits it.
+const FRAGILE_FAN_IN: u64 = 8;
+
+/// SessionStart: findings of the last day (N+1 queries, slow SQL, slower runs, flaky tests),
+/// at most two, one line: nothing failed, but an agent working here should know.
+fn findings_line(http: &ureq::Agent, base: &str, project: &str) -> Option<String> {
+    let r: Value = http.get(&format!("{base}/v1/findings?project={}", enc(project))).call().ok()?.into_json().ok()?;
+    let day_ago = chrono::Utc::now() - chrono::Duration::hours(24);
+    let fresh: Vec<&Value> = r["findings"]
+        .as_array()?
+        .iter()
+        .filter(|f| f["last"].as_str().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).is_some_and(|t| t > day_ago))
+        .collect();
+    let first = fresh.first()?;
+    let name = |f: &Value| -> String { f["title"].as_str().unwrap_or("").chars().take(80).collect() };
+    let also = match fresh.len() {
+        1 => String::new(),
+        2 => format!("; {}", name(fresh[1])),
+        n => format!("; {} and {} more", name(fresh[1]), n - 2),
+    };
+    Some(format!("Glint findings in {project} today (nothing failed, worth a look): {}{also}. glint_problems kind=findings has them.", name(first)))
+}
+
+/// SessionStart, when this agent runs Glint's hooks but its config has no Glint MCP server: the
+/// agent would see failures named and have no tool to read them. Names the fix.
+fn mcp_missing_line(cwd: &str, base: &str) -> Option<String> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    let read = |p: PathBuf| std::fs::read_to_string(p).unwrap_or_default();
+    let json_has = |p: PathBuf, section: &str| serde_json::from_str::<Value>(&read(p)).ok().is_some_and(|v| v[section].get("glint").is_some());
+    let url = format!("{base}/mcp");
+    let (has, fix) = match agent_id() {
+        "claude-code" => {
+            let user = serde_json::from_str::<Value>(&read(home.join(".claude.json"))).unwrap_or_default();
+            let project = user["projects"][cwd]["mcpServers"].get("glint").is_some();
+            (user["mcpServers"].get("glint").is_some() || project || json_has(PathBuf::from(cwd).join(".mcp.json"), "mcpServers"), format!("claude mcp add --scope user --transport http glint {url}"))
+        }
+        "codex" => (read(home.join(".codex/config.toml")).contains("[mcp_servers.glint]"), "glint install --only agents".to_owned()),
+        "gemini-cli" => (json_has(home.join(".gemini/settings.json"), "mcpServers"), "glint install --only agents".to_owned()),
+        "cursor" => (json_has(home.join(".cursor/mcp.json"), "mcpServers") || json_has(PathBuf::from(cwd).join(".cursor/mcp.json"), "mcpServers"), "glint install --only agents".to_owned()),
+        _ => return None,
+    };
+    (!has).then(|| format!("Glint's hooks run here, but its MCP server is not set up for this agent, so glint_last_error and the other Glint tools are missing in this session. Fix: run `{fix}`, then start a new session."))
+}
+
+/// Remembers what was reported after a shell command, so a later clean run of the same command
+/// can say the failure is gone.
+fn remember_reported(turn: &std::path::Path, hook: &Value, listed: &str) {
+    let Some(cmd) = hook["tool_input"]["command"].as_str().map(|c| c.split_whitespace().collect::<Vec<_>>().join(" ")) else { return };
+    let first = listed.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").trim_start_matches(['-', '•', ' ']).chars().take(140).collect::<String>();
+    if cmd.is_empty() || first.is_empty() || cmd.contains('\t') {
+        return;
+    }
+    let f = turn.with_extension("reported");
+    let kept: Vec<String> = std::fs::read_to_string(&f).unwrap_or_default().lines().filter(|l| l.split('\t').next() != Some(cmd.as_str())).map(str::to_owned).collect();
+    let mut all = kept;
+    all.push(format!("{cmd}\t{first}"));
+    let start = all.len().saturating_sub(20);
+    let _ = std::fs::write(&f, all[start..].join("\n") + "\n");
+}
+
+/// The same command that failed earlier in this session ran clean: "Glint: nothing failed this
+/// time; the failure from the earlier run of this command did not happen again: KeyError … ".
+/// Said once per command and failure.
+fn fixed_line(turn: &std::path::Path, hook: &Value) -> Option<String> {
+    let cmd = hook["tool_input"]["command"].as_str()?.split_whitespace().collect::<Vec<_>>().join(" ");
+    let f = turn.with_extension("reported");
+    let text = std::fs::read_to_string(&f).ok()?;
+    let (hit, rest): (Vec<&str>, Vec<&str>) = text.lines().partition(|l| l.split('\t').next() == Some(cmd.as_str()));
+    let what = hit.first()?.split_once('\t')?.1.to_owned();
+    let _ = std::fs::write(&f, rest.iter().map(|l| format!("{l}\n")).collect::<String>());
+    Some(format!("Glint: nothing failed this time; the failure from the earlier run of this command did not happen again: {what}."))
 }
 
 /// Where failure `id`'s bad value came in, from the code index, when it was a parameter of the

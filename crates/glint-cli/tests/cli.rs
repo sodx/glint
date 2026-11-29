@@ -41,6 +41,25 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_session_without_glints_mcp_server_is_told_how_to_add_it() {
+    let addr = start().await;
+    let url = format!("http://{addr}");
+    let home = bare_home("no-mcp");
+    blocking(move || {
+        let start = r#"{"hook_event_name":"SessionStart","session_id":"m1","cwd":"/a/shop"}"#;
+        let out = glint_home(&url, &home, &[], &["hook"], start);
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+        assert!(text.contains("MCP server is not set up") && text.contains("claude mcp add --scope user --transport http glint"), "{text}");
+        // With the server in ~/.claude.json: quiet again (nothing failed).
+        std::fs::write(home.join(".claude.json"), r#"{"mcpServers":{"glint":{"type":"http","url":"x"}}}"#).unwrap();
+        assert!(glint_home(&url, &home, &[], &["hook"], start).stdout.is_empty());
+        let _ = std::fs::remove_dir_all(&home);
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn send_values_and_kinds() {
     let addr = start().await;
     let url = format!("http://{addr}");
@@ -183,6 +202,24 @@ fn sandbox_home(tag: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("glint-cli-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
+    // Every agent already has Glint's MCP server, as after setup: hooks then speak only of
+    // failures (`bare_home` leaves it out).
+    for dir in [".codex", ".gemini", ".cursor"] {
+        std::fs::create_dir_all(d.join(dir)).unwrap();
+    }
+    let server = r#"{"mcpServers":{"glint":{"type":"http","url":"http://127.0.0.1:23600/mcp"}}}"#;
+    for f in [".claude.json", ".gemini/settings.json", ".cursor/mcp.json"] {
+        std::fs::write(d.join(f), server).unwrap();
+    }
+    std::fs::write(d.join(".codex/config.toml"), "[mcp_servers.glint]\ncommand = \"glint\"\n").unwrap();
+    d
+}
+
+/// A home with no agent configuration at all.
+fn bare_home(tag: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("glint-cli-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
     d
 }
 
@@ -316,7 +353,11 @@ async fn a_shell_command_hears_what_failed_while_it_ran_and_the_stop_guard_still
         assert!(text.contains("a program failed while that command ran:") && text.contains("TypeError: discount()"), "{text}");
         assert!(!text.contains("elsewhere") && text.contains("glint_last_error"), "{text}");
         assert!(!text.contains("GET /cart") && !text.contains("failures)"), "the 500 is the TypeError, told once: {text}");
-        // Told once.
+        // Told once; the same command running clean afterwards says the failure did not come back,
+        // once.
+        let again: Value = serde_json::from_slice(&glint_home(&url, &home, &[], &["hook"], bash).stdout).unwrap();
+        let again = again["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+        assert!(again.contains("did not happen again") && again.contains("TypeError: discount()"), "{again}");
         assert!(glint_home(&url, &home, &[], &["hook"], bash).stdout.is_empty());
         // The Stop guard counts from the turn's start, not from the last command.
         let out = glint_home(&url, &home, &[], &["hook"], r#"{"hook_event_name":"Stop","session_id":"t1","cwd":"/a/shop"}"#);
@@ -445,11 +486,13 @@ async fn a_clean_command_after_the_last_edit_clears_earlier_failures_for_the_sto
         // The job fails (the error is in a file the fix never touches)...
         post(addr, serde_json::json!({"kind": "core.exception", "project": "billing", "origin": {"file": format!("{repo_s}/fees.py")}, "payload": {"class": "KeyError", "message": "eur"}}));
         assert!(!glint_home(&url, &home, &[], &["hook"], &bash).stdout.is_empty());
-        // ...the agent edits the caller, then reruns: nothing fails, nothing is recorded.
+        // ...the agent edits the caller, then reruns: nothing fails, nothing is recorded, and the
+        // hook says the failure did not come back.
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(repo.join("run.py"), "print(2)").unwrap();
         std::thread::sleep(std::time::Duration::from_millis(20));
-        assert!(glint_home(&url, &home, &[], &["hook"], &bash).stdout.is_empty());
+        let fixed = String::from_utf8_lossy(&glint_home(&url, &home, &[], &["hook"], &bash).stdout).into_owned();
+        assert!(fixed.contains("did not happen again") && fixed.contains("KeyError"), "{fixed}");
         let out = glint_home(&url, &home, &[], &["hook"], &stop);
         assert!(out.stdout.is_empty(), "fixed and rerun clean: {}", String::from_utf8_lossy(&out.stdout));
     })
