@@ -12,7 +12,7 @@
 //   as exceptions when they are printed while a request runs.
 // - Failed fetch() calls: network errors, 4xx and 5xx (connection refused on this machine, a server
 //   not up yet, only as a warning).
-// - SQL of pg, mysql2 and node:sqlite, with the app line that ran it.
+// - SQL of pg, mysql2, node:sqlite, better-sqlite3 and Prisma, with the app line that ran it.
 // - Errors the app catches and logs: console.error outside a request, pino, winston and
 //   electron-log at error level, marked handled.
 //
@@ -536,7 +536,282 @@ function patchSqlite(sqlite) {
   }
 }
 
-const PACKAGES = { pg: patchPg, mysql2: patchMysql2 };
+// better-sqlite3 (native, synchronous): Database.prepare and exec, and the run, get, all and
+// iterate of every statement it prepares. The statement's SQL is kept from prepare, so a statement
+// that fails to prepare reports its SQL too.
+const betterSqliteSql = new WeakMap();
+
+function patchBetterSqlite(mod) {
+  const D = mod && (mod.default || mod);
+  if (typeof D !== "function" || D.prototype.__glint) return;
+  const P = D.prototype;
+  // An inspector (Glint's locals, a debugger) reads accessors of the native objects with the wrong
+  // receiver, and a throw there kills the process: keep every getter from throwing into it.
+  guardGetters(P);
+  Object.defineProperty(P, "__glint", { value: true });
+  const prepare = P.prepare;
+  P.prepare = function (text, ...rest) {
+    if (isOff()) return prepare.call(this, text, ...rest);
+    const site = appSite();
+    const t0 = now();
+    let stmt;
+    try {
+      stmt = prepare.call(this, text, ...rest);
+    } catch (e) {
+      sql(text, undefined, "sqlite", now() - t0, undefined, e, site);
+      throw e;
+    }
+    try {
+      if (stmt && typeof stmt === "object") {
+        betterSqliteSql.set(stmt, String(text));
+        patchStatement(Object.getPrototypeOf(stmt));
+      }
+    } catch {
+      // ignore
+    }
+    return stmt;
+  };
+  const exec = P.exec;
+  P.exec = function (text) {
+    if (isOff()) return exec.apply(this, arguments);
+    const site = appSite();
+    const t0 = now();
+    try {
+      const r = exec.apply(this, arguments);
+      sql(text, undefined, "sqlite", now() - t0, undefined, null, site);
+      return r;
+    } catch (e) {
+      sql(text, undefined, "sqlite", now() - t0, undefined, e, site);
+      throw e;
+    }
+  };
+}
+
+function patchStatement(S) {
+  if (!S || Object.prototype.hasOwnProperty.call(S, "__glint")) return;
+  Object.defineProperty(S, "__glint", { value: true });
+  guardGetters(S);
+  for (const m of ["run", "get", "all", "iterate"]) {
+    const original = S[m];
+    if (typeof original !== "function") continue;
+    S[m] = function (...args) {
+      if (isOff()) return original.apply(this, args);
+      const site = appSite();
+      const t0 = now();
+      // Statements better-sqlite3 prepares itself (a transaction's BEGIN and COMMIT) were not seen
+      // by prepare; their source still names the SQL.
+      const text = betterSqliteSql.get(this) ?? (typeof this.source === "string" ? this.source : "");
+      const bindings = args.length === 1 && Array.isArray(args[0]) ? args[0] : args;
+      try {
+        const r = original.apply(this, args);
+        const rows = m === "all" ? r.length : m === "run" ? Number(r && r.changes) : m === "get" ? (r === undefined ? 0 : 1) : undefined;
+        sql(text, bindings, "sqlite", now() - t0, rows, null, site);
+        return r;
+      } catch (e) {
+        sql(text, bindings, "sqlite", now() - t0, undefined, e, site);
+        throw e;
+      }
+    };
+  }
+}
+
+/** Wraps accessor properties so that a throw inside a native getter is a JS exception, not a crash. */
+function guardGetters(proto) {
+  for (const k of Object.getOwnPropertyNames(proto)) {
+    const d = Object.getOwnPropertyDescriptor(proto, k);
+    if (!d || !d.get || d.get.__glint) continue;
+    const get = d.get;
+    const guarded = function () {
+      try {
+        return get.call(this);
+      } catch {
+        return undefined;
+      }
+    };
+    guarded.__glint = true;
+    try {
+      Object.defineProperty(proto, k, { ...d, get: guarded });
+    } catch {
+      // not configurable: leave it
+    }
+  }
+}
+
+// Prisma (@prisma/client) runs its queries in its own engine, so the pg and mysql2 patches never
+// see them. Its log events give each statement (SQL, parameters, time) but no app line, and the
+// hooks of $extends run in a later microtask, without the caller's frames. So the app line is taken
+// when the client method is called (a Proxy around the models and the raw query methods), and
+// each query is recorded when its operation settles, with the operation's error on its last one.
+// A client given a driver adapter is left alone: its queries already pass through pg or
+// better-sqlite3, and recording them here too would count each one twice.
+const PRISMA_RAW = ["$queryRaw", "$executeRaw", "$queryRawUnsafe", "$executeRawUnsafe"];
+const PRISMA_WRITE_ROWS = new Set(["findUnique", "findFirst", "create", "update", "delete", "upsert"]);
+
+function withQueryLog(options) {
+  const log = Array.isArray(options.log) ? options.log : [];
+  const wanted = log.some((l) => l && typeof l === "object" && l.level === "query" && l.emit === "event");
+  if (wanted) return options;
+  return { ...options, log: [...log, { emit: "event", level: "query" }] };
+}
+
+function patchPrisma(mod) {
+  const Base = mod && mod.PrismaClient;
+  if (typeof Base !== "function" || Base.__glint) return;
+  const Patched = class PrismaClient extends Base {
+    constructor(options, ...rest) {
+      const given = options !== undefined && options !== null;
+      const skip = isOff() || (given && (typeof options !== "object" || !!options.adapter));
+      super(skip ? options : withQueryLog(given ? options : {}), ...rest);
+      if (skip) return;
+      try {
+        return instrumentPrisma(this);
+      } catch {
+        return undefined; // the client as Prisma made it
+      }
+    }
+  };
+  Object.defineProperty(Patched, "__glint", { value: true });
+  try {
+    mod.PrismaClient = Patched;
+  } catch {
+    // a read-only export: nothing is recorded
+  }
+}
+
+/** Prisma's message runs to a code excerpt; the reason is its last line, the code is its P-number. */
+function prismaError(e) {
+  const reason = String((e && e.message) || e).trim().split("\n").pop();
+  const code = e && typeof e.code === "string" ? `${e.code}: ` : "";
+  return Object.assign(new Error(`${code}${reason}`), { code: e && e.code });
+}
+
+function instrumentPrisma(client) {
+  const inflight = []; // operations running now, oldest first
+  const calls = new Map(); // "model.operation" or "$queryRaw" -> app lines of calls not yet run
+  const pending = (key) => {
+    const q = calls.get(key);
+    return q && q.length ? q.shift() : undefined;
+  };
+  const note = (key) => {
+    try {
+      const site = appSite();
+      let q = calls.get(key);
+      if (!q) calls.set(key, (q = []));
+      if (q.length < 100) q.push(site);
+    } catch {
+      // never break the app
+    }
+  };
+  const rowsOf = (out, op) => {
+    if (Array.isArray(out)) return out.length;
+    if (op === "$executeRaw" || op === "$executeRawUnsafe") return typeof out === "number" ? out : undefined;
+    if (out && typeof out === "object" && Number.isInteger(out.count)) return out.count;
+    if (PRISMA_WRITE_ROWS.has(op)) return out ? 1 : 0;
+    return typeof out === "number" ? 1 : undefined;
+  };
+  let lastTransaction = {};
+  const track = async (key, op, query, args) => {
+    const entry = { site: pending(key) || appSite(), statements: [] };
+    inflight.push(entry);
+    let out;
+    let failure = null;
+    try {
+      out = await query(args);
+      return out;
+    } catch (e) {
+      failure = e;
+      throw e;
+    } finally {
+      try {
+        const at = inflight.indexOf(entry);
+        if (at >= 0) inflight.splice(at, 1);
+        const single = entry.statements.length === 1 && !failure ? rowsOf(out, op) : undefined;
+        entry.statements.forEach((s, i) => {
+          const last = i === entry.statements.length - 1;
+          sql(s.sql, s.bindings, "prisma", s.ms, single, failure && last ? prismaError(failure) : null, entry.site);
+        });
+      } catch {
+        // never break the app
+      }
+    }
+  };
+  client.$on("query", (e) => {
+    try {
+      let bindings;
+      if (typeof e.params === "string") bindings = JSON.parse(e.params);
+      else bindings = e.params;
+      const statement = { sql: e.query, bindings, ms: Number(e.duration) || 0 };
+      const entry = inflight[0];
+      if (entry) entry.statements.push(statement);
+      // BEGIN and COMMIT are run by Prisma itself: they belong to the $transaction call.
+      else sql(statement.sql, statement.bindings, "prisma", statement.ms, undefined, null, /^(BEGIN|COMMIT|ROLLBACK)\b/i.test(statement.sql) ? lastTransaction : {});
+    } catch {
+      // never break the app
+    }
+  });
+  const hooks = {
+    query: {
+      $allModels: {
+        $allOperations({ model, operation, args, query }) {
+          return track(`${model}.${operation}`.toLowerCase(), operation, query, args);
+        },
+      },
+    },
+  };
+  for (const name of PRISMA_RAW) {
+    hooks.query[name] = function ({ args, query }) {
+      return track(name.toLowerCase(), name, query, args);
+    };
+  }
+  const extended = client.$extends(hooks);
+  // The proxy's target inherits from the client, so the proxy has no property of its own that
+  // would pin what a read must return (Prisma's own $on is one of those).
+  const wrap = (target) =>
+    new Proxy(Object.create(target), {
+      get(_, key) {
+        const t = target;
+        const value = Reflect.get(t, key);
+        if (typeof key !== "string") return value;
+        // Extended clients have no $on: the listeners belong to the client Prisma made.
+        if (key === "$on") return (...params) => client.$on(...params);
+        if (PRISMA_RAW.includes(key) && typeof value === "function") {
+          return (...params) => {
+            note(key.toLowerCase());
+            return value.apply(t, params);
+          };
+        }
+        if (key === "$transaction" && typeof value === "function") {
+          return (arg, ...rest) => {
+            try {
+              lastTransaction = appSite();
+            } catch {
+              lastTransaction = {};
+            }
+            if (typeof arg !== "function") return value.call(t, arg, ...rest);
+            return value.call(t, (tx) => arg(wrapDelegates(tx)), ...rest);
+          };
+        }
+        if (key.startsWith("$") || !value || typeof value !== "object") return value;
+        return wrapDelegate(value, key);
+      },
+    });
+  const wrapDelegates = (c) => wrap(c);
+  const wrapDelegate = (delegate, model) =>
+    new Proxy(Object.create(delegate), {
+      get(_, method) {
+        const t = delegate;
+        const f = Reflect.get(t, method);
+        if (typeof f !== "function" || typeof method !== "string") return f;
+        return (...params) => {
+          note(`${model}.${method}`.toLowerCase());
+          return f.apply(t, params);
+        };
+      },
+    });
+  return wrapDelegates(extended);
+}
+
+const PACKAGES = { pg: patchPg, mysql2: patchMysql2, "better-sqlite3": patchBetterSqlite, "@prisma/client": patchPrisma };
 
 async function patchModules() {
   const Module = (await import("node:module")).default;
@@ -570,13 +845,13 @@ async function patchModules() {
       }
       return;
     }
-    const name = specifier.startsWith("mysql2") ? "mysql2" : specifier === "pg" ? "pg" : null;
+    const name = specifier.startsWith("mysql2") ? "mysql2" : Object.hasOwn(PACKAGES, specifier) ? specifier : null;
     if (!name || seen.has(url) || !url || !url.startsWith("file:")) return;
     seen.add(url);
     busy = true;
     try {
       // Load it now (CommonJS: the import that follows gets this same object) and patch it.
-      const path = new URL(url).pathname;
+      const path = decodeURIComponent(new URL(url).pathname);
       PACKAGES[name](createRequire(url)(name === "mysql2" ? path.replace(/promise\.js$/, "index.js") : path));
     } catch {
       // a version we do not know: no SQL, nothing else changes
@@ -608,6 +883,8 @@ async function patchModules() {
         else if (request === "pino") patchPino(out, Module.createRequire(Module._resolveFilename(request, parent)));
         else if (request === "winston") patchWinston(Module.createRequire(Module._resolveFilename(request, parent)));
         else if (request === "electron-log" || request === "electron-log/main") patchElectronLog(out);
+        else if (request === "better-sqlite3") patchBetterSqlite(out);
+        else if (request === "@prisma/client") patchPrisma(out);
       } catch {
         // ignore
       }

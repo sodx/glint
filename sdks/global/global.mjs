@@ -85,7 +85,7 @@ try {
   }
 
   // Frameworks, with no code: every HTTP server reports a run per request, Express errors, failed
-  // fetch() calls and the SQL of pg, mysql2 and node:sqlite (src/frameworks.js).
+  // fetch() calls and the SQL of pg, mysql2, node:sqlite, better-sqlite3 and Prisma (src/frameworks.js).
   try {
     const { install } = await import("./src/frameworks.js");
     await install();
