@@ -80,6 +80,11 @@ Programmatically: `Glint::configure(url: 'http://127.0.0.1:23600', enabled: true
 The `APP_ENV` default covers production. Laravel fills `$_ENV` from `.env`, so nothing else is
 needed. Add `GLINT_ENABLED=1` to `.env` only when you want it on in production.
 
+Each request is a call tree of its phases (bootstrap, global middleware, the controller, rendering,
+sending the response, terminating), and every query, exception and log says whose code it was:
+`package vendor/name`, `app`, or nothing for Laravel itself. The request's root, and each queue
+job's, counts queries, query time and problems per component.
+
 ## Symfony
 
 With `glint install`, Symfony 5.3 and newer report with no bundle: each request is a run named by
@@ -88,6 +93,12 @@ once; each Messenger message in `messenger:consume` is a run of its own. Glint h
 default runtime (it sets `APP_RUNTIME` only when the app has not), so apps on FrankenPHP, Swoole,
 RoadRunner or Bref runtimes are left alone. It stays off when `APP_ENV` is `prod` or `production`,
 and `GLINT_SYMFONY=off` turns it off.
+
+Each request is a call tree of its phases (boot, `kernel.request`, the controller, rendering from
+the first Twig template, `kernel.view`, `kernel.exception`, `kernel.response`, `kernel.terminate`),
+and every query and exception says whose code it was: `package vendor/name`, `app`, or nothing for
+Symfony, Doctrine and Twig. The request's root, and each message's, counts queries, query time and
+problems per component.
 
 ## When Glint is down
 

@@ -1,7 +1,7 @@
 <?php
 // Regression test for the Symfony integration, with small stand-ins for the kernel, container,
 // event dispatcher and Messenger events (no Symfony package needed).
-// Usage: php -n symfony_kernel.php <preload|dev|prod|broken>; prints "ok" or what went wrong.
+// Usage: php -n symfony_kernel.php <preload|dev|trace|prod|broken>; prints "ok" or what went wrong.
 // Run by crates/glint-cli/tests/sdks.rs (symfony_hooks_in_only_where_it_should).
 
 declare(strict_types=1);
@@ -170,8 +170,53 @@ namespace {
         }
     }
 
+    final class Attributes
+    {
+        public function get(string $k): mixed
+        {
+            return $k === '_controller' ? 'App\Controller\OrderController::show' : null;
+        }
+    }
+
+    final class Request
+    {
+        public Attributes $attributes;
+
+        public function __construct()
+        {
+            $this->attributes = new Attributes();
+        }
+    }
+
+    final class KernelEvent
+    {
+        public function __construct(private bool $main)
+        {
+        }
+
+        public function isMainRequest(): bool
+        {
+            return $this->main;
+        }
+
+        public function getRequest(): Request
+        {
+            return new Request();
+        }
+
+        public function getArguments(): array
+        {
+            return [];
+        }
+    }
+
     final class KernelException
     {
+        public function isMainRequest(): bool
+        {
+            return true;
+        }
+
         public function __construct(private Throwable $e)
         {
         }
@@ -274,6 +319,74 @@ namespace {
             if (end($values)['run'] !== $values[0]['run']) {
                 $problems[] = 'the worker did not get its own run back';
             }
+        }
+    } elseif ($mode === 'trace') {
+        // A web request: phases from the kernel's events, a component on each query and error.
+        $tmp = sys_get_temp_dir() . '/glint-sf-trace-' . getmypid();
+        $files = [
+            'vendor/doctrine/dbal/src/Conn.php' => "<?php\nfunction dbal_run(string \$sql): void { \\Glint\\Symfony::query(\$sql, [], 'default', 1.0, null, null); }\n",
+            'vendor/acme/audit/src/Audit.php' => "<?php\nfunction acme_audit(): void { dbal_run('INSERT INTO audit'); }\n",
+            'src/Controller/OrderController.php' => "<?php\nfunction order_show(): \\Throwable { dbal_run('SELECT * FROM orders'); acme_audit(); return new \\LogicException('stock went negative'); }\n",
+        ];
+        foreach ($files as $path => $code) {
+            @mkdir(dirname("$tmp/$path"), 0777, true);
+            file_put_contents("$tmp/$path", $code);
+            require_once "$tmp/$path";
+        }
+        $web = new ReflectionProperty(\Glint\Symfony::class, 'web');
+        $web->setAccessible(true);
+        $web->setValue(null, true);
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['REQUEST_URI'] = '/orders/7';
+        $events = new Dispatcher();
+        \Glint\Symfony::attach(new Kernel('dev', new Container($events)));
+        $main = new KernelEvent(true);
+        $events->dispatch('kernel.request', $main);
+        dbal_run('SELECT * FROM sessions'); // the framework's own
+        $events->dispatch('kernel.controller', $main);
+        $events->dispatch('kernel.controller_arguments', $main);
+        $err = order_show();
+        $events->dispatch('kernel.request', new KernelEvent(false)); // a sub-request: no new phase
+        glint('in the controller');
+        $events->dispatch('kernel.exception', new KernelException($err));
+        $events->dispatch('kernel.response', $main);
+        $events->dispatch('kernel.terminate', $main);
+        \Glint\Symfony::shutdown();
+        foreach (array_reverse(array_keys($files)) as $path) {
+            @unlink("$tmp/$path");
+            for ($d = dirname("$tmp/$path"); strlen($d) > strlen($tmp); $d = dirname($d)) {
+                @rmdir($d);
+            }
+        }
+        @rmdir($tmp);
+
+        $q = queued();
+        $byId = array_column($q, null, 'id');
+        $parentName = static fn (array $e): ?string => $byId[$e['parent'] ?? '']['payload']['name'] ?? null;
+        $measures = array_values(array_filter($q, static fn ($e) => $e['kind'] === 'core.measure'));
+        $root = end($measures);
+        $names = array_map(static fn ($e) => $e['payload']['name'], array_filter($measures, static fn ($e) => ($e['parent'] ?? null) === $root['id']));
+        if (array_values($names) !== ['boot', 'kernel.request', 'controller OrderController::show', 'kernel.exception', 'kernel.response', 'kernel.terminate']) {
+            $problems[] = 'phases: ' . json_encode(array_values($names));
+        }
+        $sql = array_map(static fn ($e) => [$e['payload']['sql'], $e['payload']['component'] ?? null, $parentName($e)], array_values(array_filter($q, static fn ($e) => $e['kind'] === 'sql.query')));
+        if ($sql !== [['SELECT * FROM sessions', null, 'kernel.request'], ['SELECT * FROM orders', 'app', 'controller OrderController::show'], ['INSERT INTO audit', 'package acme/audit', 'controller OrderController::show']]) {
+            $problems[] = 'queries: ' . json_encode($sql);
+        }
+        $ex = array_values(array_filter($q, static fn ($e) => $e['kind'] === 'core.exception'))[0] ?? [];
+        if (($ex['payload']['context']['component'] ?? null) !== 'app' || $parentName($ex) !== 'kernel.exception') {
+            $problems[] = 'exception: ' . json_encode([$ex['payload']['context'] ?? null, $parentName($ex)]);
+        }
+        $value = array_values(array_filter($q, static fn ($e) => $e['kind'] === 'core.value'))[0] ?? [];
+        if ($parentName($value) !== 'controller OrderController::show') {
+            $problems[] = 'glint() went to ' . json_encode($parentName($value));
+        }
+        $want = [['name' => 'app', 'queries' => 1, 'query_ms' => 1.0, 'problems' => 1], ['name' => 'Symfony', 'queries' => 1, 'query_ms' => 1.0], ['name' => 'package acme/audit', 'queries' => 1, 'query_ms' => 1.0]];
+        if (($root['payload']['components'] ?? null) !== $want) {
+            $problems[] = 'components: ' . json_encode($root['payload']['components'] ?? null);
+        }
+        if (($root['payload']['name'] ?? '') !== 'GET /orders/7 · OrderController::show') {
+            $problems[] = 'root: ' . json_encode($root['payload']['name'] ?? null);
         }
     } elseif ($mode === 'prod') {
         $events = new Dispatcher();
