@@ -64,6 +64,19 @@ pub fn command_output(cmd: &str, args: &[&str], limit: Duration) -> Result<Strin
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("could not run {cmd}: {e}"))?;
+    // Read both pipes while it runs: a command that prints more than the pipe holds (64 KB)
+    // would otherwise block on its write until the limit, and the report would lose it.
+    let drain = |pipe: Option<Box<dyn std::io::Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut p) = pipe {
+                let _ = std::io::Read::read_to_end(&mut p, &mut buf);
+            }
+            buf
+        })
+    };
+    let stdout = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>));
+    let stderr = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>));
     let start = Instant::now();
     loop {
         match child.try_wait() {
@@ -77,14 +90,15 @@ pub fn command_output(cmd: &str, args: &[&str], limit: Duration) -> Result<Strin
             Err(e) => return Err(e.to_string()),
         }
     }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
-    let err = String::from_utf8_lossy(&out.stderr);
+    let status = child.wait().map_err(|e| e.to_string())?;
+    let (out, err) = (stdout.join().unwrap_or_default(), stderr.join().unwrap_or_default());
+    let mut text = String::from_utf8_lossy(&out).into_owned();
+    let err = String::from_utf8_lossy(&err);
     if !err.trim().is_empty() {
         text.push_str(&format!("\n(stderr)\n{}", err.trim_end()));
     }
-    if !out.status.success() {
-        text.push_str(&format!("\n({cmd} ended with {})", out.status));
+    if !status.success() {
+        text.push_str(&format!("\n({cmd} ended with {status})"));
     }
     Ok(text.trim_end().to_owned())
 }
@@ -302,6 +316,12 @@ pub fn reveal(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_that_prints_a_lot_is_read_whole() {
+        let out = super::command_output("sh", &["-c", "i=0; while [ $i -lt 4000 ]; do echo 0123456789012345678901234567890123456789; i=$((i+1)); done"], std::time::Duration::from_secs(10)).unwrap();
+        assert_eq!(out.lines().count(), 4000);
+    }
 
     #[test]
     fn secrets_are_removed_from_config() {

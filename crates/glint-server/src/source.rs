@@ -136,7 +136,12 @@ pub async fn open(State(hub): State<Hub>, QueryParams(w): QueryParams<Where>) ->
     let Some(url) = editor_url(&editor, &path, line) else { return err(StatusCode::BAD_REQUEST, "unknown editor") };
     let opener = if cfg!(target_os = "macos") { "open" } else if cfg!(windows) { "explorer" } else { "xdg-open" };
     match Command::new(opener).arg(&url).spawn() {
-        Ok(_) => Json(json!({ "opened": path, "line": line, "editor": editor })).into_response(),
+        Ok(mut child) => {
+            // `open` returns at once; waiting for it on a blocking thread reaps it, so each click
+            // leaves no zombie process behind.
+            tokio::task::spawn_blocking(move || child.wait());
+            Json(json!({ "opened": path, "line": line, "editor": editor })).into_response()
+        }
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{opener}: {e}")),
     }
 }
