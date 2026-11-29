@@ -459,6 +459,10 @@ fn mcp_missing_line(cwd: &str, base: &str) -> Option<String> {
         "codex" => (read(home.join(".codex/config.toml")).contains("[mcp_servers.glint]"), "glint install --only agents".to_owned()),
         "gemini-cli" => (json_has(home.join(".gemini/settings.json"), "mcpServers"), "glint install --only agents".to_owned()),
         "cursor" => (json_has(home.join(".cursor/mcp.json"), "mcpServers") || json_has(PathBuf::from(cwd).join(".cursor/mcp.json"), "mcpServers"), "glint install --only agents".to_owned()),
+        "copilot" => {
+            let vscode = if cfg!(target_os = "macos") { home.join("Library/Application Support/Code/User/mcp.json") } else { home.join(".config/Code/User/mcp.json") };
+            (json_has(vscode, "servers") || json_has(PathBuf::from(cwd).join(".vscode/mcp.json"), "servers"), "glint install --only agents".to_owned())
+        }
         _ => return None,
     };
     (!has).then(|| format!("Glint's hooks run here, but its MCP server is not set up for this agent, so glint_last_error and the other Glint tools are missing in this session. Fix: run `{fix}`, then start a new session."))

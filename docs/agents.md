@@ -79,8 +79,11 @@ The hooks let Glint talk to the agent, and only when there is something to say. 
 describes Claude Code; Codex, Gemini CLI and Cursor get the same, with the differences listed in
 [Codex, Gemini CLI, Cursor and GitHub Copilot](#codex-gemini-cli-cursor-and-github-copilot). At the
 start of a session it says nothing, unless programs of this checkout failed in the last 24 hours:
-then one line names the newest failure (`glint_last_error` has its stack and values). Nothing is
-said when glintd is not running. With each of your prompts it gets the failures that happened
+then one line names the newest failure (`glint_last_error` has its stack and values). Two more
+lines can join it: today's findings, at most two (an N+1 query, a slow query, a run much slower than
+usual, a flaky test), and, when the agent runs Glint's hooks but has no Glint MCP server in its
+config, a line saying the Glint tools are missing in this session with the command that adds them.
+Nothing is said when glintd is not running. With each of your prompts it gets the failures that happened
 since the previous one, so when you write "it's broken" it already has the error and the line. A
 list shows the newest five problems, identical failures as one line that says how many times, and
 says how many more there are (`glint_problems` groups them all).
@@ -89,7 +92,10 @@ After a shell command during which a program failed, it gets that failure: the e
 line, the values the failing frame held (`at convert.py:6  currency='gbp'`), and, when the bad value
 came in as a parameter, which caller passed it. When it opens or edits a file that failed in the
 last 7 days, it gets one line saying so ("this file failed 3 times, last KeyError: 'gbp' at line
-12, 2 h ago"), once per file per session; files that never failed get nothing. Failing tests read
+12, 2 h ago"), once per file per session; files that never failed get nothing. When it edits a
+file that 8 or more files use and no test mentions, or where slow queries start, it also hears
+"careful with this file: 14 files use it and no test mentions it. glint_callers names them.", from
+the cached fragile index, so the hook never waits for it. Failing tests read
 as the test's name with what it expected and what it got.
 
 When a command fails in its output (a test runner's FAIL lines or failure counts, an
@@ -99,6 +105,11 @@ tests print results as text. Claude Code then gets one line, once per session an
 so and suggesting temporary `glint()` calls in the catch or at the failing check, read with
 `glint_wait_for` and removed after. A permanent hook (a logger, `glint tail`, `glint run`) is
 something to offer you, not to add on its own.
+
+When the same shell command that failed earlier in the session runs again and nothing fails, the
+agent hears it once: "nothing failed this time; the failure from the earlier run of this command
+did not happen again: KeyError: 'price' at crash.py:3". It does not have to rerun anything or ask
+Glint to know the fix held.
 
 When the program that failed has a passing run of the same request, test or script in the
 project, the report adds one more short line with the most telling difference from it:
