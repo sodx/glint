@@ -148,9 +148,43 @@ The logos are trademarks of their owners and only name what Glint works with.
 Setup registers Glint with the agents it finds. When a command fails, Claude Code gets the error,
 the line and the values with its next step, and when tests pass with new failures inside, it hears
 about those too. Agents are told plainly what Glint sees and what it doesn't, and Glint stays quiet
-when nothing failed. In our benchmarks agents with Glint finished runtime-only bugs faster (186 s against
-226 s over 8 pairs; [details](docs/benchmarks/mcp.md)). The Agents view shows which agents used
-Glint and how fast a failure reached them. [How it works](docs/agents.md)
+when nothing failed. The Agents view shows which agents used Glint and how fast a failure reached
+them. [How it works](docs/agents.md)
+
+### Does it help agents?
+
+On debugging tasks where something already failed, yes. Glint helps most where the evidence is
+gone, and it costs nothing when nothing failed: it adds no fixed prompt tokens (cache writes were
+the same with and without it).
+
+| With Glint 0.2.5, against no Glint (15 paired runs) | Result |
+| --- | --- |
+| Time | 24% less in all (322 s against 421 s); faster in 12 of 15 pairs (sign test p = 0.013) |
+| Output tokens | 26% fewer (27.5k against 36.9k); fewer in all 15 pairs (p < 0.001) |
+| Cached input read | 29% less (7.0M against 9.9M tokens) |
+| Tool calls | 19% fewer (79 against 98); not significant |
+| Fixed correctly | 15 of 15 (100%) against 12 of 15 (80%) |
+
+The three misses without Glint were all one task: a request that failed once and whose body
+nobody logged. Without Glint the agent guessed what the app had sent, three times out of three,
+and got it wrong. With Glint it read the value from the failure, three times out of three. When
+the cause could be read from the code, Glint only saved time.
+
+How it was tested:
+- **Agents:** Claude Code sessions in Claude Desktop, Sonnet and Haiku, each given only the task's
+  prompt in a fresh git folder.
+- **Tasks:** five debugging tasks where the failure happened before the agent arrived: a batch job
+  that died on data that is gone, a request whose body was never logged, a test that fails 2 runs
+  in 20, a webhook with a one-line log, and a 545-file repository.
+- **Grading:** a hidden check, outside the agent's folder, that passes only for a correct fix.
+- **Arms:** both had the same budget (20 tool calls or 8 minutes; no run reached it). The Glint
+  arm talked to a sandbox glintd of the 0.2.5 release.
+- **Statistics:** pairs of runs on the same task and model, with an exact sign test and a
+  Wilcoxon signed-rank test.
+
+These tasks were built so that the evidence lives only in Glint, so they show what Glint does in
+that situation, not how often it comes up. Full method, tables and caveats:
+[docs/benchmarks/mcp.md](docs/benchmarks/mcp.md), round 5.
 
 ## Documentation
 
