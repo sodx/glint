@@ -367,6 +367,9 @@ environment and the test stops with a message naming it when unset.
   `127.0.0.0/8`, `::1`, `0.0.0.0` or `host.docker.internal` (sent to 127.0.0.1 with the recorded
   Host header). The check reads the URL as written, with no DNS lookup, so a name that resolves to
   127.0.0.1 elsewhere is still refused. Only `http://`; URLs with credentials are refused.
+- Only requests recorded here: an event from the remote or phones listener (`meta.glint_via:
+  "remote"`, §1.1) is refused, since its loopback meant the container or phone and its sender
+  could aim it at another service on this machine. `GET /v1/replay` still prints its curl.
 - Redacted values must be filled in (`fill`); they go to the app in that one request and are not
   stored. The app's SDK records the replayed request again, and redacts it again.
 - Methods other than GET, HEAD and OPTIONS need `confirm: true`. The window asks first; agents are
