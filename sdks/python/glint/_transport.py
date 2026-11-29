@@ -17,14 +17,42 @@ import atexit
 import json
 import os
 import queue
+import re
 import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 
 from . import _config
+
+# Sent to another machine (a container to its host, GLINT_URL elsewhere), events leave this one
+# with secrets already replaced; glintd redacts again before storing. Numbers and booleans stay
+# (token counts of an LLM call).
+_SECRET_KEY = re.compile(r"pass|secret|token|api_?key|auth|cookie|session|credential|private", re.I)
+
+
+def _remote(url: str) -> bool:
+    try:
+        host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    except Exception:
+        return True
+    return not (host == "localhost" or host == "::1" or host.startswith("127."))
+
+
+def _scrub(v: Any, depth: int = 0) -> Any:
+    if depth > 40:
+        return v
+    if isinstance(v, dict):
+        return {
+            k: "[redacted]" if isinstance(k, str) and _SECRET_KEY.search(k) and not (x is None or isinstance(x, (bool, int, float))) else _scrub(x, depth + 1)
+            for k, x in v.items()
+        }
+    if isinstance(v, list):
+        return [_scrub(x, depth + 1) for x in v]
+    return v
 
 MAX_QUEUE = 10_000
 MAX_BATCH = 500
@@ -190,7 +218,7 @@ def _deliver(batch: List[Dict[str, Any]]) -> None:
         batch[0] = first
     url = _config.settings.url.rstrip("/") + "/v1/events"
     try:
-        body = json.dumps(batch, allow_nan=False).encode("utf-8")
+        body = json.dumps(_scrub(batch) if _remote(url) else batch, allow_nan=False).encode("utf-8")
         req = urllib.request.Request(
             url, data=body, headers={"Content-Type": "application/json"}, method="POST"
         )

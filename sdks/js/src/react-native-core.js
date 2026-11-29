@@ -105,7 +105,9 @@ function setup(g, options, deps) {
       if (!timer) timer = later(flush, 5000);
       return;
     }
-    const body = JSON.stringify(queue.splice(0));
+    // Over Wi-Fi (the phones listener) secrets are replaced before they leave the phone; glintd
+    // redacts again before storing. Numbers and booleans stay (token counts).
+    const body = JSON.stringify(queue.splice(0), lan ? (k, v) => (k && /pass|secret|token|api_?key|auth|cookie|session|credential|private/i.test(k) && v !== null && typeof v !== "number" && typeof v !== "boolean" ? "[redacted]" : v) : undefined);
     const headers = { "content-type": "application/json" };
     if (auth) {
       headers["x-glint"] = "1";

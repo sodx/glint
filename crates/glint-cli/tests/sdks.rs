@@ -549,3 +549,38 @@ fn every_sdk_is_off_in_production_by_the_same_rule() {
         }
     }
 }
+
+/// Events sent to another machine leave with secrets replaced in every SDK, numbers kept; to
+/// loopback they leave as they are (glintd redacts before storing).
+#[test]
+fn every_sdk_scrubs_secrets_before_they_leave_this_machine() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
+    let batch = r#"[{"kind":"core.http","payload":{"headers":{"Authorization":"Bearer abc","accept":"*/*"},"usage":{"input_tokens":12},"body":{"password":"hunter2","name":"Ann"}}}]"#;
+    let js = format!(
+        "import {{ scrubReplacer }} from 'file://{}'; console.log(JSON.stringify(JSON.parse({batch:?}), scrubReplacer))",
+        root.join("sdks/js/src/index.js").display()
+    );
+    let py = format!(
+        "import sys, json; sys.path.insert(0, {:?}); from glint import _transport as t; print(t._remote('http://host.docker.internal:23600'), t._remote('http://127.0.0.1:23600')); print(json.dumps(t._scrub(json.loads({batch:?})), separators=(',', ':')))",
+        root.join("sdks/python").display().to_string()
+    );
+    let php = format!(
+        "require {:?}; $r = new ReflectionClass('Glint\\\\Transport'); $s = $r->getMethod('scrub'); $s->setAccessible(true); echo json_encode($s->invoke(null, json_decode({batch:?}, true)), JSON_UNESCAPED_SLASHES);",
+        root.join("sdks/php/src/Transport.php").display().to_string()
+    );
+    for (runtime, args, code) in [("node", ["--input-type=module", "-e"], js), ("python3", ["-s", "-c"], py), ("php", ["-n", "-r"], php)] {
+        if !has(runtime) {
+            eprintln!("skipping {runtime}: not installed");
+            continue;
+        }
+        let out = Command::new(runtime).args(args).arg(&code).env("GLINT_ENABLED", "0").env("NODE_OPTIONS", "").output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{runtime}: {}", String::from_utf8_lossy(&out.stderr));
+        if runtime == "python3" {
+            assert!(text.starts_with("True False"), "{runtime}: {text}");
+        }
+        for want in [r#""Authorization":"[redacted]""#, r#""password":"[redacted]""#, r#""input_tokens":12"#, r#""name":"Ann""#, r#""accept":"*/*""#] {
+            assert!(text.contains(want), "{runtime}: {want} not in {text}");
+        }
+    }
+}

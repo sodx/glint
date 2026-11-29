@@ -16,6 +16,25 @@ const DEFAULT_URL = "http://127.0.0.1:23600";
 // Linux) names the host machine host.docker.internal.
 const CONTAINER_URL = "http://host.docker.internal:23600";
 const TIMEOUT_MS = 2000;
+
+// Sent to another machine (a container to its host, GLINT_URL elsewhere), events leave this one
+// with secrets already replaced; glintd redacts again before storing. Numbers and booleans stay
+// (token counts of an LLM call).
+const SECRET_KEY = /pass|secret|token|api_?key|auth|cookie|session|credential|private/i;
+const LOOPBACK = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/i;
+export function scrubReplacer(key, value) {
+  return key && SECRET_KEY.test(key) && value !== null && typeof value !== "number" && typeof value !== "boolean" ? "[redacted]" : value;
+}
+function remoteUrl(url) {
+  try {
+    return !LOOPBACK.test(new URL(url).hostname);
+  } catch {
+    return true;
+  }
+}
+function encodeBatch(batch, url) {
+  return JSON.stringify(batch, remoteUrl(url) ? scrubReplacer : undefined);
+}
 // Node only: glintd is on this machine, so connecting takes a millisecond or is refused at once;
 // when it does not, glintd is stalled and the send is given up. After a request is written, a
 // pending answer keeps the process alive at most GRACE_MS: a stalled glintd never holds up exit.
@@ -305,10 +324,11 @@ function drain() {
   let p;
   const url = `${config.url.replace(/\/$/, "")}/v1/events`;
   try {
-    p = nodeHttp && url.startsWith("http:") ? postNode(url, JSON.stringify(batch)) : fetch(url, {
+    const body = encodeBatch(batch, url);
+    p = nodeHttp && url.startsWith("http:") ? postNode(url, body) : fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(batch),
+      body,
       keepalive: typeof window !== "undefined",
       signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined,
     })
@@ -588,8 +608,9 @@ glint.flushSync = (timeoutMs = 1500) => {
   try {
     const { spawnSync } = nodeRequire("node:child_process");
     const script = `let b="";process.stdin.on("data",d=>b+=d).on("end",()=>fetch(process.argv[1],{method:"POST",headers:{"content-type":"application/json"},body:b}).catch(()=>{}))`;
-    spawnSync(process.execPath, ["-e", script, `${config.url.replace(/\/$/, "")}/v1/events`], {
-      input: JSON.stringify(batch),
+    const url = `${config.url.replace(/\/$/, "")}/v1/events`;
+    spawnSync(process.execPath, ["-e", script, url], {
+      input: encodeBatch(batch, url),
       timeout: timeoutMs,
       stdio: ["pipe", "ignore", "ignore"],
       // In Electron, execPath is the app's binary: ELECTRON_RUN_AS_NODE makes it plain Node
