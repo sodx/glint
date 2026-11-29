@@ -6,8 +6,13 @@
 //   route, status, time, memory and number of queries; what the request sends nests under it.
 //   Other servers than Express and Next.js (a dev server serving assets, a proxy) report only the
 //   requests that sent something or failed with a 5xx.
-// - Express: errors that reach error handling, with the request they happened in (an error
-//   middleware is placed before the app's first error handler at its first request).
+// - Express: each request is a call tree of its phases (middleware, the route, render, the
+//   response), each the parent of what ran in it; errors that reach error handling, with the
+//   request they happened in (an error middleware is placed before the app's first error handler
+//   at its first request).
+// - Whose code (docs/design/request-trace.md): queries, exceptions, logs and failed fetches name
+//   the component behind them (`app`, `package name`; none for the framework), and the request's
+//   root counts queries, query time and problems per component.
 // - Errors a framework only prints (Next.js logs route errors with console.error) are reported
 //   as exceptions when they are printed while a request runs.
 // - Failed fetch() calls: network errors, 4xx and 5xx (connection refused on this machine, a server
@@ -31,6 +36,130 @@ const isOff = () => !config.enabled || /^(0|off|false|no)$/i.test(process.env.GL
 /** The first frame of the app's own code: outside node_modules, Node itself and Glint, past
     wrappers that only forward their call (index.js pickFrame), with its callers in `stack`. */
 const appSite = internal.appSite;
+
+// ---------------------------------------------------------------- whose code
+
+// Packages that are the framework itself: an event from them has no component and counts as the
+// framework in the request's summary.
+const FRAMEWORK = new Set(["express", "router", "body-parser", "finalhandler", "serve-static", "send", "raw-body", "next", "react", "react-dom", "scheduler", "fastify", "avvio", "find-my-way", "koa", "koa-compose"]);
+// Packages that run what other code asks for (database drivers and ORMs, loggers): the query or
+// log belongs to the code that called them.
+const RUNS_FOR_CALLER = /^(pg|pg-pool|pg-protocol|pg-cursor|mysql|mysql2|better-sqlite3|sqlite3|sqlite|prisma|knex|sequelize|typeorm|drizzle-orm|kysely|mongoose|mongodb|objection|postgres|ioredis|redis|tedious|mssql|oracledb|pino|winston|logform|readable-stream|electron-log|sonic-boom|thread-stream|@prisma\/.+|@mikro-orm\/.+|@neondatabase\/.+|@libsql\/.+|@planetscale\/.+|@redis\/.+|@next\/.+|react-server-dom-.+)$/;
+
+/** The package a file belongs to ("pg", "@scope/name"), or null for the project's own code. */
+function packageOf(file) {
+  const f = file.replace(/\\/g, "/");
+  const i = f.lastIndexOf("/node_modules/");
+  if (i >= 0) {
+    const [a, b] = f.slice(i + 14).split("/");
+    return a.startsWith("@") && b ? `${a}/${b}` : a;
+  }
+  // Next.js with webpack bundles server packages into .next/server/vendor-chunks/<name>.js
+  const v = f.match(/\/\.next\/server\/vendor-chunks\/([^/]+)\.js$/);
+  return v ? v[1] : null;
+}
+
+/** Whose code a stack is (frames innermost first): the first frame that is not Node, Glint, the
+    framework or a package that runs for its caller. "app", "package name", or null. */
+function componentOf(frames) {
+  try {
+    for (const x of frames || []) {
+      const file = x && x.file;
+      if (!file || file.startsWith("node:") || file.startsWith("internal/") || file.startsWith(internal.SDK_PATH)) continue;
+      if (file.includes("/sdks/global/") || file.endsWith("global.mjs") || !/[\\/]/.test(file)) continue;
+      const pkg = packageOf(file);
+      if (pkg === null) return "app";
+      if (FRAMEWORK.has(pkg) || RUNS_FOR_CALLER.test(pkg)) continue;
+      return `package ${pkg}`;
+    }
+  } catch {
+    // no component
+  }
+  return null;
+}
+
+/** appSite() and the component, from one stack walk (SQL, fetch: events sent anyway). */
+function where() {
+  const stack = new Error().stack;
+  const site = appSite(stack);
+  const component = componentOf(parseStack(stack));
+  if (component) site.component = component;
+  return site;
+}
+
+/** Splits a where() result into the event's site and its component. */
+function placed(at) {
+  const { component, ...site } = at || {};
+  return [site, component || null];
+}
+
+/** Counts into the request's per-component summary (queries, their time, problems). */
+function tally(component, queries, ms, problems) {
+  const stats = current().stats;
+  if (!stats) return;
+  const by = stats.components || (stats.components = new Map());
+  const row = by.get(component) || { queries: 0, ms: 0, problems: 0 };
+  row.queries += queries;
+  row.ms += ms;
+  row.problems += problems;
+  by.set(component, row);
+}
+
+/** The root's `components`: up to 8, busiest first; the framework's own row under its name. */
+function componentsSummary(stats, label) {
+  if (!stats.components || !stats.components.size) return undefined;
+  const rows = [...stats.components].map(([name, r]) => ({ name: name || label, queries: r.queries, ms: r.ms, problems: r.problems }));
+  rows.sort((a, b) => b.queries - a.queries || b.problems - a.problems);
+  return rows.slice(0, 8).map((r) => {
+    const out = { name: r.name, queries: r.queries };
+    if (r.ms > 0) out.query_ms = Math.round(r.ms * 100) / 100;
+    if (r.problems) out.problems = r.problems;
+    return out;
+  });
+}
+
+// ---------------------------------------------------------------- request trace
+
+// A request's phases (docs/design/request-trace.md): a mark opens a phase with its id chosen up
+// front, and what runs inside it names that id as its parent (the AsyncLocalStorage context).
+// A mark costs a ulid and a clock read, no stack walk. The phase measures are sent with the root,
+// when the request ends; each lasts until the next mark or the end.
+const MAX_PHASES = 64;
+
+function startPhase(trace, name, kind) {
+  if (!trace || trace.responded || trace.phases.length >= MAX_PHASES) return null;
+  const phase = { name, kind, at: now(), id: ulid(), events: 0 };
+  trace.phases.push(phase);
+  if (kind === "response") trace.responded = true;
+  return phase;
+}
+
+function inPhase(phase, fn, self, args) {
+  return withContext({ ...current(), parent: phase.id, phase }, () => fn.apply(self, args));
+}
+
+/** The phases to send: a middleware that took under a millisecond and sent nothing folds into
+    one "middleware" phase with its neighbours of the same kind. */
+function phaseList(trace, end) {
+  const out = [];
+  trace.phases.forEach((p, i) => {
+    const until = i + 1 < trace.phases.length ? trace.phases[i + 1].at : end;
+    const last = out[out.length - 1];
+    if (p.kind === "middleware" && until - p.at < 1 && !p.events) {
+      if (last && last.fold) last.until = until;
+      else out.push({ name: "middleware", id: p.id, at: p.at, until, fold: true });
+    } else {
+      out.push({ name: p.name, id: p.id, at: p.at, until });
+    }
+  });
+  return out;
+}
+
+function emitPhases(ctx, root, end) {
+  for (const p of phaseList(ctx.trace, end)) {
+    withContext({ run: ctx.run, parent: root }, () => emit("core.measure", { name: p.name, duration_ms: Math.round((p.until - p.at) * 100) / 100 }, undefined, p.id, {}));
+  }
+}
 
 function framework() {
   if (process.env.NEXT_RUNTIME || process.env.__NEXT_PRIVATE_ORIGIN || process.argv.some((a) => /[\\/]next[\\/]/.test(a))) return "Next.js";
@@ -112,6 +241,21 @@ function wrapRequest(server, req, res, handle) {
   if (listener && typeof listener.handle === "function" && typeof listener.use === "function" && typeof listener.set === "function") {
     ctx.stats.label = "Express";
     patchExpress(listener);
+    ctx.trace = { phases: [], responded: false };
+    // The response phase starts when the headers go out (res.end writes them through writeHead
+    // too). Wrapped on this response only, the way on-headers does it; nothing compares it.
+    const writeHead = res.writeHead;
+    if (typeof writeHead === "function") {
+      res.writeHead = function () {
+        try {
+          if (ctx.trace.phases.length) startPhase(ctx.trace, "response", "response");
+          ctx.trace.responded = true;
+        } catch {
+          // never break the response
+        }
+        return writeHead.apply(this, arguments);
+      };
+    }
   }
   let done = false;
   const finish = () => {
@@ -125,10 +269,11 @@ function wrapRequest(server, req, res, handle) {
       // that sent something or failed; Express and Next.js report every request.
       if (!ctx.stats.label && !ctx.stats.events && !(status >= 500)) return;
       const label = ctx.stats.label || "Node HTTP";
+      const end = now();
       const name = `${req.method} ${route || path}${status ? ` → ${status}` : ""}${res.writableFinished ? "" : " (closed early)"}`;
       const payload = {
         name,
-        duration_ms: Math.round((now() - ctx.t0) * 10) / 10,
+        duration_ms: Math.round((end - ctx.t0) * 10) / 10,
         memory_bytes: process.memoryUsage().rss,
         method: req.method,
         url: `${req.socket && req.socket.encrypted ? "https" : "http"}://${req.headers.host || ""}${req.url}`,
@@ -136,11 +281,13 @@ function wrapRequest(server, req, res, handle) {
         status: status || undefined,
         queries: ctx.stats.queries,
         sql_ms: Math.round(ctx.stats.sqlMs * 100) / 100,
+        components: componentsSummary(ctx.stats, label),
         request: requestPayload(kept),
         replay_of: kept.replayOf || undefined,
       };
       const meta = { label };
       if (status >= 500) meta.level = "error";
+      if (ctx.trace) emitPhases(ctx, root, end);
       withContext({ run: ctx.run }, () => emit("core.measure", payload, meta, root, {}));
     } catch {
       // never break the server
@@ -177,6 +324,9 @@ function reportError(err, extra) {
       context.url = ctx.req.url;
       if (ctx.req.route && ctx.req.route.path) context.route = (ctx.req.baseUrl || "") + ctx.req.route.path;
     }
+    const component = componentOf(p.frames);
+    if (component) context.component = component;
+    tally(component, 0, 0, 1);
     if (Object.keys(context).length) p.context = encode(context);
     const f = (p.frames || []).find((x) => x.file && !x.vendor && !x.file.startsWith("node:"));
     emit("core.exception", p, { level: "error", label: (ctx.stats && ctx.stats.label) || "Node" }, undefined, f ? { file: f.file, line: f.line, col: f.col, fn: f.fn } : {});
@@ -201,9 +351,74 @@ function patchExpress(app) {
     const layer = stack.pop();
     const i = stack.findIndex((l) => l && typeof l.handle === "function" && l.handle.length === 4);
     stack.splice(i < 0 ? stack.length : i, 0, layer);
+    patchLayer(Object.getPrototypeOf(layer));
+    patchRender(app.response);
   } catch {
     // an Express we do not know: requests are still reported
   }
+}
+
+// Express phases. What is wrapped is Layer.prototype's dispatch methods (handle_request and
+// handle_error in Express 4, handleRequest and handleError in router 2 / Express 5) and the
+// app's res.render: every layer keeps the `handle` the app gave it, so app.use(), router.stack
+// and anything that looks a middleware up by identity see exactly what the app registered, and
+// neither Express nor router compares these methods' identity anywhere.
+const patchedLayers = new WeakSet();
+const routeInner = new WeakSet(); // the handlers inside a route: part of the route's phase
+
+function patchLayer(proto) {
+  if (!proto || patchedLayers.has(proto)) return;
+  patchedLayers.add(proto);
+  for (const [method, errors] of [["handle_request", false], ["handleRequest", false], ["handle_error", true], ["handleError", true]]) {
+    const original = proto[method];
+    if (typeof original !== "function") continue;
+    proto[method] = function () {
+      let phase = null;
+      try {
+        phase = layerPhase(this, errors);
+      } catch {
+        phase = null;
+      }
+      return phase ? inPhase(phase, original, this, arguments) : original.apply(this, arguments);
+    };
+  }
+}
+
+/** The phase a layer opens, or null: a middleware by its function name, a route by its path,
+    an error handler; routers and mounted apps open none (their own layers do). */
+function layerPhase(layer, errors) {
+  const ctx = current();
+  const trace = ctx.trace;
+  if (!trace || trace.responded || isOff()) return null;
+  const fn = layer.handle;
+  if (typeof fn !== "function" || routeInner.has(layer)) return null;
+  // Express calls every layer on both paths; each runs only on its own.
+  if (errors !== (fn.length === 4) || fn.name === "glintErrors") return null;
+  if (layer.route) {
+    for (const l of layer.route.stack || []) routeInner.add(l);
+    const req = ctx.req || {};
+    return startPhase(trace, `route ${req.method} ${req.baseUrl || ""}${String(layer.route.path)}`, "route");
+  }
+  if (Array.isArray(fn.stack) || fn.name === "mounted_app") return null;
+  if (errors) return startPhase(trace, `error handler ${fn.name || "(anonymous)"}`, "error");
+  return startPhase(trace, `middleware ${fn.name || "(anonymous)"}`, "middleware");
+}
+
+/** res.render: a render phase for the view, the parent of what the template engine does. */
+function patchRender(proto) {
+  const original = proto && proto.render;
+  if (typeof original !== "function" || original.__glint) return;
+  const render = function (view) {
+    let phase = null;
+    try {
+      if (!isOff()) phase = startPhase(current().trace, `render ${view}`, "render");
+    } catch {
+      phase = null;
+    }
+    return phase ? inPhase(phase, original, this, arguments) : original.apply(this, arguments);
+  };
+  render.__glint = true;
+  proto.render = render;
 }
 
 function patchConsole() {
@@ -273,11 +488,17 @@ function reportHandled(label, args, stack) {
       if (reported.has(err)) return;
       reported.add(err);
       const p = exceptionPayload(err);
-      if (text) p.context = encode({ log: text });
+      const component = componentOf(p.frames);
+      tally(component, 0, 0, 1);
+      if (text || component) p.context = encode({ log: text || undefined, component: component || undefined });
       const f = (p.frames || []).find((x) => x.file && !x.vendor && !x.file.startsWith("node:"));
       emit("core.exception", p, { level: "error", label, handled: true }, undefined, f ? { file: f.file, line: f.line, col: f.col, fn: f.fn } : site);
     } else if (text) {
-      emit("core.log", { message: text }, { level: "error", label, handled: true }, undefined, site);
+      const component = componentOf(parseStack(stack));
+      tally(component, 0, 0, 1);
+      const p = { message: text };
+      if (component) p.fields = { component };
+      emit("core.log", p, { level: "error", label, handled: true }, undefined, site);
     }
   } catch {
     // never break the app
@@ -375,16 +596,18 @@ function patchFetch() {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input && input.url) || String(input);
     if (isOff() || url.startsWith(config.url.replace(/\/$/, ""))) return original.apply(this, arguments);
     const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
-    const site = appSite();
+    const [site, component] = placed(where());
     const t0 = now();
     const failed = (status, error) => {
       const p = { method, url, duration_ms: Math.round((now() - t0) * 10) / 10 };
+      if (component) p.component = component;
       if (status) p.status = status;
       if (error) p.error = `${error.name || "Error"}: ${error.message}${error.cause && error.cause.message ? ` (${error.cause.message})` : ""}`;
       // Nothing listening on this machine yet (a check polling a server that is still booting) is
       // not a program failure: recorded as a warning, so problems, hooks and the status line skip it.
       const refused = error && refusedLocally(url, error);
       if (refused) p.refused = true;
+      else tally(component, 0, 0, 1);
       emit("http.request", p, { level: (error && !refused) || status >= 500 ? "error" : "warn", label: "fetch" }, undefined, site);
     };
     return original.apply(this, arguments).then(
@@ -404,13 +627,17 @@ function patchFetch() {
 
 // ---------------------------------------------------------------- SQL
 
-function sql(text, bindings, conn, ms, rows, error, site) {
+/** One sql.query; `at` is a where() result (the app line and the component). */
+function sql(text, bindings, conn, ms, rows, error, at) {
   const ctx = current();
   if (ctx.stats) {
     ctx.stats.queries++;
     ctx.stats.sqlMs += ms;
   }
+  const [site, component] = placed(at);
+  tally(component, 1, ms, error ? 1 : 0);
   const p = { sql: String(text), duration_ms: Math.round(ms * 1000) / 1000, conn };
+  if (component) p.component = component;
   if (bindings && (!Array.isArray(bindings) || bindings.length)) p.bindings = encode(bindings);
   if (Number.isInteger(rows)) p.rows = rows;
   if (error) p.error = String(error && error.message ? error.message : error);
@@ -430,7 +657,7 @@ function wrapQuery(proto, method, conn, textOf, rowsOf) {
       return original.apply(this, args);
     }
     if (!text) return original.apply(this, args);
-    let site = appSite();
+    let site = where();
     if (!site.file && current().sqlSite) site = current().sqlSite; // called from a pool
     const t0 = now();
     const done = (err, res) => {
@@ -468,7 +695,7 @@ function wrapPool(proto, method) {
   if (typeof original !== "function" || original.__glint) return;
   const patched = function (...args) {
     if (isOff()) return original.apply(this, args);
-    const site = appSite();
+    const site = where();
     return withContext({ ...current(), sqlSite: site }, () => original.apply(this, args));
   };
   patched.__glint = true;
@@ -506,7 +733,7 @@ function patchSqlite(sqlite) {
     const original = S.prototype[m];
     S.prototype[m] = function (...args) {
       if (isOff()) return original.apply(this, args);
-      const site = appSite();
+      const site = where();
       const t0 = now();
       try {
         const r = original.apply(this, args);
@@ -522,7 +749,7 @@ function patchSqlite(sqlite) {
     const exec = D.prototype.exec;
     D.prototype.exec = function (text) {
       if (isOff()) return exec.apply(this, arguments);
-      const site = appSite();
+      const site = where();
       const t0 = now();
       try {
         const r = exec.apply(this, arguments);
@@ -549,7 +776,7 @@ function patchBetterSqlite(mod) {
   const prepare = P.prepare;
   P.prepare = function (text, ...rest) {
     if (isOff()) return prepare.call(this, text, ...rest);
-    const site = appSite();
+    const site = where();
     const t0 = now();
     let stmt;
     try {
@@ -571,7 +798,7 @@ function patchBetterSqlite(mod) {
   const exec = P.exec;
   P.exec = function (text) {
     if (isOff()) return exec.apply(this, arguments);
-    const site = appSite();
+    const site = where();
     const t0 = now();
     try {
       const r = exec.apply(this, arguments);
@@ -592,7 +819,7 @@ function patchStatement(S) {
     if (typeof original !== "function") continue;
     S[m] = function (...args) {
       if (isOff()) return original.apply(this, args);
-      const site = appSite();
+      const site = where();
       const t0 = now();
       // Statements better-sqlite3 prepares itself (a transaction's BEGIN and COMMIT) were not seen
       // by prepare; their source still names the SQL.
@@ -668,7 +895,7 @@ function instrumentPrisma(client) {
   };
   const note = (key) => {
     try {
-      const site = appSite();
+      const site = where();
       let q = calls.get(key);
       if (!q) calls.set(key, (q = []));
       if (q.length < 100) q.push(site);
@@ -685,7 +912,7 @@ function instrumentPrisma(client) {
   };
   let lastTransaction = {};
   const track = async (key, op, query, args) => {
-    const entry = { site: pending(key) || appSite(), statements: [] };
+    const entry = { site: pending(key) || where(), statements: [] };
     inflight.push(entry);
     let out;
     let failure = null;
@@ -757,7 +984,7 @@ function instrumentPrisma(client) {
         if (key === "$transaction" && typeof value === "function") {
           return (arg, ...rest) => {
             try {
-              lastTransaction = appSite();
+              lastTransaction = where();
             } catch {
               lastTransaction = {};
             }
@@ -884,4 +1111,4 @@ export async function install() {
   }
 }
 
-export { reportError, appSite };
+export { reportError, appSite, componentOf };

@@ -66,6 +66,16 @@ busiest first). Phases come from Django's own handler methods and Template.rende
 dispatch and teardown methods and its `before_render_template` signal, Starlette's `Route.handle`
 and FastAPI's `solve_dependencies`; no view, receiver or middleware of the app is wrapped.
 
+Express requests are a call tree too (`docs/design/request-trace.md`): each middleware by its
+function name when it took a millisecond or sent something (the quick ones fold into one
+`middleware` phase), the route, `res.render`, the app's error handler and the response, each the
+parent of what ran in it. Every query, exception, failed `fetch()` and handled error log names its
+component (`app`, `package name`, nothing for the framework) and the root counts queries, query
+time and problems per component. Only Layer's dispatch methods and `res.render` are wrapped, so
+the app's middleware keep their identity. Next.js, Fastify and Koa get the components without
+phases: Next.js gives its render timings only to an OpenTelemetry tracer, which Glint leaves to
+the app (export it to the OTLP receiver to see them).
+
 ### Replaying a request, and a test from it
 
 Each request run also keeps the request's headers and body (up to 64 KB, multipart uploads left

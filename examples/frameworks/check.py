@@ -168,9 +168,17 @@ def phases_of(evs: List[Dict[str, Any]], root: Dict[str, Any]) -> List[Dict[str,
 
 
 def under(evs: List[Dict[str, Any]], root: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """What a request sent: right under its root, or under one of its phases."""
-    ids = {root["id"]} | {e["id"] for e in phases_of(evs, root)}
-    return [e for e in evs if e.get("parent") in ids and e["run"] == root["run"] and e["id"] not in ids]
+    """Events nested under root at any depth (a request's phases sit between it and its events)."""
+    by_id = {e["id"]: e for e in evs}
+    out = []
+    for e in evs:
+        seen, p = 0, e.get("parent")
+        while p and seen < 20:
+            if p == root["id"]:
+                out.append(e)
+                break
+            p, seen = (by_id.get(p) or {}).get("parent"), seen + 1
+    return out
 
 
 def common(evs: List[Dict[str, Any]], label: str, app_file: str, orders: str, boom: str, sql: bool = True) -> List[Tuple[bool, str]]:
@@ -180,7 +188,7 @@ def common(evs: List[Dict[str, Any]], label: str, app_file: str, orders: str, bo
     order_root = next((r for r in rs if orders in (r["payload"].get("route") or r["payload"].get("url") or "") and r["payload"].get("status") == 200), None)
     out.append((order_root is not None, f"request summary for {orders} with status 200 ({label})"))
     if order_root is not None:
-        kids = under(evs, order_root)
+        kids = [e for e in under(evs, order_root) if e["run"] == order_root["run"]]
         q = [e for e in kids if e["kind"] == "sql.query"]
         out.append((not sql or (len(q) >= 2 and order_root["payload"].get("queries", 0) >= 2), f"{len(q)} queries nest under it, summary counts {order_root['payload'].get('queries')}"))
         if sql:
@@ -193,7 +201,7 @@ def common(evs: List[Dict[str, Any]], label: str, app_file: str, orders: str, bo
     exc = [e for e in evs if e["kind"] == "core.exception" and boom in json.dumps((e["payload"].get("context") or {}))]
     out.append((len(exc) == 1, f"the exception arrives once with its request ({len(exc)} found)"))
     if exc and boom_root is not None:
-        out.append((exc[0].get("parent") in {boom_root["id"]} | {e["id"] for e in phases_of(evs, boom_root)}, "the exception nests under its request"))
+        out.append((exc[0] in under(evs, boom_root), "the exception nests under its request"))
         out.append(((exc[0].get("origin") or {}).get("file", "").endswith(app_file), f"the exception points at the app ({os.path.basename((exc[0].get('origin') or {}).get('file', ''))}:{(exc[0].get('origin') or {}).get('line')})"))
     http = [e for e in evs if e["kind"] == "http.request" and "127.0.0.1:59999" in e["payload"].get("url", "")]
     # Nothing listens on that port of this machine: since refused local calls stopped counting as
@@ -320,7 +328,16 @@ def express(c: Checker) -> Result:
         run([c.pg_ctl, "-D", c.pg_data, "-m", "fast", "stop"], c.work, log=os.path.join(c.work, "postgres.log"))  # type: ignore[attr-defined]
     checks = common(evs, "Express", os.path.join(dest, "app.mjs"), "/orders/", "/boom")
     up = next((r for r in roots(evs, "Express") if "/upstream" in r["payload"].get("url", "")), None)
-    checks.append((up is not None and any(e["kind"] == "core.exception" and e.get("parent") == up["id"] for e in evs), "an error passed to next() is reported too"))
+    checks.append((up is not None and any(e["kind"] == "core.exception" for e in under(evs, up)), "an error passed to next() is reported too"))
+    # The request trace (docs/design/request-trace.md): phases, the route's queries under its phase, components.
+    orders = next((r for r in roots(evs, "Express") if "/orders/" in r["payload"].get("url", "")), None)
+    phases = sorted((e for e in evs if orders and e.get("parent") == orders["id"] and e["kind"] == "core.measure"), key=lambda e: e["ts"])
+    route = next((e for e in phases if e["payload"]["name"] == "route GET /orders/:customer"), None)
+    route_sql = [e for e in evs if route and e.get("parent") == route["id"] and e["kind"] == "sql.query"]
+    names = [e["payload"]["name"] for e in phases]
+    checks.append((route is not None and bool(names) and names[-1] == "response" and len(route_sql) == 2 and all(e["payload"].get("component") == "app" for e in route_sql), f"the request is a call tree of phases, the route's queries under its phase with component app ({', '.join(names)})"))
+    comps = (orders or {}).get("payload", {}).get("components") or []
+    checks.append((any(c.get("name") == "app" and c.get("queries") == 2 for c in comps), f"the root counts queries per component ({comps})"))
     if pg:
         q = [e for e in evs if e["kind"] == "sql.query" and e["payload"].get("conn") == "pg"]
         at = (q[0].get("origin") or {}) if q else {}
