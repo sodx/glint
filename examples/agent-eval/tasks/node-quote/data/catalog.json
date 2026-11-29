@@ -1,0 +1,8 @@
+{
+  "TEA-01": {"name": "Sencha 100 g", "price": 1290, "vat": "reduced"},
+  "TEA-02": {"name": "Assam 250 g", "price": 1850, "vat": "reduced"},
+  "CUP-10": {"name": "Stoneware cup", "price": 2400, "vat": "standard"},
+  "POT-03": {"name": "Cast iron teapot", "price": 6900, "vat": "standard"},
+  "FLT-05": {"name": "Paper filters x100", "price": 450, "vat": "standard"},
+  "GFT-20": {"name": "Gift box", "price": 3500, "vat": "standard"}
+}

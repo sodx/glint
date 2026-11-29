@@ -1,0 +1,4002 @@
+[
+{
+"id": "tx_h00000",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 13634,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-24T08:03:00Z"
+},
+{
+"id": "tx_h00001",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 19869,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-19T14:52:00Z"
+},
+{
+"id": "tx_h00002",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 45523,
+"currency": "EUR",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-07T10:12:00Z"
+},
+{
+"id": "tx_h00003",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 30269,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-19T03:10:00Z"
+},
+{
+"id": "tx_h00004",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 45008,
+"currency": "CHF",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-13T18:07:00Z"
+},
+{
+"id": "tx_h00005",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 36613,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-14T08:48:00Z"
+},
+{
+"id": "tx_h00006",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 37477,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-03T09:10:00Z"
+},
+{
+"id": "tx_h00007",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 14092,
+"currency": "SEK",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-11T00:03:00Z"
+},
+{
+"id": "tx_h00008",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 42765,
+"currency": "PLN",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-26T23:49:00Z"
+},
+{
+"id": "tx_h00009",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 24229,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-04T11:55:00Z"
+},
+{
+"id": "tx_h00010",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 14387,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-22T12:08:00Z"
+},
+{
+"id": "tx_h00011",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 19292,
+"currency": "CHF",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-12T11:14:00Z"
+},
+{
+"id": "tx_h00012",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 31667,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-11T01:44:00Z"
+},
+{
+"id": "tx_h00013",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 5031,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-25T03:40:00Z"
+},
+{
+"id": "tx_h00014",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 34122,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-19T05:02:00Z"
+},
+{
+"id": "tx_h00015",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 19895,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-08T05:58:00Z"
+},
+{
+"id": "tx_h00016",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 38265,
+"currency": "PLN",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-18T22:32:00Z"
+},
+{
+"id": "tx_h00017",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 42401,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-05T20:21:00Z"
+},
+{
+"id": "tx_h00018",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 17138,
+"currency": "SEK",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-10T12:14:00Z"
+},
+{
+"id": "tx_h00019",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 30828,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-08T04:30:00Z"
+},
+{
+"id": "tx_h00020",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 36767,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-04T19:09:00Z"
+},
+{
+"id": "tx_h00021",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 43066,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-02T06:24:00Z"
+},
+{
+"id": "tx_h00022",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 27254,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-08T13:19:00Z"
+},
+{
+"id": "tx_h00023",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 20931,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-21T17:06:00Z"
+},
+{
+"id": "tx_h00024",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 43160,
+"currency": "SEK",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-19T12:16:00Z"
+},
+{
+"id": "tx_h00025",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 28769,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-21T21:51:00Z"
+},
+{
+"id": "tx_h00026",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 14604,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-25T02:38:00Z"
+},
+{
+"id": "tx_h00027",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 24668,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-13T21:29:00Z"
+},
+{
+"id": "tx_h00028",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 10057,
+"currency": "CHF",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-19T07:35:00Z"
+},
+{
+"id": "tx_h00029",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 18702,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-13T21:04:00Z"
+},
+{
+"id": "tx_h00030",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 21581,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-22T04:33:00Z"
+},
+{
+"id": "tx_h00031",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 12124,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-05T04:18:00Z"
+},
+{
+"id": "tx_h00032",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 4343,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-06T03:18:00Z"
+},
+{
+"id": "tx_h00033",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 17303,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-11T22:17:00Z"
+},
+{
+"id": "tx_h00034",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 42308,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-26T00:33:00Z"
+},
+{
+"id": "tx_h00035",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 43438,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-01T07:50:00Z"
+},
+{
+"id": "tx_h00036",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 15373,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-18T16:56:00Z"
+},
+{
+"id": "tx_h00037",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 40193,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-19T23:41:00Z"
+},
+{
+"id": "tx_h00038",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 35205,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-18T07:27:00Z"
+},
+{
+"id": "tx_h00039",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 23245,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-15T03:39:00Z"
+},
+{
+"id": "tx_h00040",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 39557,
+"currency": "SEK",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-04T05:47:00Z"
+},
+{
+"id": "tx_h00041",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 1655,
+"currency": "GBP",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-17T12:32:00Z"
+},
+{
+"id": "tx_h00042",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 10753,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-14T04:34:00Z"
+},
+{
+"id": "tx_h00043",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 13641,
+"currency": "EUR",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-04T11:15:00Z"
+},
+{
+"id": "tx_h00044",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 4114,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-25T18:08:00Z"
+},
+{
+"id": "tx_h00045",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 16151,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-24T21:33:00Z"
+},
+{
+"id": "tx_h00046",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 1089,
+"currency": "SEK",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-06T08:57:00Z"
+},
+{
+"id": "tx_h00047",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 16917,
+"currency": "USD",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-07T11:19:00Z"
+},
+{
+"id": "tx_h00048",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 38720,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-15T17:29:00Z"
+},
+{
+"id": "tx_h00049",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 6549,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-26T17:05:00Z"
+},
+{
+"id": "tx_h00050",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 29052,
+"currency": "SEK",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-15T19:51:00Z"
+},
+{
+"id": "tx_h00051",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 8465,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-14T05:20:00Z"
+},
+{
+"id": "tx_h00052",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 1855,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-04T08:56:00Z"
+},
+{
+"id": "tx_h00053",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 15672,
+"currency": "SEK",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-12T10:29:00Z"
+},
+{
+"id": "tx_h00054",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 26239,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-14T04:39:00Z"
+},
+{
+"id": "tx_h00055",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 28287,
+"currency": "CHF",
+"scheme": "amex",
+"region": "eea",
+"captured_at": "2026-11-06T22:11:00Z"
+},
+{
+"id": "tx_h00056",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 860,
+"currency": "EUR",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-08T18:39:00Z"
+},
+{
+"id": "tx_h00057",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 26956,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-25T11:21:00Z"
+},
+{
+"id": "tx_h00058",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 5021,
+"currency": "GBP",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-18T14:59:00Z"
+},
+{
+"id": "tx_h00059",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 31978,
+"currency": "PLN",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-26T07:16:00Z"
+},
+{
+"id": "tx_h00060",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 9966,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-06T23:59:00Z"
+},
+{
+"id": "tx_h00061",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 26572,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-21T15:54:00Z"
+},
+{
+"id": "tx_h00062",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 47253,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-02T09:27:00Z"
+},
+{
+"id": "tx_h00063",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 15852,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-25T00:41:00Z"
+},
+{
+"id": "tx_h00064",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 10214,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-15T18:07:00Z"
+},
+{
+"id": "tx_h00065",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 19842,
+"currency": "USD",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-05T01:10:00Z"
+},
+{
+"id": "tx_h00066",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 25043,
+"currency": "GBP",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-03T17:28:00Z"
+},
+{
+"id": "tx_h00067",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 42834,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-25T09:03:00Z"
+},
+{
+"id": "tx_h00068",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 44523,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-11T01:03:00Z"
+},
+{
+"id": "tx_h00069",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 2232,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-13T07:16:00Z"
+},
+{
+"id": "tx_h00070",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 34698,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-19T18:51:00Z"
+},
+{
+"id": "tx_h00071",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 39300,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-20T22:33:00Z"
+},
+{
+"id": "tx_h00072",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 23478,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-04T23:10:00Z"
+},
+{
+"id": "tx_h00073",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 25518,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-06T21:29:00Z"
+},
+{
+"id": "tx_h00074",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 8346,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-26T05:26:00Z"
+},
+{
+"id": "tx_h00075",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 38803,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-01T00:07:00Z"
+},
+{
+"id": "tx_h00076",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 27337,
+"currency": "PLN",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-14T02:24:00Z"
+},
+{
+"id": "tx_h00077",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 5369,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-08T11:44:00Z"
+},
+{
+"id": "tx_h00078",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 2796,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-02T23:42:00Z"
+},
+{
+"id": "tx_h00079",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 47798,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-15T17:42:00Z"
+},
+{
+"id": "tx_h00080",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 18705,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-11T15:06:00Z"
+},
+{
+"id": "tx_h00081",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 17319,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-04T20:11:00Z"
+},
+{
+"id": "tx_h00082",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 1668,
+"currency": "CHF",
+"scheme": "amex",
+"region": "eea",
+"captured_at": "2026-11-16T01:18:00Z"
+},
+{
+"id": "tx_h00083",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 12159,
+"currency": "EUR",
+"scheme": "amex",
+"region": "eea",
+"captured_at": "2026-11-10T10:55:00Z"
+},
+{
+"id": "tx_h00084",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 4559,
+"currency": "CHF",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-05T14:15:00Z"
+},
+{
+"id": "tx_h00085",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 37731,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-02T09:24:00Z"
+},
+{
+"id": "tx_h00086",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 43722,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-07T06:40:00Z"
+},
+{
+"id": "tx_h00087",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 25023,
+"currency": "EUR",
+"scheme": "amex",
+"region": "eea",
+"captured_at": "2026-11-22T04:53:00Z"
+},
+{
+"id": "tx_h00088",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 7620,
+"currency": "CHF",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-21T16:45:00Z"
+},
+{
+"id": "tx_h00089",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 33071,
+"currency": "CHF",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-10T03:45:00Z"
+},
+{
+"id": "tx_h00090",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 41078,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-17T17:12:00Z"
+},
+{
+"id": "tx_h00091",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 32035,
+"currency": "SEK",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-20T20:57:00Z"
+},
+{
+"id": "tx_h00092",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 21925,
+"currency": "EUR",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-24T09:29:00Z"
+},
+{
+"id": "tx_h00093",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 23073,
+"currency": "SEK",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-18T13:29:00Z"
+},
+{
+"id": "tx_h00094",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 1797,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-03T17:29:00Z"
+},
+{
+"id": "tx_h00095",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 38390,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-26T08:34:00Z"
+},
+{
+"id": "tx_h00096",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 42536,
+"currency": "PLN",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-22T23:03:00Z"
+},
+{
+"id": "tx_h00097",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 2214,
+"currency": "CHF",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-19T04:54:00Z"
+},
+{
+"id": "tx_h00098",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 13984,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-07T22:17:00Z"
+},
+{
+"id": "tx_h00099",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 1417,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-22T17:46:00Z"
+},
+{
+"id": "tx_h00100",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 5796,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-10T08:30:00Z"
+},
+{
+"id": "tx_h00101",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 16070,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-21T10:41:00Z"
+},
+{
+"id": "tx_h00102",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 21761,
+"currency": "GBP",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-09T23:56:00Z"
+},
+{
+"id": "tx_h00103",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 19411,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-09T17:02:00Z"
+},
+{
+"id": "tx_h00104",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 10526,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-14T17:44:00Z"
+},
+{
+"id": "tx_h00105",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 13889,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-04T05:45:00Z"
+},
+{
+"id": "tx_h00106",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 22933,
+"currency": "PLN",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-11T09:44:00Z"
+},
+{
+"id": "tx_h00107",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 10940,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-11T03:48:00Z"
+},
+{
+"id": "tx_h00108",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 2219,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-15T11:06:00Z"
+},
+{
+"id": "tx_h00109",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 39483,
+"currency": "PLN",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-10T15:30:00Z"
+},
+{
+"id": "tx_h00110",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 8675,
+"currency": "GBP",
+"scheme": "amex",
+"region": "eea",
+"captured_at": "2026-11-07T12:56:00Z"
+},
+{
+"id": "tx_h00111",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 6649,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-26T13:30:00Z"
+},
+{
+"id": "tx_h00112",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 35173,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-01T05:45:00Z"
+},
+{
+"id": "tx_h00113",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 12388,
+"currency": "SEK",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-25T19:27:00Z"
+},
+{
+"id": "tx_h00114",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 29148,
+"currency": "SEK",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-09T14:57:00Z"
+},
+{
+"id": "tx_h00115",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 14525,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-09T04:54:00Z"
+},
+{
+"id": "tx_h00116",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 30421,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-09T16:59:00Z"
+},
+{
+"id": "tx_h00117",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 42438,
+"currency": "CHF",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-17T17:20:00Z"
+},
+{
+"id": "tx_h00118",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 28204,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-10T09:55:00Z"
+},
+{
+"id": "tx_h00119",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 12545,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-15T08:26:00Z"
+},
+{
+"id": "tx_h00120",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 27936,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-17T17:44:00Z"
+},
+{
+"id": "tx_h00121",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 34506,
+"currency": "EUR",
+"scheme": "amex",
+"region": "intl",
+"captured_at": "2026-11-25T18:49:00Z"
+},
+{
+"id": "tx_h00122",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 14987,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-07T23:37:00Z"
+},
+{
+"id": "tx_h00123",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 12895,
+"currency": "SEK",
+"scheme": "amex",
+"region": "intl",
+"captured_at": "2026-11-02T21:23:00Z"
+},
+{
+"id": "tx_h00124",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 2209,
+"currency": "SEK",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-08T05:41:00Z"
+},
+{
+"id": "tx_h00125",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 20338,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-06T11:00:00Z"
+},
+{
+"id": "tx_h00126",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 27738,
+"currency": "PLN",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-04T23:16:00Z"
+},
+{
+"id": "tx_h00127",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 18079,
+"currency": "USD",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-24T16:57:00Z"
+},
+{
+"id": "tx_h00128",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 6369,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-11T05:08:00Z"
+},
+{
+"id": "tx_h00129",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 18300,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-15T17:36:00Z"
+},
+{
+"id": "tx_h00130",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 3097,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-07T19:05:00Z"
+},
+{
+"id": "tx_h00131",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 5512,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-17T16:43:00Z"
+},
+{
+"id": "tx_h00132",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 36472,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-12T14:51:00Z"
+},
+{
+"id": "tx_h00133",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 8528,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-16T17:42:00Z"
+},
+{
+"id": "tx_h00134",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 47016,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-25T03:46:00Z"
+},
+{
+"id": "tx_h00135",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 13436,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-15T21:13:00Z"
+},
+{
+"id": "tx_h00136",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 11452,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-24T21:14:00Z"
+},
+{
+"id": "tx_h00137",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 39447,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-05T17:20:00Z"
+},
+{
+"id": "tx_h00138",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 18105,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-24T23:51:00Z"
+},
+{
+"id": "tx_h00139",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 42942,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-05T03:35:00Z"
+},
+{
+"id": "tx_h00140",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 1473,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-25T21:24:00Z"
+},
+{
+"id": "tx_h00141",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 32034,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-02T06:26:00Z"
+},
+{
+"id": "tx_h00142",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 3431,
+"currency": "EUR",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-05T01:32:00Z"
+},
+{
+"id": "tx_h00143",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 23618,
+"currency": "USD",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-14T13:13:00Z"
+},
+{
+"id": "tx_h00144",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 43663,
+"currency": "GBP",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-23T20:23:00Z"
+},
+{
+"id": "tx_h00145",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 37852,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-12T09:34:00Z"
+},
+{
+"id": "tx_h00146",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 10838,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-09T09:44:00Z"
+},
+{
+"id": "tx_h00147",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 12165,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-12T07:29:00Z"
+},
+{
+"id": "tx_h00148",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 38317,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-15T12:54:00Z"
+},
+{
+"id": "tx_h00149",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 39366,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-15T16:38:00Z"
+},
+{
+"id": "tx_h00150",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 36586,
+"currency": "PLN",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-24T13:14:00Z"
+},
+{
+"id": "tx_h00151",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 8381,
+"currency": "GBP",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-23T17:24:00Z"
+},
+{
+"id": "tx_h00152",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 25083,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-13T21:51:00Z"
+},
+{
+"id": "tx_h00153",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 22017,
+"currency": "CHF",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-11T19:12:00Z"
+},
+{
+"id": "tx_h00154",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 7423,
+"currency": "EUR",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-18T18:28:00Z"
+},
+{
+"id": "tx_h00155",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 38381,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-12T03:27:00Z"
+},
+{
+"id": "tx_h00156",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 18902,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-24T06:48:00Z"
+},
+{
+"id": "tx_h00157",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 42540,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-18T21:16:00Z"
+},
+{
+"id": "tx_h00158",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 41479,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-14T05:23:00Z"
+},
+{
+"id": "tx_h00159",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 14757,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-14T10:55:00Z"
+},
+{
+"id": "tx_h00160",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 16401,
+"currency": "GBP",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-26T14:32:00Z"
+},
+{
+"id": "tx_h00161",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 26126,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-17T20:53:00Z"
+},
+{
+"id": "tx_h00162",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 33189,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-17T12:47:00Z"
+},
+{
+"id": "tx_h00163",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 29878,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-06T18:37:00Z"
+},
+{
+"id": "tx_h00164",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 13520,
+"currency": "CHF",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-12T17:19:00Z"
+},
+{
+"id": "tx_h00165",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 2219,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-01T16:54:00Z"
+},
+{
+"id": "tx_h00166",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 41681,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-15T22:54:00Z"
+},
+{
+"id": "tx_h00167",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 5959,
+"currency": "EUR",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-16T14:52:00Z"
+},
+{
+"id": "tx_h00168",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 40279,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-22T20:18:00Z"
+},
+{
+"id": "tx_h00169",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 28676,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-09T05:53:00Z"
+},
+{
+"id": "tx_h00170",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 10608,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-18T22:26:00Z"
+},
+{
+"id": "tx_h00171",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 42873,
+"currency": "GBP",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-09T09:06:00Z"
+},
+{
+"id": "tx_h00172",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 16901,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-23T20:14:00Z"
+},
+{
+"id": "tx_h00173",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 46041,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-18T20:53:00Z"
+},
+{
+"id": "tx_h00174",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 8907,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-22T19:52:00Z"
+},
+{
+"id": "tx_h00175",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 2301,
+"currency": "GBP",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-06T22:30:00Z"
+},
+{
+"id": "tx_h00176",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 28077,
+"currency": "CHF",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-12T06:23:00Z"
+},
+{
+"id": "tx_h00177",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 19956,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-25T07:24:00Z"
+},
+{
+"id": "tx_h00178",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 26338,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-24T03:25:00Z"
+},
+{
+"id": "tx_h00179",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 23171,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-06T02:02:00Z"
+},
+{
+"id": "tx_h00180",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 13332,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-19T09:55:00Z"
+},
+{
+"id": "tx_h00181",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 2787,
+"currency": "USD",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-25T23:08:00Z"
+},
+{
+"id": "tx_h00182",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 46432,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-03T12:24:00Z"
+},
+{
+"id": "tx_h00183",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 39756,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-14T12:16:00Z"
+},
+{
+"id": "tx_h00184",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 23383,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-17T14:34:00Z"
+},
+{
+"id": "tx_h00185",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 16652,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-07T17:00:00Z"
+},
+{
+"id": "tx_h00186",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 17236,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-11T11:40:00Z"
+},
+{
+"id": "tx_h00187",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 15691,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-20T10:47:00Z"
+},
+{
+"id": "tx_h00188",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 4245,
+"currency": "GBP",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-12T08:16:00Z"
+},
+{
+"id": "tx_h00189",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 37804,
+"currency": "SEK",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-13T09:27:00Z"
+},
+{
+"id": "tx_h00190",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 40976,
+"currency": "SEK",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-21T20:12:00Z"
+},
+{
+"id": "tx_h00191",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 5671,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-06T10:03:00Z"
+},
+{
+"id": "tx_h00192",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 18612,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-17T12:07:00Z"
+},
+{
+"id": "tx_h00193",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 34219,
+"currency": "EUR",
+"scheme": "amex",
+"region": "eea",
+"captured_at": "2026-11-15T19:38:00Z"
+},
+{
+"id": "tx_h00194",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 20337,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-21T05:15:00Z"
+},
+{
+"id": "tx_h00195",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 28779,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-10T05:59:00Z"
+},
+{
+"id": "tx_h00196",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 26400,
+"currency": "SEK",
+"scheme": "amex",
+"region": "eea",
+"captured_at": "2026-11-10T02:30:00Z"
+},
+{
+"id": "tx_h00197",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 2723,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-02T12:05:00Z"
+},
+{
+"id": "tx_h00198",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 30974,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-20T16:56:00Z"
+},
+{
+"id": "tx_h00199",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 30720,
+"currency": "SEK",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-20T17:06:00Z"
+},
+{
+"id": "tx_h00200",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 10811,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-07T21:37:00Z"
+},
+{
+"id": "tx_h00201",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 35666,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-04T18:10:00Z"
+},
+{
+"id": "tx_h00202",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 26736,
+"currency": "GBP",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-08T11:26:00Z"
+},
+{
+"id": "tx_h00203",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 24291,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-05T18:35:00Z"
+},
+{
+"id": "tx_h00204",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 15519,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-13T04:27:00Z"
+},
+{
+"id": "tx_h00205",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 17134,
+"currency": "GBP",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-19T09:00:00Z"
+},
+{
+"id": "tx_h00206",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 32923,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-03T20:59:00Z"
+},
+{
+"id": "tx_h00207",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 22767,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-04T15:16:00Z"
+},
+{
+"id": "tx_h00208",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 25233,
+"currency": "CHF",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-04T19:20:00Z"
+},
+{
+"id": "tx_h00209",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 45558,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-05T18:52:00Z"
+},
+{
+"id": "tx_h00210",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 15509,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-01T02:44:00Z"
+},
+{
+"id": "tx_h00211",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 22509,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-03T02:32:00Z"
+},
+{
+"id": "tx_h00212",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 44628,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-14T03:20:00Z"
+},
+{
+"id": "tx_h00213",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 27438,
+"currency": "EUR",
+"scheme": "amex",
+"region": "eea",
+"captured_at": "2026-11-15T09:00:00Z"
+},
+{
+"id": "tx_h00214",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 19902,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-18T07:53:00Z"
+},
+{
+"id": "tx_h00215",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 24736,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-16T08:09:00Z"
+},
+{
+"id": "tx_h00216",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 32007,
+"currency": "SEK",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-15T10:29:00Z"
+},
+{
+"id": "tx_h00217",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 7235,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-20T07:37:00Z"
+},
+{
+"id": "tx_h00218",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 16502,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-02T02:27:00Z"
+},
+{
+"id": "tx_h00219",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 5939,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-12T11:00:00Z"
+},
+{
+"id": "tx_h00220",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 32034,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-21T15:48:00Z"
+},
+{
+"id": "tx_h00221",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 20574,
+"currency": "CHF",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-23T15:51:00Z"
+},
+{
+"id": "tx_h00222",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 2639,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-15T18:30:00Z"
+},
+{
+"id": "tx_h00223",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 18458,
+"currency": "PLN",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-19T04:40:00Z"
+},
+{
+"id": "tx_h00224",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 22282,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-04T00:31:00Z"
+},
+{
+"id": "tx_h00225",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 42643,
+"currency": "SEK",
+"scheme": "amex",
+"region": "intl",
+"captured_at": "2026-11-08T04:04:00Z"
+},
+{
+"id": "tx_h00226",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 35453,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-15T20:52:00Z"
+},
+{
+"id": "tx_h00227",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 37946,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-02T15:09:00Z"
+},
+{
+"id": "tx_h00228",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 36351,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-06T01:02:00Z"
+},
+{
+"id": "tx_h00229",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 40578,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-03T02:15:00Z"
+},
+{
+"id": "tx_h00230",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 21766,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-19T04:28:00Z"
+},
+{
+"id": "tx_h00231",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 26942,
+"currency": "CHF",
+"scheme": "amex",
+"region": "eea",
+"captured_at": "2026-11-15T08:20:00Z"
+},
+{
+"id": "tx_h00232",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 35793,
+"currency": "USD",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-01T05:46:00Z"
+},
+{
+"id": "tx_h00233",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 46904,
+"currency": "SEK",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-20T08:31:00Z"
+},
+{
+"id": "tx_h00234",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 2056,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-19T01:03:00Z"
+},
+{
+"id": "tx_h00235",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 7205,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-18T18:13:00Z"
+},
+{
+"id": "tx_h00236",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 2150,
+"currency": "EUR",
+"scheme": "amex",
+"region": "intl",
+"captured_at": "2026-11-13T18:02:00Z"
+},
+{
+"id": "tx_h00237",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 18675,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-02T13:50:00Z"
+},
+{
+"id": "tx_h00238",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 26812,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-06T10:53:00Z"
+},
+{
+"id": "tx_h00239",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 27503,
+"currency": "SEK",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-19T03:59:00Z"
+},
+{
+"id": "tx_h00240",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 7791,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-15T04:46:00Z"
+},
+{
+"id": "tx_h00241",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 2673,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-15T03:19:00Z"
+},
+{
+"id": "tx_h00242",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 9055,
+"currency": "PLN",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-16T02:50:00Z"
+},
+{
+"id": "tx_h00243",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 24594,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-15T02:52:00Z"
+},
+{
+"id": "tx_h00244",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 928,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-16T03:28:00Z"
+},
+{
+"id": "tx_h00245",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 42173,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-03T10:47:00Z"
+},
+{
+"id": "tx_h00246",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 47050,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-23T21:45:00Z"
+},
+{
+"id": "tx_h00247",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 34674,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-04T17:19:00Z"
+},
+{
+"id": "tx_h00248",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 13736,
+"currency": "EUR",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-03T02:55:00Z"
+},
+{
+"id": "tx_h00249",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 26843,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-02T13:42:00Z"
+},
+{
+"id": "tx_h00250",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 33074,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-05T19:22:00Z"
+},
+{
+"id": "tx_h00251",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 6479,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-01T23:51:00Z"
+},
+{
+"id": "tx_h00252",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 29246,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-24T07:30:00Z"
+},
+{
+"id": "tx_h00253",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 5671,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-09T18:57:00Z"
+},
+{
+"id": "tx_h00254",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 34074,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-04T17:01:00Z"
+},
+{
+"id": "tx_h00255",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 39834,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-04T09:13:00Z"
+},
+{
+"id": "tx_h00256",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 20119,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-26T19:03:00Z"
+},
+{
+"id": "tx_h00257",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 19915,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-02T13:11:00Z"
+},
+{
+"id": "tx_h00258",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 7037,
+"currency": "GBP",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-14T21:10:00Z"
+},
+{
+"id": "tx_h00259",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 32212,
+"currency": "USD",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-13T19:59:00Z"
+},
+{
+"id": "tx_h00260",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 1610,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-10T12:43:00Z"
+},
+{
+"id": "tx_h00261",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 18102,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-26T10:27:00Z"
+},
+{
+"id": "tx_h00262",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 3469,
+"currency": "SEK",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-06T17:25:00Z"
+},
+{
+"id": "tx_h00263",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 47517,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-10T09:22:00Z"
+},
+{
+"id": "tx_h00264",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 6725,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-01T02:05:00Z"
+},
+{
+"id": "tx_h00265",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 39419,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-21T18:32:00Z"
+},
+{
+"id": "tx_h00266",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 42745,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-11T10:44:00Z"
+},
+{
+"id": "tx_h00267",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 9912,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-19T20:50:00Z"
+},
+{
+"id": "tx_h00268",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 38467,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-08T05:43:00Z"
+},
+{
+"id": "tx_h00269",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 6207,
+"currency": "USD",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-14T10:40:00Z"
+},
+{
+"id": "tx_h00270",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 18292,
+"currency": "EUR",
+"scheme": "amex",
+"region": "eea",
+"captured_at": "2026-11-09T20:08:00Z"
+},
+{
+"id": "tx_h00271",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 12472,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-26T09:03:00Z"
+},
+{
+"id": "tx_h00272",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 31834,
+"currency": "SEK",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-03T19:57:00Z"
+},
+{
+"id": "tx_h00273",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 39126,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-03T23:57:00Z"
+},
+{
+"id": "tx_h00274",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 23736,
+"currency": "SEK",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-26T00:59:00Z"
+},
+{
+"id": "tx_h00275",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 44227,
+"currency": "SEK",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-02T06:54:00Z"
+},
+{
+"id": "tx_h00276",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 11477,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-16T04:23:00Z"
+},
+{
+"id": "tx_h00277",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 34945,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-11T22:15:00Z"
+},
+{
+"id": "tx_h00278",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 22864,
+"currency": "USD",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-19T03:24:00Z"
+},
+{
+"id": "tx_h00279",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 8964,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-17T14:49:00Z"
+},
+{
+"id": "tx_h00280",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 36012,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-04T09:03:00Z"
+},
+{
+"id": "tx_h00281",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 34277,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-25T08:34:00Z"
+},
+{
+"id": "tx_h00282",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 27686,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-14T03:35:00Z"
+},
+{
+"id": "tx_h00283",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 38695,
+"currency": "SEK",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-10T16:52:00Z"
+},
+{
+"id": "tx_h00284",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 38830,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-11T09:21:00Z"
+},
+{
+"id": "tx_h00285",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 6078,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-08T06:57:00Z"
+},
+{
+"id": "tx_h00286",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 35806,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-21T10:37:00Z"
+},
+{
+"id": "tx_h00287",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 8346,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-02T23:36:00Z"
+},
+{
+"id": "tx_h00288",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 10354,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-18T03:06:00Z"
+},
+{
+"id": "tx_h00289",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 22085,
+"currency": "GBP",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-04T06:10:00Z"
+},
+{
+"id": "tx_h00290",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 31381,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-01T16:29:00Z"
+},
+{
+"id": "tx_h00291",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 31424,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-20T18:56:00Z"
+},
+{
+"id": "tx_h00292",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 15812,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-05T17:50:00Z"
+},
+{
+"id": "tx_h00293",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 5396,
+"currency": "USD",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-25T16:52:00Z"
+},
+{
+"id": "tx_h00294",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 24704,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-08T08:18:00Z"
+},
+{
+"id": "tx_h00295",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 35186,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-19T04:10:00Z"
+},
+{
+"id": "tx_h00296",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 10379,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-21T10:41:00Z"
+},
+{
+"id": "tx_h00297",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 16022,
+"currency": "USD",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-05T08:35:00Z"
+},
+{
+"id": "tx_h00298",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 17031,
+"currency": "GBP",
+"scheme": "amex",
+"region": "intl",
+"captured_at": "2026-11-02T05:11:00Z"
+},
+{
+"id": "tx_h00299",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 44159,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-02T14:44:00Z"
+},
+{
+"id": "tx_h00300",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 13735,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-08T17:06:00Z"
+},
+{
+"id": "tx_h00301",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 16543,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-01T08:06:00Z"
+},
+{
+"id": "tx_h00302",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 46651,
+"currency": "PLN",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-03T01:54:00Z"
+},
+{
+"id": "tx_h00303",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 14703,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-16T12:52:00Z"
+},
+{
+"id": "tx_h00304",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 37329,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-09T19:48:00Z"
+},
+{
+"id": "tx_h00305",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 28102,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-02T19:26:00Z"
+},
+{
+"id": "tx_h00306",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 30882,
+"currency": "SEK",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-04T16:00:00Z"
+},
+{
+"id": "tx_h00307",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 37559,
+"currency": "EUR",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-01T16:05:00Z"
+},
+{
+"id": "tx_h00308",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 30310,
+"currency": "EUR",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-05T10:33:00Z"
+},
+{
+"id": "tx_h00309",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 26635,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-01T23:31:00Z"
+},
+{
+"id": "tx_h00310",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 36697,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-20T07:03:00Z"
+},
+{
+"id": "tx_h00311",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 29727,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-10T12:04:00Z"
+},
+{
+"id": "tx_h00312",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 47583,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-19T14:41:00Z"
+},
+{
+"id": "tx_h00313",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 14171,
+"currency": "SEK",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-21T09:51:00Z"
+},
+{
+"id": "tx_h00314",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 1660,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-25T17:46:00Z"
+},
+{
+"id": "tx_h00315",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 18610,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-14T18:12:00Z"
+},
+{
+"id": "tx_h00316",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 42536,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-15T09:10:00Z"
+},
+{
+"id": "tx_h00317",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 46073,
+"currency": "GBP",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-15T14:54:00Z"
+},
+{
+"id": "tx_h00318",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 6089,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-05T04:33:00Z"
+},
+{
+"id": "tx_h00319",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 38643,
+"currency": "EUR",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-12T09:29:00Z"
+},
+{
+"id": "tx_h00320",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 35310,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-26T23:33:00Z"
+},
+{
+"id": "tx_h00321",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 38207,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-08T11:47:00Z"
+},
+{
+"id": "tx_h00322",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 14019,
+"currency": "SEK",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-23T03:38:00Z"
+},
+{
+"id": "tx_h00323",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 38588,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-12T01:31:00Z"
+},
+{
+"id": "tx_h00324",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 40541,
+"currency": "USD",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-01T05:44:00Z"
+},
+{
+"id": "tx_h00325",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 31807,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-12T16:17:00Z"
+},
+{
+"id": "tx_h00326",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 11277,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-21T03:43:00Z"
+},
+{
+"id": "tx_h00327",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 31982,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-15T07:15:00Z"
+},
+{
+"id": "tx_h00328",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 38427,
+"currency": "CHF",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-06T22:29:00Z"
+},
+{
+"id": "tx_h00329",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 15619,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-03T03:30:00Z"
+},
+{
+"id": "tx_h00330",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 33754,
+"currency": "SEK",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-20T17:58:00Z"
+},
+{
+"id": "tx_h00331",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 7751,
+"currency": "PLN",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-06T12:58:00Z"
+},
+{
+"id": "tx_h00332",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 28237,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-25T09:11:00Z"
+},
+{
+"id": "tx_h00333",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 7020,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-03T00:56:00Z"
+},
+{
+"id": "tx_h00334",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 14208,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-07T23:46:00Z"
+},
+{
+"id": "tx_h00335",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 32777,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-19T05:45:00Z"
+},
+{
+"id": "tx_h00336",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 20508,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-19T00:24:00Z"
+},
+{
+"id": "tx_h00337",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 31566,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-23T02:50:00Z"
+},
+{
+"id": "tx_h00338",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 22049,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-12T05:46:00Z"
+},
+{
+"id": "tx_h00339",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 43435,
+"currency": "PLN",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-26T01:28:00Z"
+},
+{
+"id": "tx_h00340",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 7311,
+"currency": "EUR",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-24T21:21:00Z"
+},
+{
+"id": "tx_h00341",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 7893,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-11T03:46:00Z"
+},
+{
+"id": "tx_h00342",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 30519,
+"currency": "GBP",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-26T16:38:00Z"
+},
+{
+"id": "tx_h00343",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 43879,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-08T01:02:00Z"
+},
+{
+"id": "tx_h00344",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 21570,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-01T07:33:00Z"
+},
+{
+"id": "tx_h00345",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 45019,
+"currency": "CHF",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-19T05:25:00Z"
+},
+{
+"id": "tx_h00346",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 10137,
+"currency": "SEK",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-06T02:27:00Z"
+},
+{
+"id": "tx_h00347",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 47813,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-03T05:32:00Z"
+},
+{
+"id": "tx_h00348",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 22124,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-26T23:44:00Z"
+},
+{
+"id": "tx_h00349",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 38091,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-08T06:41:00Z"
+},
+{
+"id": "tx_h00350",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 41175,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-08T01:44:00Z"
+},
+{
+"id": "tx_h00351",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 41481,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-13T07:37:00Z"
+},
+{
+"id": "tx_h00352",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 44839,
+"currency": "SEK",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-16T23:57:00Z"
+},
+{
+"id": "tx_h00353",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 37260,
+"currency": "CHF",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-19T00:36:00Z"
+},
+{
+"id": "tx_h00354",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 23242,
+"currency": "CHF",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-23T19:44:00Z"
+},
+{
+"id": "tx_h00355",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 38915,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-22T07:14:00Z"
+},
+{
+"id": "tx_h00356",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 9761,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-14T16:35:00Z"
+},
+{
+"id": "tx_h00357",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 39899,
+"currency": "PLN",
+"scheme": "amex",
+"region": "eea",
+"captured_at": "2026-11-25T16:08:00Z"
+},
+{
+"id": "tx_h00358",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 26844,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-10T01:02:00Z"
+},
+{
+"id": "tx_h00359",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 11235,
+"currency": "SEK",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-14T10:22:00Z"
+},
+{
+"id": "tx_h00360",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 35189,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-25T04:20:00Z"
+},
+{
+"id": "tx_h00361",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 27971,
+"currency": "CHF",
+"scheme": "amex",
+"region": "eea",
+"captured_at": "2026-11-17T16:08:00Z"
+},
+{
+"id": "tx_h00362",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 20160,
+"currency": "PLN",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-07T20:29:00Z"
+},
+{
+"id": "tx_h00363",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 22388,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "intl",
+"captured_at": "2026-11-01T13:22:00Z"
+},
+{
+"id": "tx_h00364",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 31209,
+"currency": "USD",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-03T12:55:00Z"
+},
+{
+"id": "tx_h00365",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 5864,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-07T04:17:00Z"
+},
+{
+"id": "tx_h00366",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 39566,
+"currency": "GBP",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-11T15:04:00Z"
+},
+{
+"id": "tx_h00367",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 28055,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-22T00:28:00Z"
+},
+{
+"id": "tx_h00368",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 43645,
+"currency": "GBP",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-07T23:26:00Z"
+},
+{
+"id": "tx_h00369",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 16488,
+"currency": "PLN",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-20T13:38:00Z"
+},
+{
+"id": "tx_h00370",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 39192,
+"currency": "PLN",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-13T15:07:00Z"
+},
+{
+"id": "tx_h00371",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 7440,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-12T06:32:00Z"
+},
+{
+"id": "tx_h00372",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 45589,
+"currency": "PLN",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-08T20:20:00Z"
+},
+{
+"id": "tx_h00373",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 39156,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-19T04:49:00Z"
+},
+{
+"id": "tx_h00374",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 41019,
+"currency": "EUR",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-01T04:58:00Z"
+},
+{
+"id": "tx_h00375",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 6043,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-15T00:16:00Z"
+},
+{
+"id": "tx_h00376",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 41769,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-07T04:30:00Z"
+},
+{
+"id": "tx_h00377",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 17310,
+"currency": "CHF",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-13T23:31:00Z"
+},
+{
+"id": "tx_h00378",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 17539,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-16T14:46:00Z"
+},
+{
+"id": "tx_h00379",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 21566,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-13T03:17:00Z"
+},
+{
+"id": "tx_h00380",
+"merchant": "m_zurich_watch",
+"kind": "payment",
+"amount": 29068,
+"currency": "CHF",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-20T04:36:00Z"
+},
+{
+"id": "tx_h00381",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 17198,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-09T11:55:00Z"
+},
+{
+"id": "tx_h00382",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 37834,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-13T17:48:00Z"
+},
+{
+"id": "tx_h00383",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 8582,
+"currency": "GBP",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-23T13:32:00Z"
+},
+{
+"id": "tx_h00384",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 7803,
+"currency": "SEK",
+"scheme": "visa",
+"region": "intl",
+"captured_at": "2026-11-13T21:11:00Z"
+},
+{
+"id": "tx_h00385",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 24512,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "eea",
+"captured_at": "2026-11-24T11:33:00Z"
+},
+{
+"id": "tx_h00386",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 10078,
+"currency": "SEK",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-24T10:28:00Z"
+},
+{
+"id": "tx_h00387",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 21259,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-14T20:11:00Z"
+},
+{
+"id": "tx_h00388",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 44909,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-19T20:00:00Z"
+},
+{
+"id": "tx_h00389",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 40316,
+"currency": "PLN",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-18T06:59:00Z"
+},
+{
+"id": "tx_h00390",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 31767,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-07T00:12:00Z"
+},
+{
+"id": "tx_h00391",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 39582,
+"currency": "USD",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-19T19:05:00Z"
+},
+{
+"id": "tx_h00392",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 22743,
+"currency": "SEK",
+"scheme": "amex",
+"region": "domestic",
+"captured_at": "2026-11-08T09:12:00Z"
+},
+{
+"id": "tx_h00393",
+"merchant": "m_malmo_design",
+"kind": "payment",
+"amount": 25639,
+"currency": "SEK",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-12T16:15:00Z"
+},
+{
+"id": "tx_h00394",
+"merchant": "m_berlin_books",
+"kind": "payment",
+"amount": 46354,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-12T15:15:00Z"
+},
+{
+"id": "tx_h00395",
+"merchant": "m_austin_audio",
+"kind": "payment",
+"amount": 11000,
+"currency": "USD",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-04T14:53:00Z"
+},
+{
+"id": "tx_h00396",
+"merchant": "m_lyon_velo",
+"kind": "payment",
+"amount": 33070,
+"currency": "EUR",
+"scheme": "visa",
+"region": "eea",
+"captured_at": "2026-11-11T07:52:00Z"
+},
+{
+"id": "tx_h00397",
+"merchant": "m_lyon_cycles",
+"kind": "payment",
+"amount": 10157,
+"currency": "EUR",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-09T20:46:00Z"
+},
+{
+"id": "tx_h00398",
+"merchant": "m_krakow_print",
+"kind": "payment",
+"amount": 29492,
+"currency": "PLN",
+"scheme": "mastercard",
+"region": "domestic",
+"captured_at": "2026-11-16T11:25:00Z"
+},
+{
+"id": "tx_h00399",
+"merchant": "m_leeds_tea",
+"kind": "payment",
+"amount": 36450,
+"currency": "GBP",
+"scheme": "visa",
+"region": "domestic",
+"captured_at": "2026-11-18T17:41:00Z"
+}
+]

@@ -1,0 +1,40 @@
+[
+ {
+  "id": "m_berlin_books",
+  "country": "DE",
+  "payout_currency": "EUR"
+ },
+ {
+  "id": "m_lyon_cycles",
+  "country": "FR",
+  "payout_currency": "EUR",
+  "aliases": [
+   "m_lyon_velo"
+  ]
+ },
+ {
+  "id": "m_malmo_design",
+  "country": "SE",
+  "payout_currency": "SEK"
+ },
+ {
+  "id": "m_leeds_tea",
+  "country": "GB",
+  "payout_currency": "GBP"
+ },
+ {
+  "id": "m_krakow_print",
+  "country": "PL",
+  "payout_currency": "PLN"
+ },
+ {
+  "id": "m_zurich_watch",
+  "country": "CH",
+  "payout_currency": "CHF"
+ },
+ {
+  "id": "m_austin_audio",
+  "country": "US",
+  "payout_currency": "USD"
+ }
+]

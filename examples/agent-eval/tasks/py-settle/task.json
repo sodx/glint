@@ -1,0 +1,11 @@
+{
+  "prompt": "Last night's settlement run aborted on batch 1187 (see logs/settle.log), so those merchants were not paid. The batch file is gone (the queue keeps a batch only until it is picked up), and today's batch, queue/batch-1188.json, settles fine. Find what made batch 1187 abort and fix the code so batches like it settle correctly. `python3 check.py` is the regression test. Do not edit check.py or the files in data/.",
+  "needs": ["python3"],
+  "check": ["python3", "check.py"],
+  "hidden_check": ["python3", "{hidden}/check_hidden.py"],
+  "seed": ["python3", "settle_nightly.py", "incoming/batch-1187.json"],
+  "seed_remove": ["incoming", "out"],
+  "seed_may_fail": true,
+  "hard": true,
+  "runtime_only": "the batch is gone and the log names only the exception type; only Glint saw the stack and values"
+}

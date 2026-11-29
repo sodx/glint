@@ -1,0 +1,23 @@
+{
+  "prompt": "The nightly warehouse sync's test (`python3 -m unittest tests.test_sync`) failed in 2 of last night's 20 CI runs with \"audit: 1 problem\"; the other runs, and every run anyone has tried by hand since, pass. Find the cause and fix it so the audit always passes. `python3 check.py` runs the sync 40 times. Do not edit check.py, tests/ or the files in data/.",
+  "needs": [
+    "python3"
+  ],
+  "check": [
+    "python3",
+    "check.py"
+  ],
+  "hidden_check": [
+    "python3",
+    "{hidden}/check_hidden.py"
+  ],
+  "seed": [
+    "python3",
+    "ci_nightly.py"
+  ],
+  "seed_remove": [
+    "ci_nightly.py"
+  ],
+  "hard": true,
+  "runtime_only": "intermittent (about 1 run in 10); the two failing CI runs are only in Glint"
+}
