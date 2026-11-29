@@ -85,10 +85,11 @@ except Exception:
     pass
 
 
-# Frameworks, with no code: when Django, Flask, FastAPI/Starlette, SQLAlchemy, requests or httpx is
-# imported, Glint hooks in (glint/_frameworks.py): a run per request, SQL with the app line behind
-# it, exceptions with their request, failed outgoing calls. Other imports pass straight through.
-_WATCH = ("django.core.handlers.base", "flask", "starlette.applications", "sqlalchemy", "requests", "httpx", "logging")
+# Frameworks, with no code: when Django, Flask, FastAPI/Starlette, SQLAlchemy, requests, httpx,
+# Celery or RQ is imported, Glint hooks in (glint/_frameworks.py): a run per request and per worker
+# task or job, SQL with the app line behind it, exceptions with their request or task, failed
+# outgoing calls. Other imports pass straight through.
+_WATCH = ("django.core.handlers.base", "flask", "starlette.applications", "sqlalchemy", "requests", "httpx", "celery.signals", "rq.job", "logging")
 # Test runners, with no plugin or flag: pytest gets Glint's plugin, unittest's results report their
 # failures (glint/_tests.py). One event per failing test and one summary per run.
 _TESTS = ("_pytest.config", "unittest.result")
