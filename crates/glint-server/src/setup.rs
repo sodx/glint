@@ -74,8 +74,11 @@ fn unquarantined(cli: &std::path::Path, home: &std::path::Path) -> Option<PathBu
     // Remove first: rewriting a file in place can keep macOS's cached signature of the old one.
     let _ = std::fs::remove_file(&copy);
     std::fs::write(&copy, &bytes).ok()?;
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o755)).ok()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o755)).ok()?;
+    }
     Some(copy)
 }
 
@@ -128,8 +131,8 @@ async fn attempt(shell: &str, flags: &str, line: &str, timeout: Duration) -> Res
     let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
     let err = String::from_utf8_lossy(&out.stderr);
     let code = out.status.code();
-    use std::os::unix::process::ExitStatusExt;
-    if code == Some(137) || out.status.signal() == Some(9) {
+    let signal = exit_signal(&out.status);
+    if code == Some(137) || signal == Some(9) {
         return Err(format!(
             "macOS stopped the glint tool as soon as it started. This happens when Glint.app still carries the download quarantine flag. Run this in Terminal, then press Check again:\nxattr -dr com.apple.quarantine /Applications/Glint.app\n{}",
             err.trim()
@@ -142,9 +145,23 @@ async fn attempt(shell: &str, flags: &str, line: &str, timeout: Duration) -> Res
             text.push('\n');
             text.push_str(&tail.into_iter().rev().collect::<Vec<_>>().join("\n"));
         }
-        text.push_str(&format!("\n({shell} {flags} ended with {})", code.map_or_else(|| format!("signal {}", out.status.signal().unwrap_or(0)), |c| format!("exit code {c}"))));
+        text.push_str(&format!("\n({shell} {flags} ended with {})", code.map_or_else(|| format!("signal {}", signal.unwrap_or(0)), |c| format!("exit code {c}"))));
     }
     Ok(text)
+}
+
+/// The signal that ended a process; Windows has none.
+fn exit_signal(status: &std::process::ExitStatus) -> Option<i32> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        status.signal()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = status;
+        None
+    }
 }
 
 fn describe(cli: &std::path::Path, args: &str, text: &str) -> String {
