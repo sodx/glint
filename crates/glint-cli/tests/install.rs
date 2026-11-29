@@ -175,3 +175,36 @@ fn the_login_item_follows_the_menu_switch_and_is_removed_by_uninstall() {
     assert!(!plist.exists(), "{out}");
     assert!(s.path(".glint/uninstalled").exists());
 }
+
+/// A file uninstall cannot delete (PHP's ini folder owned by root) is reported with the command
+/// to finish by hand and stays in the manifest, so the next uninstall still knows it.
+#[cfg(unix)]
+#[test]
+fn files_uninstall_cannot_remove_are_reported_and_kept_in_the_manifest() {
+    use std::os::unix::fs::PermissionsExt;
+    if !has("php") {
+        return eprintln!("skipping: php not installed");
+    }
+    let s = Sandbox::new("stuck");
+    let ini_dir = s.path("php-conf.d");
+    let ini_arg = ini_dir.display().to_string();
+    s.glint(&["install", "--only", "php", "--php-ini-dir", &ini_arg]);
+    let ini = ini_dir.join("99-glint.ini");
+    assert!(ini.exists());
+
+    std::fs::set_permissions(&ini_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+    if std::fs::write(ini_dir.join("probe"), "").is_ok() {
+        std::fs::set_permissions(&ini_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        return eprintln!("skipping: running as root, a read-only folder does not stop us");
+    }
+    let out = s.cmd(env!("CARGO_BIN_EXE_glint")).args(["uninstall", "--only", "php"]).output().unwrap();
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(ini.exists());
+    assert!(text.contains("could not remove") && text.contains("sudo rm"), "{text}");
+    assert!(!text.contains("not installed"), "{text}");
+    assert!(recorded(&manifest(&s), "php").contains(&ini.display().to_string()), "still recorded");
+
+    std::fs::set_permissions(&ini_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    s.glint(&["uninstall", "--only", "php"]);
+    assert!(!ini.exists());
+}

@@ -1074,7 +1074,34 @@ pub fn without_block(text: &str) -> String {
 pub fn uninstall(a: &Args) -> Vec<Step> {
     let mut steps = Vec::new();
     let mut manifest = load_manifest(a);
-    let rm = |p: &Path| -> bool { !a.dry_run && fs::remove_file(p).is_ok() || a.dry_run && p.exists() };
+    // Files that are there but could not be removed (a root-owned PHP ini folder): reported as a
+    // failure with the command to finish by hand, and kept in the manifest for the next run.
+    let mut stuck: Vec<Written> = Vec::new();
+    let mut rm_all = |target: &'static str, files: Vec<PathBuf>, steps: &mut Vec<Step>| -> Vec<String> {
+        let mut removed = Vec::new();
+        let mut failed = Vec::new();
+        for p in files {
+            if a.dry_run {
+                if p.exists() {
+                    removed.push(p.display().to_string());
+                }
+                continue;
+            }
+            match fs::remove_file(&p) {
+                Ok(()) => removed.push(p.display().to_string()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    failed.push(format!("{} ({e})", p.display()));
+                    stuck.push(file(target, &p));
+                }
+            }
+        }
+        if !failed.is_empty() {
+            let cmd = stuck.iter().filter(|w| w.target == target).map(|w| sh_quote(&w.path.display().to_string())).collect::<Vec<_>>().join(" ");
+            steps.push(fail(target, format!("could not remove {}; remove it yourself: sudo rm {cmd}", failed.join(", "))));
+        }
+        removed
+    };
     for t in &a.targets {
         match t {
             Target::Service => {
@@ -1095,23 +1122,19 @@ pub fn uninstall(a: &Args) -> Vec<Step> {
                 let mut files: Vec<PathBuf> = recorded(a, "service").into_iter().map(|w| w.path).collect();
                 files.push(if cfg!(target_os = "macos") { plist_path(&a.home) } else { a.home.join(".config/systemd/user/glintd.service") });
                 files.dedup();
-                for f in files {
-                    if rm(&f) {
-                        removed.push(f.display().to_string());
-                    }
-                }
-                steps.push(if removed.is_empty() { skip("service", "not installed".into()) } else { done("service", format!("stopped and removed {}", removed.join(", "))) });
+                removed.extend(rm_all("service", files, &mut steps));
+                outcome(&mut steps, removed.is_empty(), skip("service", "not installed".into()), || done("service", format!("stopped and removed {}", removed.join(", "))));
             }
             Target::Login => {
                 let mut files: Vec<PathBuf> = recorded(a, "login").into_iter().map(|w| w.path).collect();
                 files.push(login_plist_path(&a.home));
                 files.dedup();
-                let removed: Vec<String> = files.into_iter().filter(|p| ours(p) && rm(p)).map(|p| p.display().to_string()).collect();
-                steps.push(if removed.is_empty() { skip("login", "not set up".into()) } else { done("login", format!("Glint no longer opens at login (removed {})", removed.join(", "))) });
+                let removed = rm_all("login", files.into_iter().filter(|p| ours(p)).collect(), &mut steps);
+                outcome(&mut steps, removed.is_empty(), skip("login", "not set up".into()), || done("login", format!("Glint no longer opens at login (removed {})", removed.join(", "))));
             }
             Target::Php => {
-                let removed: Vec<String> = php_files_to_remove(a).into_iter().filter(|p| rm(p)).map(|p| p.display().to_string()).collect();
-                steps.push(if removed.is_empty() { skip("php", "not installed".into()) } else { done("php", format!("removed {}", removed.join(", "))) });
+                let removed = rm_all("php", php_files_to_remove(a), &mut steps);
+                outcome(&mut steps, removed.is_empty(), skip("php", "not installed".into()), || done("php", format!("removed {}", removed.join(", "))));
             }
             Target::Python => {
                 let mut files: Vec<PathBuf> = recorded(a, "python").into_iter().map(|w| w.path).collect();
@@ -1120,8 +1143,8 @@ pub fn uninstall(a: &Args) -> Vec<Step> {
                 }
                 files.sort();
                 files.dedup();
-                let removed: Vec<String> = files.into_iter().filter(|p| ours(p) && rm(p)).map(|p| p.display().to_string()).collect();
-                steps.push(if removed.is_empty() { skip("python", "not installed".into()) } else { done("python", format!("removed {}", removed.join(", "))) });
+                let removed = rm_all("python", files.into_iter().filter(|p| ours(p)).collect(), &mut steps);
+                outcome(&mut steps, removed.is_empty(), skip("python", "not installed".into()), || done("python", format!("removed {}", removed.join(", "))));
             }
             Target::Node => {
                 let mut profiles: Vec<PathBuf> = recorded(a, "node").into_iter().map(|w| w.path).collect();
@@ -1157,9 +1180,21 @@ pub fn uninstall(a: &Args) -> Vec<Step> {
         };
         manifest.retain(|w| w.target != name);
     }
+    drop(rm_all);
+    manifest.extend(stuck);
     let _ = save_manifest(a, &manifest);
     steps.push(skip("data", format!("kept {} (events, SDK copies); delete it to remove everything", a.glint_dir().display())));
     steps
+}
+
+/// Pushes `done()` when something was removed, else `skip` unless removing already failed (that
+/// step says what is left).
+fn outcome(steps: &mut Vec<Step>, nothing: bool, skip: Step, done: impl FnOnce() -> Step) {
+    if !nothing {
+        steps.push(done());
+    } else if !steps.iter().any(|s| s.name == skip.name && s.result.is_err()) {
+        steps.push(skip);
+    }
 }
 
 /// A file Glint wrote, by its first line (written by `glint install`) or, for a .pth, by what it
