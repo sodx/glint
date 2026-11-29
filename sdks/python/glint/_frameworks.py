@@ -413,7 +413,7 @@ def _already_reported(exc: Any) -> bool:
 # its warnings (logging.lastResort) and a later logging.basicConfig() would do nothing.
 _LEVELS = {logging.DEBUG: "debug", logging.INFO: "info", logging.WARNING: "warn", logging.ERROR: "error", logging.CRITICAL: "fatal"}
 _QUIET = ("django.server", "werkzeug", "uvicorn.access", "glint", "urllib3", "httpx", "httpcore", "asyncio")
-_FRAMEWORK_LOGGERS = ("django", "flask", "uvicorn", "fastapi", "starlette", "sqlalchemy", "celery", "kombu", "amqp", "billiard", "rq")
+_FRAMEWORK_LOGGERS = ("django", "flask", "uvicorn", "fastapi", "starlette", "sqlalchemy", "celery", "kombu", "amqp", "billiard", "rq.")
 _in_capture = contextvars.ContextVar("glint_in_log_capture", default=False)
 
 
