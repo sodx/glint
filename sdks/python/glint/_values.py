@@ -13,7 +13,7 @@ from typing import Any, Dict, Optional
 
 TOTAL = 300  # bytes of names and reprs over both frames
 ONE = 160  # characters per value
-_SECRET = re.compile(r"pass|secret|token|api_?key|auth|cookie|session|credential|private", re.I)
+_SECRET = re.compile(r"pass|pwd|secret|token|api_?key|auth(?!ors?(?![a-z]))|cookie|session|credential|private|dsn|csrf|xsrf", re.I)
 
 
 def short(v: Any, depth: int = 0) -> str:

@@ -1,5 +1,5 @@
 //! `GET /v1/project/defaults?project=`: what Glint decided instead of asking
-//! (docs/design/smart-defaults.md). Each value says what decided it (`glint_core::detect`).
+//! (docs/design/smart-defaults.md). Each value says what decided it (`glint_env::detect`).
 
 use std::path::{Path, PathBuf};
 
@@ -7,7 +7,7 @@ use axum::Json;
 use axum::extract::{Query as QueryParams, State};
 use axum::response::{IntoResponse, Response};
 use glint_core::Hub;
-use glint_core::detect::{self, Confidence, Decided, Source};
+use glint_env::detect::{self, Confidence, Decided, Source};
 use serde_json::json;
 
 #[derive(serde::Deserialize)]

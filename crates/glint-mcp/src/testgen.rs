@@ -22,7 +22,7 @@ use serde_json::Value;
 
 use crate::replay::{self, Part, Parts, Recorded};
 
-pub use glint_core::detect::RUNNERS;
+pub use glint_env::detect::RUNNERS;
 const MARKER: &str = "[redacted]";
 
 #[derive(Debug, Serialize)]
@@ -32,9 +32,9 @@ pub struct Generated {
     pub runner: String,
     /// Runners this test can be written for (the window's override).
     pub runners: Vec<&'static str>,
-    /// Why this runner, when the caller named none (`glint_core::detect`).
+    /// Why this runner, when the caller named none (`glint_env::detect`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub decided: Option<glint_core::detect::Decided>,
+    pub decided: Option<glint_env::detect::Decided>,
     /// A file name that fits the runner's conventions, at the project root.
     pub filename: String,
     pub code: String,
@@ -83,13 +83,13 @@ pub async fn generate(hub: &Hub, a: &Ask) -> Result<Generated, String> {
     {
         return Err(format!("unknown runner `{r}`: {}", RUNNERS.join(", ")));
     }
-    // Without a runner, what the project chose, ran or names (glint_core::detect).
+    // Without a runner, what the project chose, ran or names (glint_env::detect).
     let project = project.or_else(|| request.as_ref().ok().map(|r| r.project.clone()));
     let evidence = match &project {
         Some(p) => Evidence {
             choice: hub.project_prefs(p).await.ok().and_then(|x| x.runner),
-            ev: glint_core::detect::RunnerEvidence::gather(hub, p).await,
-            langs: glint_core::detect::event_langs(hub, Some(p)).await,
+            ev: glint_env::detect::RunnerEvidence::gather(hub, p).await,
+            langs: glint_env::detect::event_langs(hub, Some(p)).await,
         },
         None => Evidence::default(),
     };
@@ -108,13 +108,13 @@ pub async fn generate(hub: &Hub, a: &Ask) -> Result<Generated, String> {
 #[derive(Default)]
 struct Evidence {
     choice: Option<String>,
-    ev: glint_core::detect::RunnerEvidence,
+    ev: glint_env::detect::RunnerEvidence,
     langs: Vec<String>,
 }
 
 impl Evidence {
-    fn candidates(&self, root: Option<&Path>) -> Vec<glint_core::detect::Decided> {
-        glint_core::detect::runners(root, &self.ev, &self.langs, self.choice.as_deref())
+    fn candidates(&self, root: Option<&Path>) -> Vec<glint_env::detect::Decided> {
+        glint_env::detect::runners(root, &self.ev, &self.langs, self.choice.as_deref())
     }
 }
 
@@ -342,7 +342,7 @@ fn request_test(r: &Recorded, runner: Option<&str>, evidence: &Evidence) -> Gene
         Some(_) => None,
         None => {
             let c = evidence.candidates(root.as_deref());
-            Some(if c[0].source == glint_core::detect::Source::Choice { c[0].clone() } else { glint_core::detect::runner_for(&c, r.lang.as_deref(), root.as_deref()) })
+            Some(if c[0].source == glint_env::detect::Source::Choice { c[0].clone() } else { glint_env::detect::runner_for(&c, r.lang.as_deref(), root.as_deref()) })
         }
     };
     let runner = runner.map(str::to_owned).or_else(|| decided.as_ref().map(|d| d.value.clone())).unwrap_or_else(|| "pytest".into());
@@ -683,7 +683,7 @@ fn function_test(e: &Envelope, t: &Target, runner: Option<&str>, evidence: &Evid
         _ => vec!["pytest"],
     };
     // A unit test is written in the failing code's language: the first runner of that language.
-    let decided = runner.is_none().then(|| glint_core::detect::runner_for(&evidence.candidates(root.as_deref()), Some(&lang), root.as_deref()));
+    let decided = runner.is_none().then(|| glint_env::detect::runner_for(&evidence.candidates(root.as_deref()), Some(&lang), root.as_deref()));
     let runner: &str = match runner {
         Some(r) if runners.contains(&r) => r,
         Some(r) => return Err(format!("a unit test of {} code is written for {}, not {r}; a request test can use any runner", lang, runners.join(" or "))),
@@ -947,10 +947,10 @@ mod tests {
         .unwrap();
         let r = replay::from_event(&e).unwrap();
         // The server is PHP and Glint saw PHPUnit run: a PHPUnit test, and it says why.
-        let ev = Evidence { ev: glint_core::detect::RunnerEvidence { runners: vec!["vitest".into(), "phpunit".into()], commands: vec![] }, ..Evidence::default() };
+        let ev = Evidence { ev: glint_env::detect::RunnerEvidence { runners: vec!["vitest".into(), "phpunit".into()], commands: vec![] }, ..Evidence::default() };
         let g = request_test(&r, None, &ev);
         assert_eq!(g.runner, "phpunit");
-        assert_eq!(g.decided.unwrap().source, glint_core::detect::Source::Recorded);
+        assert_eq!(g.decided.unwrap().source, glint_env::detect::Source::Recorded);
         // The project's choice wins for a request test, whatever the server's language.
         let ev = Evidence { choice: Some("jest".into()), ..Evidence::default() };
         assert_eq!(request_test(&r, None, &ev).runner, "jest");

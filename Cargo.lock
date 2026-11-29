@@ -495,6 +495,7 @@ dependencies = [
  "chrono",
  "clap",
  "glint-core",
+ "glint-env",
  "glint-protocol",
  "glint-server",
  "glint-store-sqlite",
@@ -518,6 +519,16 @@ dependencies = [
  "tokio",
  "tracing",
  "ulid",
+]
+
+[[package]]
+name = "glint-env"
+version = "0.2.11"
+dependencies = [
+ "chrono",
+ "glint-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -573,6 +584,7 @@ version = "0.2.11"
 dependencies = [
  "chrono",
  "glint-core",
+ "glint-env",
  "glint-index",
  "glint-protocol",
  "glint-store-sqlite",
@@ -601,6 +613,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "glint-core",
+ "glint-env",
  "glint-index",
  "glint-ingest",
  "glint-mcp",

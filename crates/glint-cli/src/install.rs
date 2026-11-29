@@ -262,7 +262,7 @@ pub fn install(a: &Args) -> Vec<Step> {
     // A note, not a failure: setup itself worked, and `glint doctor` (which the window reads) keeps
     // naming them until they restart.
     if !a.dry_run
-        && let Some(say) = glint_core::stale::say(&glint_core::stale::find())
+        && let Some(say) = glint_env::stale::say(&glint_env::stale::find())
     {
         steps.push(skip("running", format!("restart these to record them: {say}")));
     }
@@ -270,12 +270,12 @@ pub fn install(a: &Args) -> Vec<Step> {
 }
 
 /// The first time setup covered each language, for telling programs started before it from
-/// the ones started after (`glint_core::stale`). A language set up again keeps its first time.
+/// the ones started after (`glint_env::stale`). A language set up again keeps its first time.
 fn record_setup_times(a: &Args, before: &[Written], now: &[Written]) {
     if a.dry_run {
         return;
     }
-    let path = a.glint_dir().join(glint_core::stale::TIMES);
+    let path = a.glint_dir().join(glint_env::stale::TIMES);
     let mut v: serde_json::Value = fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| serde_json::json!({}));
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let mut changed = false;
@@ -888,10 +888,14 @@ fn install_php(a: &Args, wrote: &mut Vec<Written>) -> Step {
     if let Err(e) = write(a, &stub, &php_stub(&autoload, &chained)) {
         return fail("php", format!("{e}{sudo}"));
     }
-    wrote.push(file("php", &stub));
     if let Err(e) = write(a, &ini, &format!("; Written by `glint install`; removed by `glint uninstall`.\nauto_prepend_file=\"{}\"\n", stub.display())) {
+        // Nothing points at the stub without its ini: leave no half setup behind.
+        if !a.dry_run {
+            let _ = fs::remove_file(&stub);
+        }
         return fail("php", format!("{e}{sudo}"));
     }
+    wrote.push(file("php", &stub));
     wrote.push(file("php", &ini));
     // php-fpm reads ini files only when it starts: one already running serves pages without Glint
     // until it restarts (the CLI has it at once, which hides this).
@@ -1284,6 +1288,51 @@ fn phones_step(d: &serde_json::Value) -> Step {
     )
 }
 
+// `php -r` skips auto_prepend_file; a script on stdin does not.
+const PHP_CHECK: &str = "<?php echo function_exists('glint') ? 'yes' : 'no';";
+const PY_CHECK: &[&str] = &["-c", "import builtins; print('yes' if hasattr(builtins, 'glint') else 'no')"];
+
+/// Runs `cmd` with `stdin` and tells whether it printed `yes`; `None` when it could not run.
+fn says_yes(home: &Path, cmd: &Path, args: &[&str], stdin: &str) -> Option<bool> {
+    use std::io::Write as _;
+    use std::process::Stdio;
+    let out = Command::new(cmd).args(args).env("HOME", home).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().and_then(|mut c| {
+        if let Some(mut i) = c.stdin.take() {
+            let _ = i.write_all(stdin.as_bytes());
+        }
+        c.wait_with_output()
+    });
+    out.ok().map(|o| String::from_utf8_lossy(&o.stdout).trim() == "yes")
+}
+
+/// `glint repair`, run by glintd at start and twice a day: PHP and Python that were set up but
+/// lost glint() (a `brew upgrade` moved python3 to a new version with its own user site-packages,
+/// or php to a new ini folder) are set up again for the version now on PATH. Only what the user
+/// set up before (installed.json) is touched; nothing else is added.
+pub fn repair(a: &Args) -> Vec<Step> {
+    let manifest = load_manifest(a);
+    let set_up = |name: &str| manifest.iter().any(|w| w.target == name);
+    let mut targets = Vec::new();
+    if set_up("php")
+        && let Some(bin) = which("php")
+        && php_probe(&bin, &a.home).is_some_and(|p| p.version_id >= 80000)
+        && says_yes(&a.home, &bin, &[], PHP_CHECK) == Some(false)
+    {
+        targets.push(Target::Php);
+    }
+    if set_up("python")
+        && let Some(bin) = which("python3")
+        && says_yes(&a.home, &bin, PY_CHECK, "") == Some(false)
+    {
+        targets.push(Target::Python);
+    }
+    if targets.is_empty() {
+        return vec![skip("repair", "nothing to repair".into())];
+    }
+    let again = Args { targets, dry_run: a.dry_run, home: a.home.clone(), php_ini_dir: None, shell_profile: None, url: a.url.clone(), probe: a.probe };
+    install(&again).into_iter().filter(|s| s.name != "running").collect()
+}
+
 pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
     let mut steps = Vec::new();
     let info = crate::client::builder().build().get(&format!("{}/v1/info", base_url.trim_end_matches('/'))).timeout(std::time::Duration::from_secs(1)).call();
@@ -1321,37 +1370,26 @@ pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
             None => fail("sdk", format!("SDK in {} is older than 0.2.3: run `glint sync-sdk`", sdk.display())),
         });
     }
-    let check = |cmd: &Path, args: &[&str], stdin: &str| -> Option<bool> {
-        use std::io::Write as _;
-        use std::process::Stdio;
-        let out = Command::new(cmd).args(args).env("HOME", &a.home).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().and_then(|mut c| {
-            if let Some(mut i) = c.stdin.take() {
-                let _ = i.write_all(stdin.as_bytes());
-            }
-            c.wait_with_output()
-        });
-        out.ok().map(|o| String::from_utf8_lossy(&o.stdout).trim() == "yes")
-    };
+    let check = |cmd: &Path, args: &[&str], stdin: &str| says_yes(&a.home, cmd, args, stdin);
     steps.extend(phones);
     steps.push(doctor_service(a, answering_pid));
     steps.push(doctor_login(a));
-    // `php -r` skips auto_prepend_file; a script on stdin does not.
-    const PHP_CHECK: &str = "<?php echo function_exists('glint') ? 'yes' : 'no';";
-    const PY_CHECK: &[&str] = &["-c", "import builtins; print('yes' if hasattr(builtins, 'glint') else 'no')"];
     steps.push(match which("php") {
         None => skip("php", "php not found".into()),
         Some(bin) => match (check(&bin, &[], PHP_CHECK), php_probe(&bin, &a.home)) {
             (_, Some(p)) if p.version_id < 80000 => skip("php", format!("PHP {} is older than 8.0, which Glint's PHP SDK needs", p.version)),
             // The CLI has it, but a php-fpm that started before setup serves pages without it.
             (Some(true), _) => done("php", format!("glint() available without setup{}", php_router_warning(&std::env::current_dir().unwrap_or_default()))),
-            _ => fail("php", "not set up yet: run `glint install --only php`".into()),
+            _ if recorded(a, "php").is_empty() => fail("php", "not set up yet: run `glint install --only php`".into()),
+            _ => fail("php", "set up before, but this php has no glint() (a new version?): glintd sets it up again within 12 hours, or run `glint repair`".into()),
         },
     });
     steps.push(match which("python3") {
         None => skip("python", "python3 not found".into()),
         Some(bin) => match check(&bin, PY_CHECK, "") {
             Some(true) => done("python", "glint() available without setup".into()),
-            _ => fail("python", "not set up yet: run `glint install --only python`".into()),
+            _ if recorded(a, "python").is_empty() => fail("python", "not set up yet: run `glint install --only python`".into()),
+            _ => fail("python", "set up before, but this python3 has no glint() (a new version?): glintd sets it up again within 12 hours, or run `glint repair`".into()),
         },
     });
     steps.push(match which("node") {
@@ -1370,7 +1408,7 @@ pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
     });
     // Programs that started before setup run without Glint until they restart (php-fpm, Apache,
     // gunicorn, a Celery worker, next dev, pm2): the terminal works and the app records nothing.
-    steps.push(match glint_core::stale::say(&glint_core::stale::find()) {
+    steps.push(match glint_env::stale::say(&glint_env::stale::find()) {
         Some(say) => fail("running", say),
         None => done("running", "no program here started before Glint was set up".into()),
     });

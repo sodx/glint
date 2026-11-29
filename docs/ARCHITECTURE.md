@@ -55,10 +55,10 @@ Jaeger scale. Glint is a dev-time tool.
  └──────┬─────────────────────────┬─────────────────────────┬─────────┘
         ▼                         ▼                         ▼
  ┌─────────────┐          ┌──────────────┐          ┌────────────────┐
- │  glint-ui   │          │  glint-mcp   │          │  glint-ai       │
+ │  ui/        │          │  glint-mcp   │          │  glint-ai       │
  │  web UI in  │          │  MCP server  │          │  summarise,     │
  │  Tauri app  │          │  for agents  │          │  group, explain │
- │  or browser │          │  (stdio/HTTP)│          │  (pluggable LLM)│
+ │  or browser │          │  (stdio/HTTP)│          │  (planned)      │
  └─────────────┘          └──────────────┘          └────────────────┘
 ```
 
@@ -248,7 +248,9 @@ when to call it. The old names still answer.
 MCP resources expose `glint://run/<id>` and `glint://event/<id>`, so agents can attach them as context. A
 generated `AGENTS.md` snippet tells agents how to use Glint in a project.
 
-### 8.2 Glint uses AI: `glint-ai` (optional)
+### 8.2 Glint uses AI: `glint-ai` (optional, planned)
+
+Not built yet; this section is the design.
 
 Off by default. It has a provider trait with Anthropic, OpenAI-compatible and local (Ollama/llama.cpp)
 backends. Features:
@@ -309,22 +311,23 @@ glint/
 ├── crates/
 │   ├── glint-protocol/       # Envelope + known kinds as Rust types, schema checks, versioning
 │   ├── glint-core/           # bus, store trait, normaliser, redaction, control plane
+│   ├── glint-env/            # what this machine runs: project markers, test runners, editors, php-fpm
 │   ├── glint-store-sqlite/   # SQLite + FTS5 implementation of Store
 │   ├── glint-ingest/         # adapters: native, otlp, pipe, tail, agent-hooks
 │   ├── glint-mcp/            # MCP server
 │   ├── glint-index/          # code map: tree-sitter call/import graph of a checkout + git churn + runtime failures
-│   ├── glint-ai/             # optional LLM features (feature-gated)
+│   ├── glint-ai/             # planned: optional LLM features (feature-gated); not present yet
 │   ├── glint-server/         # axum app wiring: HTTP, WS, static UI
 │   ├── glintd/               # daemon binary
 │   └── glint-cli/            # `glint` binary: pipe, send, tail, conformance, mcp, open
 ├── app/                      # Tauri shell (own Cargo workspace): window + tray; a client of glintd, starts it if needed
-├── ui/                       # web UI (TS)
+├── ui/                       # web UI: one index.html, no build step, compiled into glintd
 ├── sdks/                     # first-party thin clients: php, js, python, go, rust, ruby, ...
 └── integrations/             # framework packages built on sdks/
 ```
 
 The dependency direction is strictly downward:
-`glint-protocol ← glint-core ← {store, ingest, mcp, ai} ← glint-server ← {glintd, app, cli}`.
+`glint-protocol ← glint-core ← {store, env ← ingest, index ← mcp, ai} ← glint-server ← {glintd, app, cli}`.
 `glint-core` never depends on axum, Tauri, SQLite or any LLM client.
 
 ---

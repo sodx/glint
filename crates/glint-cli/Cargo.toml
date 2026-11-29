@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 glint-protocol.workspace = true
 glint-core.workspace = true
+glint-env.workspace = true
 glint-server.workspace = true
 glint-store-sqlite.workspace = true
 tokio = { workspace = true, features = ["process"] }

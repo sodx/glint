@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use glint_core::detect::{Confidence, RunnerEvidence, Source, project_runners, runner_for, runners};
+use glint_env::detect::{Confidence, RunnerEvidence, Source, project_runners, runner_for, runners};
 
 fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/runners").join(name)

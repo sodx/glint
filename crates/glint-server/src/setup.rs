@@ -169,6 +169,32 @@ fn describe(cli: &std::path::Path, args: &str, text: &str) -> String {
     format!("glint {args} gave no result ({}); it printed:\n{tail}", cli.display())
 }
 
+/// Keeps PHP and Python set up across upgrades: a minute after start and then every 12 hours,
+/// when ~/.glint/installed.json says PHP or Python was set up, runs `glint repair` in the login
+/// shell (the PATH the user's terminal has). It changes something only where glint() went
+/// missing, and logs what it did.
+pub async fn repair_loop() {
+    let Some(manifest) = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".glint/installed.json")) else { return };
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    loop {
+        let set_up = std::fs::read_to_string(&manifest).is_ok_and(|t| t.contains("\"php\"") || t.contains("\"python\""));
+        if set_up {
+            let mut last = SHELLS.lock().await;
+            match run("repair", Duration::from_secs(120)).await {
+                Ok((steps, _)) => {
+                    let did: Vec<String> = steps.as_array().into_iter().flatten().filter(|s| s["status"] != "skip").filter_map(|s| Some(format!("{}: {}", s["name"].as_str()?, s["detail"].as_str()?))).collect();
+                    if !did.is_empty() {
+                        *last = None;
+                        tracing::info!("set up again after an upgrade: {}", did.join("; "));
+                    }
+                }
+                Err(e) => tracing::debug!("glint repair did not run: {e}"),
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(12 * 3600)).await;
+    }
+}
+
 /// `GET /v1/setup` → `{steps: [{name, status: ok|skip|fail, detail}], shell}`.
 pub async fn status() -> Response {
     let doctor = || async { run("doctor", Duration::from_secs(40)).await.map(|(steps, _)| json!({ "steps": steps, "shell": login_shell() })) };

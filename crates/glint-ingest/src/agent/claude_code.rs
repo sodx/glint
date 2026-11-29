@@ -76,7 +76,7 @@ pub fn decode_as(body: &[u8], agent: &str) -> Result<Vec<IncomingEnvelope>, Hook
 
     let out = match event {
         "SessionStart" => vec![with_meta(
-            // `glint_host`: the app the agent runs in, added by `glint hook` (glint_core::detect::Host).
+            // `glint_host`: the app the agent runs in, added by `glint hook` (glint_env::detect::Host).
             base("agent.session", payload_with(obj(&[("status", json!("started")), ("source", opt(&h, "source")), ("model", opt(&h, "model")), ("host", host(&h))]))),
             Some("session start".into()),
             Some(Level::Info),

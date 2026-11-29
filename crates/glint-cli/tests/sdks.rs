@@ -214,6 +214,32 @@ fn a_node_process_stopped_by_a_signal_sends_what_it_had_and_still_dies_by_it() {
     let _ = std::fs::remove_dir_all(shim);
 }
 
+/// The shim stays out of the way: a process that has sent nothing keeps Node's own signal
+/// behaviour (no listeners), and tools such as tsc or npm load none of Glint.
+#[test]
+fn the_node_shim_adds_nothing_to_processes_that_do_not_use_it() {
+    if !has("node") {
+        eprintln!("skipping: node not installed");
+        return;
+    }
+    let (url, _got) = collector();
+    let shim = global_shim("quiet");
+    let import = format!("file://{}", shim.join("global.mjs").display());
+    let probe = r#"console.log(typeof globalThis.glint, process.listenerCount("SIGINT")); if (typeof glint === "function") { glint(1); console.log(process.listenerCount("SIGINT")); }"#;
+    let tool = shim.join("tsc.js");
+    std::fs::write(&tool, probe).unwrap();
+    let app = shim.join("server.js");
+    std::fs::write(&app, probe).unwrap();
+    let run = |script: &std::path::Path| {
+        let out = Command::new("node").args(["--import", &import, script.to_str().unwrap()]).env("GLINT_URL", &url).env("NODE_OPTIONS", "").env_remove("GLINT_ENABLED").output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8_lossy(&out.stdout).split_whitespace().map(str::to_owned).collect::<Vec<_>>()
+    };
+    assert_eq!(run(&tool), ["undefined", "0"], "tsc gets nothing");
+    assert_eq!(run(&app), ["function", "0", "1"], "signal handler only after the first event");
+    let _ = std::fs::remove_dir_all(shim);
+}
+
 /// An uncaught error is placed where the program threw, not in the shim that reports it: two
 /// different crashes of one class must stay two problems.
 #[test]
@@ -582,5 +608,34 @@ fn every_sdk_scrubs_secrets_before_they_leave_this_machine() {
         for want in [r#""Authorization":"[redacted]""#, r#""password":"[redacted]""#, r#""input_tokens":12"#, r#""name":"Ann""#, r#""accept":"*/*""#] {
             assert!(text.contains(want), "{runtime}: {want} not in {text}");
         }
+    }
+}
+
+/// What a release must change together: every SDK names this build's version, and every SDK
+/// hides the same keys (spec/secret-keys.txt). A version bumped in one place only, or a secret
+/// pattern edited in one SDK, fails here instead of shipping.
+#[test]
+fn every_sdk_has_this_version_and_the_same_secret_keys() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
+    let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+    let v = env!("CARGO_PKG_VERSION");
+    for (file, want) in [
+        ("sdks/js/package.json", format!("\"version\": \"{v}\"")),
+        ("sdks/js/src/index.js", format!("export const VERSION = \"{v}\"")),
+        ("sdks/python/glint/__init__.py", format!("__version__ = \"{v}\"")),
+        ("sdks/python/pyproject.toml", format!("version = \"{v}\"")),
+        ("sdks/php/src/Transport.php", format!("glint-php/{v}")),
+        ("sdks/python/glint/_origin.py", format!("glint-python/{v}")),
+        ("sdks/js/src/react-native-core.js", format!("glint-react-native/{v}")),
+        ("sdks/js/src/metro.cjs", format!("glint-metro/{v}")),
+        ("sdks/browser/glint.js", format!("glint-browser/{v}")),
+        ("app/Cargo.toml", format!("version = \"{v}\"")),
+        ("app/tauri.conf.json", format!("\"version\": \"{v}\"")),
+    ] {
+        assert!(read(file).contains(&want), "{file} does not say {want}: run app/release.sh, which sets every one");
+    }
+    let keys = read("spec/secret-keys.txt").trim().to_owned();
+    for file in ["sdks/js/src/index.js", "sdks/js/src/locals.js", "sdks/js/src/react-native-core.js", "sdks/python/glint/_values.py", "sdks/python/glint/_transport.py", "sdks/php/src/Glint.php", "sdks/php/src/Transport.php"] {
+        assert!(read(file).contains(&keys), "{file} does not use the keys of spec/secret-keys.txt");
     }
 }

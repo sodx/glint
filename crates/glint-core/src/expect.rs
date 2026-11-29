@@ -257,10 +257,25 @@ impl Verdict {
     }
 }
 
+/// Where looking back starts: `lookback_s` before now (30 s by default), at most a year, since a
+/// huge value would overflow chrono's Duration and panic the task.
+fn lookback_cutoff(lookback_s: Option<u64>) -> chrono::DateTime<chrono::Utc> {
+    let s = lookback_s.unwrap_or(30).min(366 * 86_400);
+    chrono::Utc::now() - chrono::Duration::seconds(i64::try_from(s).unwrap_or(30))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use glint_protocol::{BodyFormat, parse_body};
+
+    #[test]
+    fn a_huge_lookback_is_a_year_not_a_panic() {
+        let year_ago = chrono::Utc::now() - chrono::Duration::days(366);
+        assert!((super::lookback_cutoff(Some(u64::MAX)) - year_ago).num_seconds().abs() < 5);
+        let cutoff = super::lookback_cutoff(None);
+        assert!((chrono::Utc::now() - cutoff).num_seconds() >= 30);
+    }
 
     fn ev(json: &str) -> Envelope {
         let i = parse_body(json.as_bytes(), BodyFormat::Json).unwrap().remove(0).unwrap();
@@ -355,7 +370,7 @@ pub async fn run(hub: &crate::Hub, x: Expectation, s: Scope) -> Result<Verdict, 
             ..Default::default()
         })
         .await?;
-    let cutoff = chrono::Utc::now() - chrono::Duration::seconds(i64::try_from(s.lookback_s.unwrap_or(30)).unwrap_or(30));
+    let cutoff = lookback_cutoff(s.lookback_s);
     for e in stored {
         if s.after.is_none() && e.ts < cutoff {
             continue;

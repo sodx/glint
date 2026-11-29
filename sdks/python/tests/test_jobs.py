@@ -460,3 +460,31 @@ class RealRQ(JobCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LogCapture(JobCase):
+    def test_logs_respect_the_apps_filters_and_a_hot_loop_is_throttled(self) -> None:
+        self.run_app(
+            """
+            import logging
+            from glint import _frameworks as f
+            f._attach_logging()
+            log = logging.getLogger("shop")
+            log.addFilter(lambda r: "noise" not in r.getMessage())
+            log.warning("noise the app filters out")
+            log.warning("kept")
+            off = logging.getLogger("off")
+            off.disabled = True
+            off.warning("from a disabled logger")
+            for i in range(100):
+                try:
+                    raise ValueError(i)
+                except ValueError:
+                    log.exception("loop")
+            """
+        )
+        self.assertTrue(self.glintd.wait_for(lambda: any(e["payload"].get("message") == "kept" for e in self.events("core.log"))), self.glintd.events)
+        messages = [e["payload"].get("message") for e in self.events("core.log")]
+        self.assertNotIn("noise the app filters out", messages)
+        self.assertNotIn("from a disabled logger", messages)
+        self.assertLessEqual(len(self.events("core.exception")), 20)

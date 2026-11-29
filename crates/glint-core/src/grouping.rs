@@ -214,7 +214,7 @@ pub struct ProjectPrefs {
     pub pinned: bool,
     pub hidden: bool,
     /// The test runner chosen for this project's regression tests; `None`: Glint decides
-    /// (`detect::runners`).
+    /// (`glint_env::detect::runners`).
     pub runner: Option<String>,
 }
 

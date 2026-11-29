@@ -208,3 +208,27 @@ fn files_uninstall_cannot_remove_are_reported_and_kept_in_the_manifest() {
     s.glint(&["uninstall", "--only", "php"]);
     assert!(!ini.exists());
 }
+
+/// Python upgraded under a user who set Glint up: the .pth of the old version stays behind and
+/// the new python3 has no glint(). `glint repair` sets the one on PATH up again; with nothing
+/// recorded it changes nothing.
+#[test]
+fn repair_sets_python_up_again_after_glint_went_missing() {
+    if !has("python3") {
+        return eprintln!("skipping: python3 not installed");
+    }
+    let s = Sandbox::new("repair");
+    let out = s.glint(&["repair", "--json"]);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("nothing to repair"));
+    assert!(!s.path(".glint/installed.json").exists());
+
+    s.glint(&["install", "--only", "python"]);
+    let pth = recorded(&manifest(&s), "python")[0].clone();
+    std::fs::remove_file(&pth).unwrap(); // what an upgrade looks like to the new python3
+    let out = s.glint(&["repair", "--json"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("glint() is a builtin"), "{text}");
+    assert!(Path::new(&pth).exists());
+    let again = s.glint(&["repair", "--json"]);
+    assert!(String::from_utf8_lossy(&again.stdout).contains("nothing to repair"));
+}

@@ -20,7 +20,7 @@ const TIMEOUT_MS = 2000;
 // Sent to another machine (a container to its host, GLINT_URL elsewhere), events leave this one
 // with secrets already replaced; glintd redacts again before storing. Numbers and booleans stay
 // (token counts of an LLM call).
-const SECRET_KEY = /pass|secret|token|api_?key|auth|cookie|session|credential|private/i;
+const SECRET_KEY = /pass|pwd|secret|token|api_?key|auth(?!ors?(?![a-z]))|cookie|session|credential|private|dsn|csrf|xsrf/i;
 const LOOPBACK = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/i;
 export function scrubReplacer(key, value) {
   return key && SECRET_KEY.test(key) && value !== null && typeof value !== "number" && typeof value !== "boolean" ? "[redacted]" : value;
@@ -296,7 +296,21 @@ function goDown() {
   }
 }
 
+// Called once, when this process first has something to send (global.mjs adds its signal
+// handlers then, so a process that never uses Glint keeps Node's own Ctrl-C behaviour).
+const firstQueued = [];
+function onFirstQueued(fn) {
+  firstQueued.push(fn);
+}
+
 function enqueue(envelope) {
+  while (firstQueued.length) {
+    try {
+      firstQueued.shift()();
+    } catch {
+      // never hurts the host program
+    }
+  }
   if (queue.length >= MAX_QUEUE) {
     queue.shift();
     dropped++;
@@ -655,6 +669,7 @@ export const internal = {
   exceptionPayload,
   encode,
   SDK_PATH,
+  onFirstQueued,
 };
 
 export default glint;

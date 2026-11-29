@@ -23,6 +23,12 @@ const RECHECK: Duration = Duration::from_secs(2);
 /// Churn is read again when HEAD moves, or after this long.
 const CHURN_MAX_AGE: Duration = Duration::from_secs(600);
 const MAX_CHECKOUTS: usize = 32;
+/// Files over all indexes kept in memory; the least recently used checkouts go first.
+const MAX_FILES_IN_MEMORY: usize = 250_000;
+/// Saved indexes: one not used for this long, or whose checkout is gone, is deleted at start;
+/// past `MAX_SAVED_BYTES` in all, the least recently used go.
+const SAVED_MAX_AGE: Duration = Duration::from_secs(30 * 86_400);
+const MAX_SAVED_BYTES: u64 = 500 * 1024 * 1024;
 /// Bumped when the saved format changes; an old file is ignored.
 const SAVED_VERSION: u32 = 4;
 
@@ -191,7 +197,10 @@ impl Index {
 
     /// The last saved index of `root`, when there is one of this format and project.
     fn load(root: &Path, project: &str) -> Option<Index> {
-        let bytes = std::fs::read(saved_path(root)?).ok()?;
+        let path = saved_path(root)?;
+        let bytes = std::fs::read(&path).ok()?;
+        // used now: what `prune_saved` keeps longest
+        let _ = std::fs::File::options().append(true).open(&path).and_then(|f| f.set_modified(std::time::SystemTime::now()));
         let s: Saved = serde_json::from_slice(&bytes).ok()?;
         if s.v != SAVED_VERSION || s.root != root || s.project != project {
             return None;
@@ -262,9 +271,53 @@ fn foreign(root: &Path) -> bool {
 
 static CACHE_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
 
-/// Where indexes are saved between runs (glintd: `index/` next to its database). `None`: memory only.
+/// Where indexes are saved between runs (glintd: `index/` next to its database). `None`: memory
+/// only. Old saved indexes there are pruned on a background thread (`prune_saved`).
 pub fn set_cache_dir(dir: Option<PathBuf>) {
+    if let Some(d) = dir.clone() {
+        let _ = std::thread::Builder::new().name("glint-index-prune".into()).spawn(move || prune_saved(&d, SAVED_MAX_AGE, MAX_SAVED_BYTES));
+    }
     *CACHE_DIR.write().unwrap_or_else(std::sync::PoisonError::into_inner) = dir;
+}
+
+/// Deletes saved indexes whose checkout is gone (a removed worktree or branch folder), ones not
+/// used for `max_age`, leftovers of an interrupted save, then the least recently used until the
+/// rest fits in `max_bytes`.
+pub(crate) fn prune_saved(dir: &Path, max_age: Duration, max_bytes: u64) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let now = std::time::SystemTime::now();
+    let mut kept: Vec<(std::time::SystemTime, u64, PathBuf)> = Vec::new();
+    for e in entries.flatten() {
+        let path = e.path();
+        let Ok(meta) = e.metadata() else { continue };
+        let used = meta.modified().unwrap_or(now);
+        let old = now.duration_since(used).unwrap_or_default() > max_age;
+        let gone = path.extension().is_some_and(|x| x == "json") && saved_root(&path).is_some_and(|r| !r.is_dir());
+        if path.extension().is_some_and(|x| x == "tmp") || (path.extension().is_some_and(|x| x == "json") && (old || gone)) {
+            let _ = std::fs::remove_file(&path);
+        } else if path.extension().is_some_and(|x| x == "json") {
+            kept.push((used, meta.len(), path));
+        }
+    }
+    kept.sort_by_key(|(used, ..)| std::cmp::Reverse(*used));
+    let mut total = 0;
+    for (_, len, path) in kept {
+        total += len;
+        if total > max_bytes {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// The checkout a saved index belongs to, read from the start of the file (`root` comes second).
+fn saved_root(path: &Path) -> Option<PathBuf> {
+    use std::io::Read as _;
+    let mut head = vec![0u8; 8192];
+    let n = std::fs::File::open(path).and_then(|mut f| f.read(&mut head)).ok()?;
+    let text = String::from_utf8_lossy(&head[..n]);
+    let at = text.find("\"root\":")? + 7;
+    let mut de = serde_json::Deserializer::from_str(&text[at..]);
+    PathBuf::deserialize(&mut de).ok()
 }
 
 /// `<cache dir>/<folder name>-<hash of the path>.json`.
@@ -278,6 +331,8 @@ fn saved_path(root: &Path) -> Option<PathBuf> {
 
 struct Slot {
     index: Option<Arc<Index>>,
+    /// Last asked for: the least recently used checkout leaves memory first.
+    used: Instant,
     building: bool,
     checked: Instant,
     /// A refresh has confirmed the index matches the files (false for one loaded from disk).
@@ -305,9 +360,12 @@ pub enum Cached {
 /// a blocking thread), else a build starts and the answer is [`Cached::Building`].
 pub async fn index_for(root: PathBuf, project: String, wait: bool) -> Cached {
     let (cur, building, checked, verified) = {
-        let c = cache();
-        match c.get(&root) {
-            Some(s) => (s.index.clone(), s.building, s.checked, s.verified),
+        let mut c = cache();
+        match c.get_mut(&root) {
+            Some(s) => {
+                s.used = Instant::now();
+                (s.index.clone(), s.building, s.checked, s.verified)
+            }
             None => (None, false, Instant::now(), false),
         }
     };
@@ -371,19 +429,32 @@ pub(crate) fn forget(root: &Path) {
 
 fn store(root: PathBuf, ix: Arc<Index>, checked: bool) {
     let mut c = cache();
-    if c.len() >= MAX_CHECKOUTS && !c.contains_key(&root) {
-        c.clear();
-    }
     tracing::debug!(root = %root.display(), files = ix.files.len(), parsed = ix.parsed, ms = ix.took_ms, "indexed checkout");
     // a loaded-from-disk index counts as never checked, so the next request refreshes it
     let at = if checked { Instant::now() } else { Instant::now().checked_sub(RECHECK).unwrap_or_else(Instant::now) };
-    c.insert(root, Slot { index: Some(ix), building: false, checked: at, verified: checked });
+    c.insert(root.clone(), Slot { index: Some(ix), used: Instant::now(), building: false, checked: at, verified: checked });
+    evict(&mut c, &root);
+}
+
+/// Drops the least recently used indexes (never `keep`, never one being rebuilt) until at most
+/// `MAX_CHECKOUTS` are held and their files fit in `MAX_FILES_IN_MEMORY`. A dropped index is
+/// loaded from disk again when it is next asked for.
+fn evict(c: &mut HashMap<PathBuf, Slot>, keep: &Path) {
+    loop {
+        let held = c.values().filter(|s| s.index.is_some()).count();
+        let files: usize = c.values().filter_map(|s| s.index.as_ref()).map(|ix| ix.files.len()).sum();
+        if held <= MAX_CHECKOUTS && files <= MAX_FILES_IN_MEMORY {
+            return;
+        }
+        let Some(oldest) = c.iter().filter(|(r, s)| s.index.is_some() && !s.building && r.as_path() != keep).min_by_key(|(_, s)| s.used).map(|(r, _)| r.clone()) else { return };
+        c.remove(&oldest);
+    }
 }
 
 fn spawn_refresh(root: PathBuf, project: String, prev: Option<Arc<Index>>) {
     {
         let mut c = cache();
-        let s = c.entry(root.clone()).or_insert(Slot { index: None, building: false, checked: Instant::now(), verified: false });
+        let s = c.entry(root.clone()).or_insert(Slot { index: None, used: Instant::now(), building: false, checked: Instant::now(), verified: false });
         if s.building {
             return;
         }
@@ -434,6 +505,50 @@ pub fn resolve_file(project: &str, rel: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_indexes_of_gone_or_unused_checkouts_are_pruned() {
+        let dir = std::env::temp_dir().join(format!("glint-prune-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let live = dir.join("live-repo");
+        std::fs::create_dir_all(&live).unwrap();
+        let saved = |name: &str, root: &Path, bytes: usize| {
+            let p = dir.join(format!("{name}.json"));
+            std::fs::write(&p, format!("{{\"v\":4,\"root\":{},\"pad\":\"{}\"}}", serde_json::to_string(root).unwrap(), "x".repeat(bytes))).unwrap();
+            p
+        };
+        let kept = saved("live", &live, 10);
+        let gone = saved("gone", &dir.join("deleted-worktree"), 10);
+        let old = saved("old", &live, 10);
+        std::fs::File::options().append(true).open(&old).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(40 * 86_400)).unwrap();
+        let tmp = dir.join("half.tmp");
+        std::fs::write(&tmp, "x").unwrap();
+        let big = saved("big", &live, 5000);
+        std::fs::File::options().append(true).open(&big).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(86_400)).unwrap();
+        prune_saved(&dir, SAVED_MAX_AGE, 1000);
+        assert!(kept.exists());
+        assert!(!gone.exists() && !old.exists() && !tmp.exists());
+        assert!(!big.exists(), "over the size cap, the least recently used goes");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_least_recently_used_index_leaves_memory_first() {
+        let mut c = HashMap::new();
+        let t0 = Instant::now();
+        for i in 0..=MAX_CHECKOUTS {
+            let root = PathBuf::from(format!("/r{i}"));
+            let mut x = ix(&["a.py"]);
+            x.root = root.clone();
+            c.insert(root, Slot { index: Some(Arc::new(x)), used: t0 + Duration::from_millis(i as u64), building: false, checked: t0, verified: true });
+        }
+        c.get_mut(Path::new("/r0")).unwrap().used = t0 + Duration::from_secs(60);
+        evict(&mut c, Path::new(&format!("/r{MAX_CHECKOUTS}")));
+        assert_eq!(c.len(), MAX_CHECKOUTS);
+        assert!(c.contains_key(Path::new("/r0")), "used just now");
+        assert!(!c.contains_key(Path::new("/r1")), "the oldest goes, only it");
+    }
 
     fn ix(paths: &[&str]) -> Index {
         let files = paths.iter().map(|p| FileInfo { path: (*p).into(), ..FileInfo::default() }).collect();

@@ -210,6 +210,13 @@ enum Command {
     /// Bring the SDK copies in ~/.glint/sdk up to this version (the app runs it after an update).
     #[command(hide = true)]
     SyncSdk,
+    /// Set PHP and Python up again when an upgrade lost glint() (glintd runs it at start).
+    #[command(hide = true)]
+    Repair {
+        /// Also print the result as one machine-readable line, `GLINT_JSON:[…]`.
+        #[arg(long)]
+        json: bool,
+    },
     /// Check that glintd is reachable and glint() is available in each language.
     Doctor {
         /// Also print the result as one machine-readable line, `GLINT_JSON:[…]`.
@@ -653,6 +660,9 @@ fn main() -> ExitCode {
                 }
             };
         }
+        Command::Repair { json } => Setup { only: vec![], dry_run: false, php_ini_dir: None, shell_profile: None, json }
+            .args(&cli.url)
+            .and_then(|a| setup(&install::repair(&a), false, "", json)),
         Command::Doctor { json } => Setup { only: vec![], dry_run: false, php_ini_dir: None, shell_profile: None, json }
             .args(&cli.url)
             .and_then(|a| setup(&install::doctor(&a, &cli.url), false, "", json)),

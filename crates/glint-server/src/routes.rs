@@ -442,8 +442,8 @@ async fn project_prefs(State(hub): State<Hub>, Path(name): Path<String>, Json(b)
     let runner = match b.runner.map(|r| r.trim().to_owned()) {
         None => hub.project_prefs(&project).await.ok().and_then(|x| x.runner),
         Some(r) if r.is_empty() || r == "auto" => None,
-        Some(r) if glint_core::detect::RUNNERS.contains(&r.as_str()) => Some(r),
-        Some(r) => return error(StatusCode::BAD_REQUEST, format!("unknown runner `{r}`: {}", glint_core::detect::RUNNERS.join(", "))),
+        Some(r) if glint_env::detect::RUNNERS.contains(&r.as_str()) => Some(r),
+        Some(r) => return error(StatusCode::BAD_REQUEST, format!("unknown runner `{r}`: {}", glint_env::detect::RUNNERS.join(", "))),
     };
     let prefs = glint_core::ProjectPrefs { pinned: b.pinned.unwrap_or(p.pinned), hidden: b.hidden.unwrap_or(p.hidden), runner };
     match hub.set_project_prefs(project.clone(), prefs.clone()).await {

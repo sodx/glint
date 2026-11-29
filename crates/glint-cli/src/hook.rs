@@ -51,16 +51,23 @@ pub fn run(base: &str, agent: &str) -> Result<(), String> {
     let raw_event = raw["hook_event_name"].as_str().unwrap_or("").to_owned();
     let Some(mut hook) = adapt::normalize(agent, &raw) else { return Ok(()) };
     // At session start, the app the agent runs in (its terminal's or editor's bundle id), so
-    // Open in editor follows it (glint_core::detect::editor). Nothing else of the environment.
+    // Open in editor follows it (glint_env::detect::editor). Nothing else of the environment.
     if hook["hook_event_name"] == "SessionStart"
-        && let Some(h) = glint_core::detect::Host::from_env()
+        && let Some(h) = glint_env::detect::Host::from_env()
         && let Ok(h) = serde_json::to_value(h)
     {
         hook["glint_host"] = h;
     }
+    // One budget for the whole hook, under the 5 s the agents give it: no call starts once it is
+    // spent, and each may take 600 ms, so a busy glintd costs the agent a missing line, never a
+    // killed hook. Tool calls other than a shell command only record the step (and, for a file,
+    // one lookup): 300 ms each, so a slow glintd barely slows each Read or Grep.
+    let shell = hook["tool_name"] == "Bash" || !matches!(hook["hook_event_name"].as_str(), Some("PreToolUse" | "PostToolUse" | "PostToolUseFailure" | "PermissionRequest"));
+    let (budget, per_call) = if shell { (HOOK_BUDGET, Duration::from_millis(600)) } else { (Duration::from_millis(300), Duration::from_millis(300)) };
     let http = crate::client::builder()
         .timeout_connect(Duration::from_millis(300))
-        .timeout(Duration::from_secs(1))
+        .timeout(per_call)
+        .middleware(Budget(std::time::Instant::now() + budget))
         .build();
     // Errors are deliberately ignored: a debugging aid must never block the agent.
     let _ = http.post(&format!("{base}/v1/hooks/{}", agent.id())).set("Content-Type", "application/json").send_string(&hook.to_string());
@@ -68,6 +75,24 @@ pub fn run(base: &str, agent: &str) -> Result<(), String> {
         println!("{out}");
     }
     Ok(())
+}
+
+/// When a hook stops starting calls to glintd: with the last call's 600 ms, well under the
+/// agents' 5 s timeout, leaving room for the process itself and `git status`.
+const HOOK_BUDGET: Duration = Duration::from_millis(2500);
+
+/// Lets a request start only before the hook's deadline (ureq fixes a request's own timeout
+/// before middleware runs, so the agent's per-call timeout bounds the last one).
+struct Budget(std::time::Instant);
+
+impl ureq::Middleware for Budget {
+    #[allow(clippy::result_large_err)] // ureq's middleware signature
+    fn handle(&self, req: ureq::Request, next: ureq::MiddlewareNext) -> Result<ureq::Response, ureq::Error> {
+        if std::time::Instant::now() >= self.0 {
+            return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "the hook's time is spent").into());
+        }
+        next.handle(req)
+    }
 }
 
 /// The agent this hook runs for (`claude-code`, `codex`, `gemini-cli`, `cursor`): what
@@ -780,7 +805,9 @@ impl Checkouts {
     fn last_edit(&self) -> Option<chrono::DateTime<chrono::Utc>> {
         let root = self.root.as_ref()?;
         let out = std::process::Command::new("git")
-            .args(["status", "--porcelain", "-z", "--untracked-files=all"])
+            // `normal`: a new folder is one entry, not every file in it (a big untracked build
+            // output would make each stop slow); its own time still counts.
+            .args(["status", "--porcelain", "-z", "--untracked-files=normal"])
             .current_dir(root)
             .stderr(std::process::Stdio::null())
             .output()

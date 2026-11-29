@@ -423,8 +423,9 @@ A client is conformant when it:
 8. Assigns a client `id` (ULID) to every event, so fluent calls (`.label()`, `.red()`, `.hide()`) can target it
    with `core.update`.
 9. When `GLINT_URL` is not a loopback address (a container's host, a phone on Wi-Fi), replaces the
-   value of every key that looks secret (`pass`, `secret`, `token`, `api_key`, `auth`, `cookie`,
-   `session`, `credential`, `private`) with `"[redacted]"` before the event leaves the machine,
+   value of every key that looks secret (spec/secret-keys.txt: `pass`, `pwd`, `secret`, `token`,
+   `api_key`, `auth` but not `author`, `cookie`, `session`, `credential`, `private`, `dsn`, `csrf`,
+   `xsrf`) with `"[redacted]"` before the event leaves the machine,
    keeping numbers and booleans. glintd's own redaction still runs on everything it stores.
 
 ## 9. Foreign protocols

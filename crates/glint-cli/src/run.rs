@@ -375,20 +375,47 @@ pub fn kit() -> Result<PathBuf, String> {
         None => home.join(".cache"),
     };
     let dir = cache.join("glint").join(format!("sdk-{}-{}", env!("CARGO_PKG_VERSION"), crate::docker::kit_hash()));
-    if dir.join("js/global.mjs").is_file() {
+    // `complete` is written last: a copy cut short (a full disk, a crash) is written again.
+    if dir.join("complete").is_file() {
+        // used now: `prune_kits` of another build leaves it alone
+        let _ = std::fs::File::options().append(true).open(dir.join("complete")).and_then(|f| f.set_modified(std::time::SystemTime::now()));
         return Ok(dir);
     }
+    prune_kits(&cache.join("glint"), &dir);
     // Written next to its final place and renamed, so a run never sees half a copy.
     let tmp = dir.with_extension(format!("tmp-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     crate::docker::write_kit(&tmp, &dir.to_string_lossy())?;
-    if let Err(e) = std::fs::rename(&tmp, &dir) {
-        let _ = std::fs::remove_dir_all(&tmp);
-        if !dir.join("js/global.mjs").is_file() {
+    std::fs::write(tmp.join("complete"), env!("CARGO_PKG_VERSION")).map_err(|e| format!("writing {}: {e}", tmp.display()))?;
+    if std::fs::rename(&tmp, &dir).is_err() && !dir.join("complete").is_file() {
+        // A copy cut short is in the way (no `complete`); a whole one from a run started at the
+        // same moment is kept.
+        let _ = std::fs::remove_dir_all(&dir);
+        if let Err(e) = std::fs::rename(&tmp, &dir)
+            && !dir.join("complete").is_file()
+        {
+            let _ = std::fs::remove_dir_all(&tmp);
             return Err(format!("writing {}: {e}", dir.display()));
         }
     }
+    let _ = std::fs::remove_dir_all(&tmp);
     Ok(dir)
+}
+
+/// Removes the SDK copies of other builds and leftovers of interrupted writes (`*.tmp-<pid>`)
+/// not used for a day, so a `glint run` of another version that runs now keeps its copy.
+fn prune_kits(glint_cache: &Path, keep: &Path) {
+    let Ok(entries) = std::fs::read_dir(glint_cache) else { return };
+    let day = std::time::Duration::from_secs(86_400);
+    for e in entries.flatten() {
+        let p = e.path();
+        let name = e.file_name().to_string_lossy().into_owned();
+        let used = std::fs::metadata(p.join("complete")).or_else(|_| e.metadata()).and_then(|m| m.modified());
+        let old = used.ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > day);
+        if p != keep && name.starts_with("sdk-") && old {
+            let _ = std::fs::remove_dir_all(&p);
+        }
+    }
 }
 
 /// The variables that give one command Glint in PHP, Python and Node, from the copy in `kit`;

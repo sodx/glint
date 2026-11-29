@@ -15,7 +15,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::{Hub, Query};
+use glint_core::{Hub, Query};
 
 /// Which tier decided a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -131,7 +131,7 @@ impl RunnerEvidence {
         // One per test run: a run with ten failing tests is one piece of evidence.
         let mut seen = std::collections::HashSet::new();
         found.retain(|(_, run, r)| seen.insert((run.clone(), r.clone())));
-        let f = crate::TestRunFilter { projects: Vec::new(), id: None, run: None, limit: 20 };
+        let f = glint_core::TestRunFilter { projects: Vec::new(), id: None, run: None, limit: 20 };
         let commands = hub.test_runs(Some(project.to_owned()), f).await.map(|l| l.into_iter().map(|t| t.command).collect()).unwrap_or_default();
         RunnerEvidence { runners: found.into_iter().map(|(_, _, r)| r).collect(), commands }
     }
