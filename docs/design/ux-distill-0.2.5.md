@@ -42,3 +42,12 @@ glint-server` is green. The gallery was regenerated with `docs/assets/gallery.mj
 - The Code map and call graph keep their layout; only their file marks changed.
 - The fragile "why" reasons are server text (Rust). Shortening them needs a protocol change, so they stay.
 - Brand marks for files were dropped rather than tuned: at 12 px they read as a muddy logo.
+
+## Second pass: repetition, not length
+
+Most of the load came from saying the same thing twice, not from long text.
+
+- The status line keeps one line when the run open below already shows the failure, and drops "N more problems" on the Problems tab, where the list itself is the rest.
+- Problem rows are one target each: the whole row opens the latest occurrence. The nine repeated "Open latest" buttons are gone, so titles get the full width (all nine problems fit at 480 px instead of eight).
+- Meta lines say only what changes a decision: the file, the count when it is more than one (`3× in 2 runs`), and how recent. "once", "seen" and "first …" are gone.
+- The run action row shows two actions; Copy as test, Replay and Copy as curl sit behind More when there are more than three.

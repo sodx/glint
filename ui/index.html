@@ -433,6 +433,10 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 .run-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin: calc(-1 * var(--sp-1)) 0 var(--sp-3); }
 .run-actions[hidden] { display: none; }
 .run-actions .sel { font-size: var(--fs-3); }
+.run-actions .more-acts { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.run-actions .more-acts .glyph { width: var(--icon-sm); height: var(--icon-sm); color: var(--faint); }
+.run-actions .more-acts-list { display: contents; }
+.run-actions .more-acts-list[hidden] { display: none; }
 /* "Copy as test" and its runner stay together, and the runner reads as part of the link, not a form box. */
 .run-actions .act-pair { display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap; }
 .run-actions .sel select { height: auto; padding: var(--sp-0) var(--sp-6) var(--sp-0) var(--sp-1); background: transparent; border-color: transparent; color: var(--muted); font-weight: var(--fw-regular); }
@@ -584,7 +588,15 @@ svg.i.fi { width: var(--icon-sm); height: var(--icon-sm); stroke-width: 2; color
   .dg-v.base::before { content: "was "; }
 }
 .entry .exp { color: var(--muted); font-size: var(--fs-2); }
-.prob { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: start; padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); }
+.prob { border-bottom: 1px solid var(--line); }
+/* The whole row is the target: one click opens the latest occurrence, no repeated button text. */
+.prob-row { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: start; width: 100%; padding: var(--sp-3) var(--sp-1); margin: 0 calc(-1 * var(--sp-1)); box-sizing: content-box; background: none; border: 0; border-radius: var(--r-sm); color: inherit; font: inherit; text-align: left; }
+button.prob-row { cursor: pointer; }
+button.prob-row:hover { background: var(--hover); }
+button.prob-row:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.prob-row .body { min-width: 0; }
+.prob-row .go { color: var(--faint); opacity: 0; margin-top: var(--sp-0); }
+button.prob-row:hover .go, button.prob-row:focus-visible .go { opacity: 1; }
 .prob .glyph { color: var(--red); margin-top: var(--sp-0); }
 .prob.old .glyph { color: var(--faint); }
 .prob .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-5); font-weight: var(--fw-medium); line-height: var(--lh-snug); }
@@ -2495,8 +2507,10 @@ function failLine(f, top) {
   const here = f.run === S.run ? ` <span class="here">this run</span>` : "";
   const times = S.fails.filter(x => !S.ack.has(x.id) && failSig(x) === failSig(f)).length;
   const detail = `${times > 1 ? `${times} times · ` : ""}${esc(clip(failText(f), 200))}${l ? ` · <span class="mono">${esc(l)}</span>` : ""}`;
+  // The run open below already shows what failed and where: one line here is enough.
+  const repeats = f.run === S.run && S.view === "runs";
   return `<div class="say fail${top ? " top" : ""}">${icon("x")}<div class="text"><span class="line"><b>${esc(name)}</b> <b class="verb">failed</b>${here}${inProj(f.project)} ${agoSpan(f.ts)}</span>`
-    + `<span class="sub">${detail}</span></div>`
+    + `${repeats ? "" : `<span class="sub">${detail}</span>`}</div>`
     + `<div class="actions"><button class="btn${top ? " primary" : ""}" data-act="show" data-id="${esc(f.id)}" title="${away ? `Open ${esc(f.project)} and show the failure` : "Show the failure"}${top ? " (E)" : ""}">Show${top ? "<kbd>E</kbd>" : ""}</button>`
     + `<button class="icon-btn dismiss" data-act="dismiss" data-id="${esc(f.id)}" aria-label="Dismiss: ${esc(name)} failed" title="Dismiss. It stays in its run."><svg class="i"><use href="#i-close"/></svg></button></div></div>`;
 }
@@ -2540,7 +2554,8 @@ function status() {
   if (all.length) {
     out.push(line(all[0], true));
     const rest = all.slice(1);
-    if (rest.length) {
+    // On Problems the list right below is the rest; a "N more" toggle above it would repeat it.
+    if (rest.length && !(S.view === "problems" && !S.page)) {
       out.push(`<button class="more-need" data-act="more-need" aria-expanded="${!!S.moreOpen}" aria-controls="moreNeed"><svg class="i"><use href="#i-down"/></svg>${moreLabel(rest)}</button>`);
       if (S.moreOpen) out.push(`<div class="more-list" id="moreNeed">${rest.map(x => line(x, false)).join("")}${nFails > 1 ? `<button class="link" data-act="dismiss-all">Dismiss all ${nFails} problems</button>` : ""}</div>`);
     }
@@ -2622,7 +2637,13 @@ function drawRunActions(r) {
     acts.push(`<button class="link" data-act="replay" data-run="${esc(r.run)}"${info && !info.replayable ? ` disabled title="${esc(info.why_not || "")}"` : ` title="Send it again to this machine; the answer becomes a new run"`}>Replay</button>`);
     acts.push(`<button class="link" data-act="curl" data-run="${esc(r.run)}">Copy as curl</button>`);
   }
-  const html = acts.filter(Boolean).join("");
+  // Two in sight, the rest one click away: a row of five links is read every time, used rarely.
+  const all = acts.filter(Boolean);
+  const keep = all.length > 3 ? all.slice(0, 2) : all, rest = all.length > 3 ? all.slice(2) : [];
+  const open = S.moreActs === r.run;
+  const html = keep.join("") + (rest.length
+    ? `<button class="link more-acts" data-act="more-acts" aria-expanded="${open}" aria-controls="moreActs">${icon("more")}More</button><span class="more-acts-list" id="moreActs"${open ? "" : " hidden"}>${rest.join("")}</span>`
+    : "");
   bar.innerHTML = html;
   bar.hidden = !html;
 }
@@ -2964,11 +2985,11 @@ async function installUpdate() {
 }
 function probRow(p, expected = false) {
   const at = p.file ? `<span class="mono">${fileIcon()}${esc(base(p.file))}${p.line ? ":" + p.line : ""}</span> · ` : "";
-  const times = `<span class="cnt">${p.count === 1 ? "once" : p.count.toLocaleString() + " times"}</span>${p.runs > 1 ? ` in ${p.runs.toLocaleString()} runs` : ""}`;
+  // Only what changes a decision: how often (when more than once) and how recent.
+  const times = p.count > 1 ? `<span class="cnt">${p.count.toLocaleString()}×</span>${p.runs > 1 ? ` in ${p.runs.toLocaleString()} runs` : ""} · ` : "";
   const old = Date.now() - Date.parse(p.last) > 864e5;
-  return `<li class="prob${old ? " old" : ""}">${icon(expected ? "check" : "x")}<div><span class="t">${p.new ? `<span class="tag-new">new</span>` : ""}${esc(p.title)}</span><span class="m">${at}${times} · seen ${agoSpan(p.last)}${p.count > 1 ? ` · first ${agoSpan(p.first)}` : ""}${p.system ? " · a system tool" : ""}</span></div>`
-    // Compare lives once, in the run's action row, where Glint knows whether a good run exists.
-    + `<span class="acts"><button class="link" data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}">Open latest</button></span></li>`;
+  // The whole row opens the latest occurrence; Compare and the rest live in that run's action row.
+  return `<li class="prob${old ? " old" : ""}"><button class="prob-row" data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}">${icon(expected ? "check" : "x")}<span class="body"><span class="t">${p.new ? `<span class="tag-new">new</span>` : ""}${esc(p.title)}</span><span class="m">${at}${times}${agoSpan(p.last)}${p.system ? " · a system tool" : ""}</span></span><svg class="i go" aria-hidden="true"><use href="#i-open"/></svg></button></li>`;
 }
 let probKey = "";
 /* One shape for every folded group under the failures: a summary (count and what the rows are, with
@@ -2988,8 +3009,10 @@ function drawProblems() {
   probKey = key;
   const sum = `<div class="view-bar"><p class="view-sum">${list.length ? `<b>${plural(list.length, "problem")}</b> in ${esc(S.project)}` : `No problems in ${esc(S.project)}`} · last 7 days</p>${helpNote("One exception at one line of your code is one problem, whatever its values. Failures of agents' own tools are not counted. Inline code (<code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is listed under Elsewhere.", "How problems are grouped")}</div>`;
   const FIND = { n_plus_one: "N+1 queries", slow_sql: "Slow SQL", slower: "Slower than usual", flaky: "Flaky" };
-  const fRow = f => `<li class="prob">${icon("finding")}<div><span class="t">${esc(f.title)}</span><span class="m">${FIND[f.kind] || esc(f.kind)} · ${esc(f.detail)} · seen ${agoSpan(f.last)}</span></div>`
-    + (f.id ? `<span class="acts"><button class="link" data-act="prob-open" data-id="${esc(f.id)}" aria-label="Open: ${esc(clip(f.title, 80))}">Open</button></span>` : "") + `</li>`;
+  const fBody = f => `${icon("finding")}<span class="body"><span class="t">${esc(f.title)}</span><span class="m">${FIND[f.kind] || esc(f.kind)} · ${esc(f.detail)} · ${agoSpan(f.last)}</span></span>`;
+  const fRow = f => f.id
+    ? `<li class="prob"><button class="prob-row" data-act="prob-open" data-id="${esc(f.id)}" aria-label="Open: ${esc(clip(f.title, 80))}">${fBody(f)}<svg class="i go" aria-hidden="true"><use href="#i-open"/></svg></button></li>`
+    : `<li class="prob"><div class="prob-row">${fBody(f)}</div></li>`;
   const groups = probGroup("handled", handled, handled.length, `${plural(handled.length, "handled error")}`,
       "Errors a program caught and logged, so it did not crash. Grouped here; they stay out of the status line.")
     + probGroup("expected", exp, exp.length, `${exp.length.toLocaleString()} expected in tests`,
@@ -3862,6 +3885,12 @@ document.addEventListener("click", ev => {
   }
   if (act === "diff-open") return openDiff(S.run);
   if (act === "diff-close") { S.diff = null; render(); return $("runActions").querySelector('[data-act="diff-open"]')?.focus(); }
+  if (act === "more-acts") {
+    S.moreActs = S.moreActs === S.run ? null : S.run;
+    const r = S.runs.find(x => x.run === S.run);
+    if (r) drawRunActions(r);
+    return $("runActions").querySelector(S.moreActs ? "#moreActs button" : '[data-act="more-acts"]')?.focus();
+  }
   if (act === "prob-diff") { const run = b.dataset.diffRun; toRuns(); return goRun(run).then(() => openDiff(run)); }
   if (act === "prob-open") { toRuns(); return api(`/v1/events/${encodeURIComponent(b.dataset.id)}`).then(e => openEvent(e)).catch(err => toast(`Could not open it: ${err.message}`)); }
   if (b.dataset.pact) return projAction(b);
