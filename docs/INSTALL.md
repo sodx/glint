@@ -186,7 +186,9 @@ is closed and after Quit.
 | macOS won't open the app | Follow step 2: Privacy & Security, Open Anyway, or the `xattr` command. |
 | No spark in the menu bar | On a MacBook with a notch, menu bar icons can hide behind it. Quit an app with a long menu, or look for the Glint icon in the Dock instead: it shows a badge on failures. After a restart, Glint opens by itself only once this Mac is set up and **Open at login** is on. |
 | No notifications | System Settings > Notifications > Glint, and allow them. |
-| `glint()` is undefined | Open a new terminal window. Run `glint doctor`, which says what is missing. Code run with `php -r` never gets it; a PHP file does. |
+| `glint()` is undefined | Open a new terminal window. Run `glint doctor`, which says what is missing. Code run with `php -r` never gets it (PHP applies the prepend only to script files): run it as `glint run -- php -r '…'`, which loads the SDK first, or use a PHP file. |
+| Web pages send nothing, the terminal does | php-fpm (Valet, Herd, `brew services`) reads its ini files only when it starts, so one started before setup runs without Glint. `glint doctor` and the Glint window name it and the command that restarts it, such as `valet restart` or `brew services restart php@8.2`. |
+| A page fails with `Call to undefined function glint()` | Glint is not loaded in that PHP (see the two rows above). In code that may run where Glint is not set up, write `function_exists('glint') && glint($x);`. |
 | `glint()` is undefined in one PHP or Python version, or in a virtual environment | Run `glint doctor`. Its coverage line names each one and the command that adds `glint()` there. |
 | Node says `--import` is not allowed or unknown | That Node is older than 18.19. Setup leaves NODE_OPTIONS alone for it; if you switched Node versions afterwards, update Node or remove the glint lines from your shell profile. |
 | The menu says "Not recording" | Open Glint: the window says why and can start it again. Glint starts its own copy when the login service does not answer; the reason is in `~/.glint/glintd.log` and in the diagnostics report. |

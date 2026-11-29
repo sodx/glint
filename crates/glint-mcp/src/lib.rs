@@ -36,9 +36,9 @@ unittest, jest, vitest, mocha, node --test, PHPUnit; errors caught and logged (P
 Monolog, console.error, pino, winston, electron-log); browser errors of a dev page that loads \
 <script src=\"http://127.0.0.1:23600/v1/browser.js\" data-project=\"<project>\"></script>; \
 Electron; Go, Java, .NET, Ruby, Rust and LLM calls over OpenTelemetry.\n\
-Not seen: errors written only to the app's own log file (`glint tail <log>` follows it); other \
-test runners; production builds; processes without Glint's shim (another machine, a \
-container).\n\
+Not seen: errors only in a log file (`glint tail <log>` follows it); other \
+test runners; production builds; processes without Glint (another machine, a \
+container, `php -r`, php-fpm older than setup).\n\
 What to do:\n\
 - A program failed and Glint has it: glint_last_error (stack, values); \
 glint_problems for what keeps failing; glint_callers when the cause may be in a caller.\n\

@@ -1810,7 +1810,7 @@ export OTEL_SERVICE_NAME=shop</code><button class="cc" data-cc aria-label="Copy"
 </section><section id="d-help">
 <h2>When something is off</h2>
 <table class="ref">
-<tr><td><code>glint()</code> is undefined</td><td>Open a new terminal: Node reads it from your shell profile. Code run with <code>php -r</code> never gets it; a script file does. Run <code>glint doctor</code>.</td></tr>
+<tr><td><code>glint()</code> is undefined</td><td>Open a new terminal: Node reads it from your shell profile. Code run with <code>php -r</code> never gets it; run it as <code>glint run -- php -r '…'</code> or use a script file. Web pages send nothing while the terminal does: php-fpm started before setup; <code>glint doctor</code> names the command that restarts it (<code>valet restart</code>, <code>brew services restart php@8.2</code>). In code that may run without Glint, write <code>function_exists('glint') &amp;&amp; glint($x);</code>. Run <code>glint doctor</code>.</td></tr>
 <tr><td>nothing arrives</td><td>Check that glintd answers with <code>glint doctor</code>. Production mode and <code>GLINT_ENABLED=0</code> turn SDKs off.</td></tr>
 <tr><td>a port is taken</td><td>An OpenTelemetry collector may own 4318. Glint then starts without that port and still takes OpenTelemetry on its own port, 23600. Change the main address in Settings.</td></tr>
 <tr><td>the wrong project</td><td>Projects are named after the git repository. Set <code>GLINT_PROJECT</code>, or <code>data-project</code> on the browser tag.</td></tr>
@@ -3987,7 +3987,8 @@ document.addEventListener("click", ev => {
   if (act === "twig") { const id = b.dataset.id; S.collapsed.has(id) ? S.collapsed.delete(id) : S.collapsed.add(id); return render(); }
   if (act === "docs") return openDocs(b.dataset.hash);
   if (act === "setup") return runSetup();
-  if (act === "setup-later") { const m = setupMissing(); store.set("setupNoteOff", { key: m ? [...m.parts, m.service ? "service" : ""].join(",") : "", at: Date.now() }); return render(); }
+  if (act === "copy-text") { copy(b.dataset.text || ""); return toast("Copied"); }
+  if (act === "setup-later") { const m = setupMissing(); store.set("setupNoteOff", { key: m ? [...m.parts, m.service ? "service" : "", m.fpm ? "fpm" : ""].join(",") : "", at: Date.now() }); return render(); }
   if (act === "report") return working(b, sendReport());
   if (act === "bug") return reportProblem();
   if (act === "setup-check") { S.setup = null; render(); return loadSetup().then(drawSetMac); }
@@ -4487,15 +4488,26 @@ const NOTE_PARTS = { node: "Node", python: "Python", php: "PHP", agents: "some c
 function setupMissing() {
   const steps = S.setup?.steps; if (!steps) return null;
   const fail = n => steps.some(x => x.name === n && x.status === "fail");
-  const parts = Object.keys(NOTE_PARTS).filter(fail);
-  return parts.length || fail("service") ? { parts, service: fail("service") } : null;
+  // PHP set up, but a php-fpm that started before setup still serves pages without it: a restart
+  // fixes that, not setup.
+  const fpm = steps.find(x => x.name === "php" && x.status === "fail" && /php-fpm/.test(x.detail || ""));
+  const parts = Object.keys(NOTE_PARTS).filter(k => fail(k) && !(k === "php" && fpm));
+  return parts.length || fail("service") || fpm ? { parts, service: fail("service"), fpm: fpm ? fpm.detail : null } : null;
 }
 function setupNote(onboard) {
   const el = $("setupNote"), m = setupMissing();
-  const key = m ? [...m.parts, m.service ? "service" : ""].join(",") : "";
+  const key = m ? [...m.parts, m.service ? "service" : "", m.fpm ? "fpm" : ""].join(",") : "";
   const off = store.get("setupNoteOff", null);
   const hide = !m || onboard || S.setup?.running || !$("settings").hidden || (off && off.key === key && Date.now() - off.at < 7 * 864e5);
   if (hide) { el.hidden = true; return; }
+  if (m.fpm && !m.parts.length && !m.service) {
+    const cmd = (m.fpm.match(/restart it: (.+)$/) || [])[1] || "";
+    const html = `<svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span class="t"><b>Web pages run without Glint.</b> php-fpm started before Glint was set up and has not loaded it.${cmd ? `<span class="m"> Restart it: <code>${esc(cmd)}</code></span>` : ""}</span>`
+      + (cmd ? `<button class="btn" data-act="copy-text" data-text="${esc(cmd)}">Copy command</button>` : "") + `<button class="link" data-act="setup-later">Not now</button>`;
+    if (el.innerHTML !== html) el.innerHTML = html;
+    el.hidden = false;
+    return;
+  }
   const names = m.parts.map(k => NOTE_PARTS[k]);
   const list = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0];
   const say = names.length ? `${esc(list)} ${names.length > 1 || m.parts[0] === "agents" ? "are" : "is"} not connected to Glint yet` : "Glint records only while this window is open";

@@ -136,6 +136,24 @@ pub fn run(base: &str, a: &Args) -> ExitCode {
     ExitCode::from(u8::try_from(code.clamp(0, 255)).unwrap_or(1))
 }
 
+/// The program's arguments, with `php -r CODE` given the SDK first: PHP applies
+/// auto_prepend_file only to a script file, never to `-r` code, so glint() would be undefined.
+fn php_inline(command: &[String], kit: Option<&Path>) -> Vec<String> {
+    let mut args: Vec<String> = command[1..].to_vec();
+    let is_php = Path::new(&command[0]).file_name().and_then(|n| n.to_str()).is_some_and(|n| n == "php" || (n.starts_with("php") && n[3..].chars().all(|c| c.is_ascii_digit() || c == '.')));
+    let Some(autoload) = kit.map(|k| k.join("php/autoload.php")) else { return args };
+    if !is_php {
+        return args;
+    }
+    if let Some(i) = args.iter().position(|x| x == "-r")
+        && let Some(code) = args.get(i + 1)
+    {
+        let path = autoload.to_string_lossy().replace('\\', "\\\\").replace('\'', "\\'");
+        args[i + 1] = format!("if (is_file('{path}')) {{ include_once '{path}'; }} {code}");
+    }
+    args
+}
+
 fn ending(end: End, took: f64, limit: u64) -> String {
     match end {
         End::Exited(0) => format!("exited after {took:.1} s"),
@@ -149,7 +167,7 @@ fn ending(end: End, took: f64, limit: u64) -> String {
 /// said about tests.
 async fn supervise(base: &str, a: &Args, user_data: &Path) -> (std::io::Result<End>, HashSet<u32>, crate::testrun::OutputScan) {
     let mut cmd = tokio::process::Command::new(&a.command[0]);
-    cmd.args(&a.command[1..]);
+    cmd.args(php_inline(&a.command, kit().ok().as_deref()));
     cmd.env("GLINT_RUN", &a.run.run);
     if !a.no_parse {
         cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
@@ -494,6 +512,18 @@ fn print_summary(lines: &[Line], base: &str, expected: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn php_r_code_gets_the_sdk_first() {
+        let cmd = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let kit = Path::new("/k");
+        let out = php_inline(&cmd(&["php", "-r", "glint(1);"]), Some(kit));
+        assert_eq!(out, cmd(&["-r", "if (is_file('/k/php/autoload.php')) { include_once '/k/php/autoload.php'; } glint(1);"]));
+        assert!(php_inline(&cmd(&["php8.2", "-r", "x();"]), Some(kit))[1].starts_with("if (is_file"));
+        assert_eq!(php_inline(&cmd(&["php", "run.php"]), Some(kit)), cmd(&["run.php"]), "a script file gets the prepend anyway");
+        assert_eq!(php_inline(&cmd(&["node", "-r", "x"]), Some(kit)), cmd(&["-r", "x"]));
+        assert_eq!(php_inline(&cmd(&["phpunit", "-r", "x"]), Some(kit)), cmd(&["-r", "x"]));
+    }
 
     #[test]
     fn descendants_follow_parent_pids_only() {

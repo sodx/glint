@@ -858,10 +858,13 @@ fn install_php(a: &Args, wrote: &mut Vec<Written>) -> Step {
         return fail("php", format!("{e}{sudo}"));
     }
     wrote.push(file("php", &ini));
+    // php-fpm reads ini files only when it starts: one already running serves pages without Glint
+    // until it restarts (the CLI has it at once, which hides this).
+    let fpm: String = if a.dry_run { String::new() } else { glint_core::fpm::stale().iter().map(|s| format!("; php-fpm for PHP {} started before this, restart it: {}", s.version, s.restart)).collect() };
     done(
         "php",
         format!(
-            "glint() in every script of PHP {} via {}{}",
+            "glint() in every script of PHP {} via {}{}{fpm}",
             php.version,
             ini.display(),
             if chained.is_empty() { String::new() } else { format!(" (chains your previous prepend {chained})") }
@@ -1270,7 +1273,11 @@ pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
         None => skip("php", "php not found".into()),
         Some(bin) => match (check(&bin, &[], PHP_CHECK), php_probe(&bin, &a.home)) {
             (_, Some(p)) if p.version_id < 80000 => skip("php", format!("PHP {} is older than 8.0, which Glint's PHP SDK needs", p.version)),
-            (Some(true), _) => done("php", format!("glint() available without setup{}", php_router_warning(&std::env::current_dir().unwrap_or_default()))),
+            // The CLI has it, but a php-fpm that started before setup serves pages without it.
+            (Some(true), _) => match glint_core::fpm::stale().first() {
+                Some(s) => fail("php", s.say()),
+                None => done("php", format!("glint() available without setup{}", php_router_warning(&std::env::current_dir().unwrap_or_default()))),
+            },
             _ => fail("php", "not set up yet: run `glint install --only php`".into()),
         },
     });

@@ -788,7 +788,7 @@ export OTEL_SERVICE_NAME=shop""")}
     s.append(("d-help", "When something is off", """
 <h2>When something is off</h2>
 <table class="ref">
-<tr><td><code>glint()</code> is undefined</td><td>Open a new terminal: Node reads it from your shell profile. Code run with <code>php -r</code> never gets it; a script file does. Run <code>glint doctor</code>.</td></tr>
+<tr><td><code>glint()</code> is undefined</td><td>Open a new terminal: Node reads it from your shell profile. Code run with <code>php -r</code> never gets it; run it as <code>glint run -- php -r '…'</code> or use a script file. Web pages send nothing while the terminal does: php-fpm started before setup; <code>glint doctor</code> names the command that restarts it (<code>valet restart</code>, <code>brew services restart php@8.2</code>). In code that may run without Glint, write <code>function_exists('glint') &amp;&amp; glint($x);</code>. Run <code>glint doctor</code>.</td></tr>
 <tr><td>nothing arrives</td><td>Check that glintd answers with <code>glint doctor</code>. Production mode and <code>GLINT_ENABLED=0</code> turn SDKs off.</td></tr>
 <tr><td>a port is taken</td><td>An OpenTelemetry collector may own 4318. Glint then starts without that port and still takes OpenTelemetry on its own port, 23600. Change the main address in Settings.</td></tr>
 <tr><td>the wrong project</td><td>Projects are named after the git repository. Set <code>GLINT_PROJECT</code>, or <code>data-project</code> on the browser tag.</td></tr>
