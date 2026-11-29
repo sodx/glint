@@ -60,7 +60,9 @@ static SPACE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").expect("rege
 /// A path with id-like segments blanked: `/orders/771/items` is `/orders/:id/items`.
 pub fn route(path: &str) -> String {
     let path = path.split(['?', '#']).next().unwrap_or(path);
-    path.split('/').map(|s| if IDLIKE.is_match(s) { ":id" } else { s }).collect::<Vec<_>>().join("/")
+    // `v1`, `v2`: API versions, part of the route.
+    let version = |s: &str| s.len() <= 3 && s.starts_with('v') && s[1..].bytes().all(|b| b.is_ascii_digit());
+    path.split('/').map(|s| if IDLIKE.is_match(s) && !version(s) { ":id" } else { s }).collect::<Vec<_>>().join("/")
 }
 
 /// A URL with its query left out and id-like path segments blanked, scheme kept off:
@@ -213,12 +215,17 @@ impl DiffItem {
         let what = clip(&self.what, width);
         match (&self.run, &self.base) {
             (Some(r), Some(b)) => format!("{} {what}: {}, was {}", self.area, clip(r, width), clip(b, width)),
+            (Some(r), None) if r == LOGGED => format!("{} {what}: only in this run", self.area),
+            (None, Some(b)) if b == LOGGED => format!("{} {what}: only in the passing run", self.area),
             (Some(r), None) => format!("{} {what}: only in this run ({})", self.area, clip(r, width)),
             (None, Some(b)) => format!("{} {what}: only in the passing run ({})", self.area, clip(b, width)),
             (None, None) => format!("{} {what}", self.area),
         }
     }
 }
+
+/// What a log line present in one run only shows as its value: the line is its `what`.
+pub const LOGGED: &str = "logged";
 
 /// What the failing frame held.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -415,7 +422,7 @@ pub fn diff(run: &RunSummary, a: &[Envelope], base: &RunSummary, b: &[Envelope])
             let (score, shown) = match first.area {
                 "log" => {
                     let warn = ia.iter().any(|&i| sa[i].e.level() >= Level::Warn);
-                    (if warn { 70 } else { 30 }, first.what.clone())
+                    (if warn { 70 } else { 30 }, LOGGED.to_owned())
                 }
                 "sql" => (if ia.iter().any(|&i| sa[i].e.level() >= Level::Error) { 95 } else { 45 }, rows_and_bindings(first.e)),
                 "http" => (50, status(first.e)),
@@ -439,7 +446,7 @@ pub fn diff(run: &RunSummary, a: &[Envelope], base: &RunSummary, b: &[Envelope])
         let ib = &gb[key];
         let first = &sb[ib[0]];
         let (score, shown) = match first.area {
-            "log" => (25, first.what.clone()),
+            "log" => (25, LOGGED.to_owned()),
             "sql" => (45, rows_and_bindings(first.e)),
             "http" => (50, status(first.e)),
             "value" => (40, value(first.e)),
@@ -626,9 +633,10 @@ impl RunDiff {
             _ => String::new(),
         };
         out.push_str(&format!(
-            "run {} ({} errors, {}) vs {rel} {} ({}{branch}), same {}\n",
+            "run {} ({} error{}, {}) vs {rel} {} ({}{branch}), same {}\n",
             self.run.run,
             self.run.errors,
+            if self.run.errors == 1 { "" } else { "s" },
             when(&self.run),
             b.run,
             when(b),
@@ -688,6 +696,7 @@ mod tests {
         assert_eq!(identity(&req("POST /orders/771/pay")), Some("request POST /orders/:id/pay".into()));
         assert_eq!(identity(&req("POST /orders/9/pay?x=1")), identity(&req("POST /orders/771/pay")));
         assert_eq!(identity(&req("GET /orders/o2/invoice")), Some("request GET /orders/:id/invoice".into()));
+        assert_eq!(identity(&req("GET /api/v2/users/42")), Some("request GET /api/v2/users/:id".into()));
         assert_ne!(identity(&req("GET /orders/9")), identity(&req("POST /orders/9")));
         let test = |name: &str| run("t", "test", "t", 0, |r| r.name = Some(name.into()));
         assert_eq!(identity(&test("pytest: 2 failed, 41 passed in 3.2 s")), Some("test pytest".into()));
@@ -765,7 +774,8 @@ mod tests {
         assert_eq!(areas[0], ("sql", Some("0 rows with [\"SUMMER\"]"), Some("1 row with [\"summer\"]")), "{areas:?}");
         assert_eq!(areas[1], ("http", Some("402"), Some("200")));
         assert_eq!(areas[2], ("value", Some("SUMMER"), Some("summer")));
-        assert!(areas.contains(&("log", Some("coupon SUMMER not found"), None)));
+        assert!(areas.contains(&("log", Some(LOGGED), None)));
+        assert!(d.items.iter().any(|i| i.line(70) == "log coupon SUMMER not found: only in this run"));
         assert!(areas.iter().any(|a| a.0 == "timing" && a.1 == Some("900 ms")));
         // The passing run's steps after the point where this run stopped are counted, not listed.
         assert_eq!(d.later, 2);
@@ -773,7 +783,7 @@ mod tests {
         assert!(d.headline.as_deref().is_some_and(|h| h.starts_with("sql SELECT * FROM coupons")), "{:?}", d.headline);
         assert!(d.failure.as_ref().and_then(|f| f.values.as_deref()).is_some_and(|v| v.contains("coupon=None")));
         let text = d.text(5);
-        assert!(text.starts_with("run f (1 errors, 10:00:00) vs the last passing run g (09:00:00), same request POST /checkout\n"), "{text}");
+        assert!(text.starts_with("run f (1 error, 10:00:00) vs the last passing run g (09:00:00), same request POST /checkout\n"), "{text}");
         assert!(text.len() < 900, "{} bytes:\n{text}", text.len());
     }
 

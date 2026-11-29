@@ -537,9 +537,10 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 .dg-row > * { padding: var(--sp-1) 0; border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; line-height: var(--lh-ui); }
 .dg-row.head > * { border-top: 0; color: var(--faint); font-size: var(--fs-1); letter-spacing: var(--tr-caps); text-transform: uppercase; padding-top: 0; }
 .dg-area { color: var(--faint); white-space: nowrap; }
-.dg-what { font-family: var(--mono); font-size: var(--fs-2); color: var(--text); text-align: left; background: none; border: 0; padding-left: 0; padding-right: 0; cursor: pointer; border-radius: var(--r-sm); }
-.dg-what:hover { text-decoration: underline; text-decoration-color: var(--line-strong); }
-.dg-what:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.dg-what { font-family: var(--mono); font-size: var(--fs-2); color: var(--text); }
+.dg-open { font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; border-radius: var(--r-sm); line-height: inherit; }
+.dg-open:hover { text-decoration: underline; text-decoration-color: var(--line-strong); }
+.dg-open:focus-visible { outline: none; box-shadow: var(--ring-inset); }
 .dg-v { font-family: var(--mono); font-size: var(--fs-2); color: var(--text); }
 .dg-v.base { color: var(--muted); }
 .dg-none { font-family: var(--sans); font-size: var(--fs-2); color: var(--faint); font-style: italic; }
@@ -2543,7 +2544,7 @@ function runHead() {
 function diffBtn(r) {
   if (!r.errors) return "";
   const open = S.diff?.run === r.run;
-  return `<button class="sib" data-act="${open ? "diff-close" : "diff-open"}" aria-expanded="${open}" aria-controls="runDiff" title="What this run did differently from the last run of the same thing that passed">${icon("compare")}<span>Compare with last good run</span></button>`;
+  return `<button class="sib" data-act="${open ? "diff-close" : "diff-open"}" aria-expanded="${open}" aria-controls="runDiff" title="What this run did differently from the last run of the same thing that passed">${icon("compare")}<span>Compare<span class="sib-more"> with last good run</span></span></button>`;
 }
 async function openDiff(run) {
   S.diff = { run, data: undefined };
@@ -2571,7 +2572,7 @@ function drawDiff(r) {
       const wt = b.branch && b.branch !== x.run.branch ? ` · branch ${esc(b.branch)}` : "";
       const cell = (v, cls) => v == null ? `<span class="dg-v ${cls}"><span class="dg-none">not there</span></span>` : `<span class="dg-v ${cls}">${esc(v)}</span>`;
       const rows = x.items.map(i => `<div class="dg-row" role="row"><span class="dg-area" role="cell">${DIFF_AREA[i.area] || esc(i.area)}</span>`
-        + (i.id ? `<button class="dg-what" role="cell" data-act="prob-open" data-id="${esc(i.id)}" title="Open this event">${esc(i.what)}</button>` : `<span class="dg-what" role="cell">${esc(i.what)}</span>`)
+        + `<span class="dg-what" role="cell">${i.id ? `<button class="dg-open" data-act="prob-open" data-id="${esc(i.id)}" title="Open this event">${esc(i.what)}</button>` : esc(i.what)}</span>`
         + cell(i.run, "") + cell(i.base, "base") + `</div>`).join("");
       const foot = [x.more ? `${plural(x.more, "more difference")} not shown.` : "",
         x.later ? `${plural(x.later, "later step")} of the passing run did not happen here: this run stopped first.` : "",
