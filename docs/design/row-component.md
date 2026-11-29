@@ -28,8 +28,7 @@ Every list in the window, what it is made of today, and what varies.
 
 Counted: **8 separate row implementations** for lists (event/hit, problem/finding, menu item with
 four grid templates, palette option, agent session, fragile file, code map entry, call graph
-function), **147 lines of CSS** in rules that style a list row (script:
-`docs/design/row-component.md` §6), **four focus treatments** (inset ring, inset ring plus tint,
+function), **147 lines of CSS** in rules that style a list row (counted as in §6), **four focus treatments** (inset ring, inset ring plus tint,
 outline offset -2, outline offset 2), and **three hover tints** spelled out separately in each list.
 
 ## 2. How established systems model a row
@@ -189,4 +188,49 @@ Arrow keys in Problems and Code are new: before, those lists were Tab only.
 
 ## 6. Measured
 
-(Filled in after the migration, see below.)
+Same sandbox glintd and data before and after (e2e examples, a failing `node --test` run, a
+handled error, and a 5,000-event `bench` run), Chrome in the desktop app's browser pane.
+
+| | Before (main 1294718) | After |
+| --- | --- | --- |
+| Row implementations for lists | 8 (12 counting the four menu grid templates) | 1 (`row()`, modifiers `r-stack`, menu density, `r-dense`, `r-fold`) |
+| Lines of CSS in rules that style a list row ¹ | 147 | 116, of which 52 are the shared block |
+| Whole stylesheet | 1,123 lines | 1,107 lines |
+| Focus treatments on list rows | 4 (inset ring, ring + tint, outline -2, outline +2) | 1 (inset ring) |
+| Lists with arrow-key movement | Runs only | Runs, Problems, Code (fragile files, code map), Agents sessions |
+| Open the 5,000-event run: draw + layout of its 500 rows, median of 7–9 ² | 54 ms (49–78) | 53 ms (47–58) |
+| Problems (9 rows, groups as left): draw + layout, median ² | 4.3 ms | 2.0 ms |
+
+¹ Lines of every stylesheet rule whose selector names a row (`.prob*`, `.row`, `.entry`, `.sum`,
+`.rmeta`, `.right`, `.menu button`, `.runs …`, `.pm-*`, `.palette li`, `.fr-row/score/path/acts`,
+`.cm-f`, `.cm-dir > details > summary`, `.cm-name/n/why`, `.cg-f/fn/ln/n`, `.ag-ses`, `.hit-run`,
+and after the change `.r` and `.r-*`). Pane, node, duration-bar and twisty rules are counted
+neither time.
+
+² `performance.now()` around `draw()` followed by a forced layout (`document.body.offsetHeight`),
+with the row cache cleared each time, so every row is built and laid out again. The full open of
+the run through the hash (fetch included) was also timed with a MutationObserver, but the
+one-second "N s ago" timer mutates the DOM, so those numbers (0.6–1.7 s, network bound) say
+nothing about rows and are left out. Nothing measured is over 100 ms; the 500-row cap stays.
+
+## 7. Looked at, and what is left
+
+Looked at in the browser pane, 480 × 900 and 1280 × 800, dark and light: Problems (groups open),
+a failing run with an event open, the run menu (also with glintd stopped: the menu stays opaque
+and above the dimmed list), the project menu, the ⌘K palette, Code (fragile files and the code
+map with a file opened), and the gallery (rows in every state, menus, palette, fragile, code map,
+call graph, agent sessions). Keys checked: j/k, ↑↓, Home, End and Enter in Runs; ↑↓ and Escape
+in the run menu; ↑↓ and Escape in the palette; j/k, Home, End in Problems.
+
+Left, and why:
+
+- **Settings rows and status lines** stay their own (a form and the answer, see §3).
+- **Event quick actions** stay one absolutely placed set (`.qa`) moved to the row under the
+  pointer instead of the `.r-act` slot: one set per row cost as much layout as the rows.
+- **Fragile "+N" reasons** still wrap to their own line when the first reason is long; that is
+  the reasons list, not the row.
+- **The test-run note and the compare table** are not lists of rows (a note with links, a table).
+- Folded group heads in Problems (`.prob-group > summary`) are section heads, not rows.
+- Changes beyond look: palette options keep to one line (they wrapped at 480 px); an agent
+  session is one target (its "Open" link is gone); the gallery's problem sample no longer passes
+  the list index as "expected".

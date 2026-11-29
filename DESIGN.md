@@ -149,10 +149,18 @@ components:
     padding: "0 8px"
   row:
     rounded: "{rounded.md}"
-    height: "40px"
+    height: "36px"
     padding: "8px 12px"
   row-open:
     backgroundColor: "{colors.hover}"
+  row-menu:
+    rounded: "{rounded.md}"
+    height: "36px"
+    padding: "4px 12px"
+  row-dense:
+    rounded: "{rounded.md}"
+    height: "28px"
+    padding: "0 8px"
   card:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.lg}"
@@ -315,7 +323,7 @@ Every interactive component has one set of states. Where a state does not apply 
   first) and `.btn.danger-fill` (inside the confirm dialog only), `.link` (text button, 28 px),
   `.icon-btn` (32 px square), `.hbtn` (header and run head controls: ghost, icon first, label
   from 800 px), `.cmdk-btn` and `.search-btn` (the two hairline exceptions: jump and search read
-  as fields), `.sec` (a section tab), `.cc` (copy inside code), `.twig` (call tree chevron), `.qa` (row quick actions).
+  as fields), `.sec` (a section tab), `.cc` (copy inside code), `.twig` (call tree chevron), `.qa` (an event row's quick actions, one set moved to the row under the pointer).
   Async actions set `aria-busy` through `working(button, promise)`.
 - **Fields.** Inputs, selects (`.sel`), textareas, the search box (`.search` with its scope
   select and esc key cap) and the path bar over big values (`.jpath`) share one edge: rest
@@ -331,12 +339,26 @@ Every interactive component has one set of states. Where a state does not apply 
   `.quiet` and `.back` (14 px, muted). "N more need you" (`.more-need`) folds the rest; the
   answer panel (`.answer`) is a raised card with Continue first and Stop apart.
 - **Run head and menus.** `.run-switch` (title, meta, chevron that turns when open), `.sib`
-  (previous and newer run), `.menu` (popover card, `--e-2`, a short pop in); items are rest,
-  hover, focus (inset ring) and current (tint, semibold name). `.menu.runs` leads with outcome
-  glyph and time.
-- **Rows and nodes.** `.entry > .row`: rest, hover (tint), focus-visible (inset ring), active
-  (deeper tint), open (selected: tint stays, summary wraps unless it is code), new (accent wash
-  fading over `--d-fade`), muted (half strength). The `.node` on the spine carries the kind's icon;
+  (previous and newer run), `.menu` (popover card, `--e-2`, a short pop in); its items are rows
+  at the menu density (below): rest, hover, focus (inset ring) and current (tint, semibold name).
+  `.menu.runs` leads with outcome glyph and time. No ancestor of an open menu takes opacity,
+  filter or transform.
+- **Rows.** One component for every list: `row()` in the script, `.r` in the stylesheet
+  (`docs/design/row-component.md`). Slots: `.r-lead` (a `--node` box, so titles share a column),
+  `.r-body` with `.r-title` and `.r-meta` (beside the title and shrinking first, or under it with
+  `.r-stack`), `.r-trail` (time, duration, count, key cap), `.r-act` (controls of a row that is not
+  itself a control; an interactive row's actions sit beside it in `.r-item`), and `.r-kids` (what
+  opens under it, from the title's edge). Densities: regular (36 px, body size: events, hits,
+  problems, sessions, fragile files), menu (36 px, 13 px: menus and the palette), `.r-dense`
+  (28 px, mono: the code map and call graph). States come from attributes: hover tint, active
+  deeper tint, focus-visible inset ring, `aria-current` / `aria-selected` / `aria-expanded="true"`
+  (selected or open: the tint stays), `data-state="new"` (accent wash over `--d-fade`), `"muted"`
+  (half strength), `"old"` (lead fades); `.r-fold` turns its chevron and is never selected;
+  `lv-*` colours the lead. `.r-lines` splits a list with hairlines. Keys: in a list (Runs,
+  Problems, Code, Agents) ↑↓ and j/k move between visible rows, Home and End jump; menus follow
+  the WAI menu button; the palette keeps virtual focus.
+- **Event rows and nodes.** `.entry > .r`: open also wraps the summary unless it is code. The
+  `.node` on the spine carries the kind's icon;
   its ring and tint carry the level (`.lv-error`, `.lv-warn`, `.lv-pause` with a halo, `.lv-ok`) or
   the sender's colour (`data-color`). Durations draw as a small waterfall bar.
 - **Panes.** What an open row shows, from the text column: value tree (`.tree`, with path bar and
