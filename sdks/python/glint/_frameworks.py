@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextvars
 import logging
 import os
+import re
 import sys
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -34,10 +35,17 @@ def _glint():
 
 
 class _Req:
-    __slots__ = ("framework", "method", "path", "url", "root", "run", "t0", "queries", "sql_ms", "route", "view", "func", "tokens")
+    __slots__ = ("framework", "method", "path", "url", "root", "run", "t0", "queries", "sql_ms", "route", "view", "func", "tokens", "headers", "body", "body_bytes", "body_note", "replay_of")
 
     def __init__(self, framework: str, method: str, path: str, url: str) -> None:
         self.framework = framework
+        # What replay needs (POST /v1/replay): headers and the first BODY_MAX bytes of the body.
+        # glintd redacts secrets in both before they are stored.
+        self.headers: Dict[str, str] = {}
+        self.body = bytearray()
+        self.body_bytes = 0
+        self.body_note: Optional[str] = None
+        self.replay_of: Optional[str] = None
         self.method = method
         self.path = path
         self.url = url
@@ -113,12 +121,146 @@ def _func_name(func: Any) -> Optional[str]:
 # ---------------------------------------------------------------- requests: begin and end
 
 
-def begin(framework: str, method: str, path: str, url: str) -> Optional[_Req]:
+BODY_MAX = 65536
+_GLINT_ID = re.compile(r"^[A-Za-z0-9._:~-]{1,100}$")
+
+
+def keep_headers(req: _Req, pairs: Any) -> None:
+    """Records request headers (name, value pairs) for replay, minus Glint's own replay headers,
+    which name the run instead (X-Glint-Run, X-Glint-Replay-Of: glintd sends them on a replay)."""
+    try:
+        for k, v in pairs:
+            name = str(k)
+            low = name.lower()
+            if low == "x-glint-run" and _GLINT_ID.match(str(v)):
+                req.run = str(v)
+            elif low == "x-glint-replay-of" and _GLINT_ID.match(str(v)):
+                req.replay_of = str(v)
+            elif not low.startswith("x-glint-"):
+                req.headers[name] = str(v)
+    except Exception:
+        pass
+
+
+def keep_body(req: _Req, chunk: Any) -> None:
+    try:
+        if not chunk:
+            return
+        req.body_bytes += len(chunk)
+        room = BODY_MAX - len(req.body)
+        if room > 0:
+            req.body += bytes(chunk[:room])
+    except Exception:
+        pass
+
+
+def _request_payload(req: _Req) -> Optional[Dict[str, Any]]:
+    if not req.headers and not req.body:
+        return None
+    out: Dict[str, Any] = {"headers": req.headers}
+    if req.body:
+        try:
+            out["body"] = bytes(req.body).decode("utf-8")
+        except UnicodeDecodeError:
+            import base64
+
+            out["body"] = base64.b64encode(bytes(req.body)).decode("ascii")
+            out["body_encoding"] = "base64"
+        if req.body_bytes > len(req.body):
+            out["body_truncated"] = True
+            out["body_bytes"] = req.body_bytes
+    if req.body_note:
+        out["body_skipped"] = req.body_note
+    return out
+
+
+def _environ_headers(environ: Dict[str, Any]) -> List[Tuple[str, str]]:
+    out = []
+    for k, v in environ.items():
+        if k.startswith("HTTP_"):
+            name = k[5:]
+        elif k in ("CONTENT_TYPE", "CONTENT_LENGTH") and v:
+            name = k
+        else:
+            continue
+        out.append(("-".join(w.capitalize() for w in name.split("_")), str(v)))
+    return out
+
+
+class _Tee:
+    """wsgi.input that keeps a copy of what the app reads, for replay."""
+
+    def __init__(self, stream: Any, req: _Req) -> None:
+        self._s, self._req = stream, req
+
+    def read(self, *a: Any) -> Any:
+        b = self._s.read(*a)
+        keep_body(self._req, b)
+        return b
+
+    def readline(self, *a: Any) -> Any:
+        b = self._s.readline(*a)
+        keep_body(self._req, b)
+        return b
+
+    def readlines(self, *a: Any) -> Any:
+        lines = self._s.readlines(*a)
+        for b in lines:
+            keep_body(self._req, b)
+        return lines
+
+    def read1(self, *a: Any) -> Any:
+        b = self._s.read1(*a)
+        keep_body(self._req, b)
+        return b
+
+    def readinto(self, buf: Any) -> Any:
+        n = self._s.readinto(buf)
+        if n:
+            keep_body(self._req, bytes(memoryview(buf)[:n]))
+        return n
+
+    def __iter__(self) -> Any:
+        for b in self._s:
+            keep_body(self._req, b)
+            yield b
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._s, name)
+
+
+def _wsgi_input(req: _Req, environ: Dict[str, Any]) -> None:
+    """Keeps the body for replay. A small one with a length is read up front and handed to the
+    app from memory, so it is kept whole whether the app reads it or not; a large or chunked one
+    is copied as the app reads it. Multipart uploads are left alone."""
+    try:
+        stream = environ.get("wsgi.input")
+        if stream is None:
+            return
+        if str(environ.get("CONTENT_TYPE", "")).startswith("multipart/"):
+            req.body_note = "multipart"
+            return
+        length = int(environ.get("CONTENT_LENGTH") or 0)
+        if 0 < length <= BODY_MAX:
+            import io
+
+            body = stream.read(length)
+            keep_body(req, body)
+            environ["wsgi.input"] = io.BytesIO(body)
+        elif length > BODY_MAX or environ.get("HTTP_TRANSFER_ENCODING"):
+            environ["wsgi.input"] = _Tee(stream, req)
+    except Exception:
+        pass
+
+
+def begin(framework: str, method: str, path: str, url: str, headers: Any = None) -> Optional[_Req]:
     if not _on() or _REQ.get() is not None:
         return None
     try:
         g = _glint()
         req = _Req(framework, method, path, url)
+        if headers is not None:
+            keep_headers(req, headers)
         req.tokens = (g._RUN.set(req.run), g._PARENT.set(req.root), _REQ.set(req))
         _attach_logging()
         return req
@@ -148,6 +290,8 @@ def end(req: Optional[_Req], status: Optional[int]) -> None:
             "status": status,
             "queries": req.queries,
             "sql_ms": round(req.sql_ms, 2),
+            "request": _request_payload(req),
+            "replay_of": req.replay_of,
         }
         mem = _peak_memory()
         if mem:
@@ -346,11 +490,25 @@ def _django_handler(mod: Any) -> None:
             url = request.build_absolute_uri()
         except Exception:
             url = request.get_full_path()
-        return begin("Django", request.method or "GET", request.path, url)
+        try:
+            headers = list(request.headers.items())
+        except Exception:
+            headers = None
+        return begin("Django", request.method or "GET", request.path, url, headers)
 
     def finish(req: Optional[_Req], request: Any, response: Any) -> None:
         if req is None:
             return
+        try:
+            if str(request.META.get("CONTENT_TYPE", "")).startswith("multipart/"):
+                req.body_note = "multipart"
+            else:
+                body = getattr(request, "_body", None)
+                if body is None and 0 < int(request.META.get("CONTENT_LENGTH") or 0) <= BODY_MAX:
+                    body = request.body
+                keep_body(req, body)
+        except Exception:
+            pass
         try:
             rm = getattr(request, "resolver_match", None)
             if rm is not None:
@@ -435,10 +593,11 @@ def _flask(mod: Any) -> None:
         path = environ.get("PATH_INFO", "/")
         query = environ.get("QUERY_STRING")
         url = f"{environ.get('wsgi.url_scheme', 'http')}://{environ.get('HTTP_HOST', '')}{path}" + (f"?{query}" if query else "")
-        req = begin("Flask", environ.get("REQUEST_METHOD", "GET"), path, url)
+        req = begin("Flask", environ.get("REQUEST_METHOD", "GET"), path, url, _environ_headers(environ))
         if req is None:
             return wsgi_app(self, environ, start_response)
         status: List[Optional[int]] = [None]
+        _wsgi_input(req, environ)
 
         def sr(st: str, headers: Any, exc_info: Any = None) -> Any:
             try:
@@ -492,10 +651,17 @@ def _starlette(mod: Any) -> None:
         host = next((v.decode("latin-1") for k, v in scope.get("headers", []) if k == b"host"), "")
         url = f"{scope.get('scheme', 'http')}://{host}{path}" + (f"?{query}" if query else "")
         framework = "FastAPI" if any(c.__name__ == "FastAPI" for c in type(self).__mro__) else "Starlette"
-        req = begin(framework, scope.get("method", "GET"), path, url)
+        headers = [(k.decode("latin-1"), v.decode("latin-1")) for k, v in scope.get("headers", [])]
+        req = begin(framework, scope.get("method", "GET"), path, url, headers)
         if req is None:
             return await call(self, scope, receive, send)
         status: List[Optional[int]] = [None]
+
+        async def rcv() -> Dict[str, Any]:
+            message = await receive()
+            if message.get("type") == "http.request":
+                keep_body(req, message.get("body"))
+            return message
 
         async def snd(message: Dict[str, Any]) -> None:
             if message.get("type") == "http.response.start":
@@ -503,7 +669,7 @@ def _starlette(mod: Any) -> None:
             await send(message)
 
         try:
-            await call(self, scope, receive, snd)
+            await call(self, scope, rcv, snd)
         except Exception as e:
             report(e)
             if status[0] is None:
@@ -519,6 +685,8 @@ def _starlette(mod: Any) -> None:
                     req.func = endpoint
             except Exception:
                 pass
+            if not req.body_bytes and any(k.lower() == "content-length" and v not in ("", "0") for k, v in headers):
+                req.body_note = "not read by the app"
             end(req, status[0])
 
     Starlette.__call__ = patched_call

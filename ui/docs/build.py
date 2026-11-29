@@ -409,6 +409,18 @@ def sections():
 """ + cmd('glint tail ~/Library/Logs/MyApp/main.log') + """
 <p>It waits for a file the app creates later and starts over after rotation. Only error lines count: an upper-case <code>FAIL</code>, a failure count above zero or an error word, never a line that says <code>error: null</code>, <code>0 errors</code> or ok. For other formats, <code>--error-pattern</code> and <code>--ok-pattern</code> decide. A Node app that prints failures with <code>console.log</code>: set <code>GLINT_LOG_PATTERN</code> to a regex, and matching lines count too. Handled errors stay out of the status line; Glint keeps no info or debug lines.</p>
 """))
+    s.append(("d-replay", "Replay and tests", f"""
+<h2>Replay a request, and a test from it</h2>
+<p>Every request a framework served (Laravel, Django, Flask, FastAPI, Express, Next.js, a <code>node:http</code> server, WordPress, or an OpenTelemetry server span) keeps its method, URL, headers and body, the body up to 64 KB and without multipart uploads. Secrets are redacted before storing, like everywhere else. Open the request at the top of its run:</p>
+<ul>
+<li><b>Copy as curl</b> gives it as a command. A redacted value is a shell variable, so the command stops with <code>redacted by Glint, set PASSWORD</code> until you export it.</li>
+<li><b>Replay</b> sends it again and shows the answer as a new run, listed under the original with its status. Glint asks for each redacted value first (it goes to the app in that request only and is not stored) and asks before sending anything but GET, HEAD or OPTIONS again.</li>
+<li><b>Copy as test</b> gives a regression test that sends the recorded request and fails while the app still answers 5xx: pytest with <code>requests</code>, Jest or Vitest with <code>fetch</code>, or PHPUnit, with Laravel's HTTP test helpers in a Laravel app. The runner follows the project; the menu next to the button picks another. <code>APP_URL</code> points the test at another address.</li>
+</ul>
+<p>On an exception whose frame recorded its values, <b>Copy as test</b> gives a unit test that calls that function with them and fails while it still raises. A value that is not a literal, such as an object, is left for you to build, with what Glint recorded next to it.</p>
+<p>Replay goes only to this machine: <code>localhost</code>, <code>*.localhost</code>, <code>127.0.0.1</code>, <code>::1</code>, <code>0.0.0.0</code> or <code>host.docker.internal</code>, read from the recorded URL with no DNS lookup, and only over <code>http://</code>. Glint never writes a test into your project; you paste it where it belongs. Each test names the Glint run it came from, and reads redacted values from the environment.</p>
+<p>A coding agent gets the same through MCP: <code>glint_runs run=&lt;run&gt; action=curl</code> or <code>action=replay</code>, and <code>glint_last_error action=test</code>. The rules are in <code>docs/PROTOCOL.md</code> §7.3.</p>
+"""))
     s.append(("d-wp", "WordPress", f"""
 <h2>WordPress</h2>
 <p>A WordPress site on this machine needs no plugin. Glint recognises a WordPress request and hooks in before WordPress loads, so every page, admin screen, REST call and cron run reports on its own:</p>

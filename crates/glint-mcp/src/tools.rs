@@ -125,10 +125,11 @@ pub fn definitions() -> Value {
         {
             "name": "glint_last_error",
             "title": "Last error",
-            "description": "Call this after a program you ran failed, crashed or answered an error, or when a Glint hook named a failure: the newest failure's stack, the failing frame's values and the events of the same run before it, which the terminal usually does not show. Never a coding agent's own failed tool call.",
+            "description": "Call this after a program you ran failed, crashed or answered an error, or when a Glint hook named a failure: the newest failure's stack, the failing frame's values and the events of the same run before it, which the terminal usually does not show. Never a coding agent's own failed tool call. action=test: a regression test to paste (runner=pytest|jest|vitest|phpunit|laravel, id=, run=).",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
-                "context": { "type": "integer", "minimum": 0, "maximum": 100, "default": 20, "description": "Earlier events of the run to include." }
+                "context": { "type": "integer", "minimum": 0, "maximum": 100, "default": 20, "description": "Earlier events of the run to include." },
+                "action": { "enum": ["test"] }
             }},
             "annotations": { "readOnlyHint": true }
         },
@@ -159,12 +160,13 @@ pub fn definitions() -> Value {
         {
             "name": "glint_runs",
             "title": "Recent runs",
-            "description": "Call this to find a program run (a request, job, script, test or browser page) and its failure count, newest first; pass its run name to glint_events run=.",
+            "description": "Call this to find a program run (a request, job, script, test or browser page) and its failure count, newest first; pass its run name to glint_events run=. run= + action=curl|replay: resend its request here (ask the user; confirm=true unless GET; fill={NAME:value} for redacted).",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
-                "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 15 }
-            }},
-            "annotations": { "readOnlyHint": true }
+                "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 15 },
+                "action": { "enum": ["curl", "replay"] },
+                "run": { "type": "string" }
+            }}
         },
         {
             "name": "glint_wait_for",
@@ -287,10 +289,12 @@ fn args<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T, String> {
 
 pub async fn call(hub: &Hub, name: &str, a: Value, ctx: &Ctx) -> Result<String, String> {
     match name {
+        "glint_last_error" if a.get("action").and_then(Value::as_str) == Some("test") => test_from_failure(hub, a, ctx).await,
         "glint_last_error" => last_error(hub, args(a)?, ctx).await,
         "glint_problems" => problems(hub, args(a)?, ctx).await,
         "glint_events" if a.get("id").and_then(Value::as_str).is_some_and(|i| !i.is_empty()) => event(hub, args(a)?).await,
         "glint_events" => events(hub, args(a)?, ctx).await,
+        "glint_runs" if matches!(a.get("action").and_then(Value::as_str), Some("curl" | "replay")) => replay_run(hub, a, ctx).await,
         "glint_runs" => runs(hub, args(a)?, ctx).await,
         "glint_wait_for" if a.get("expect").is_some_and(|x| !x.is_null()) => expect(hub, args(a)?, ctx).await,
         "glint_wait_for" => wait_for(hub, a, ctx).await,
@@ -434,6 +438,57 @@ async fn event(hub: &Hub, a: EventArgs) -> Result<String, String> {
 struct LastErrorArgs {
     project: Option<String>,
     context: Option<usize>,
+}
+
+/// `glint_last_error action=test`: a regression test for the newest failure (or `id`, or `run`).
+async fn test_from_failure(hub: &Hub, a: Value, ctx: &Ctx) -> Result<String, String> {
+    let mut ask: crate::testgen::Ask = serde_json::from_value(a.clone()).map_err(|e| format!("invalid arguments: {e}"))?;
+    if ask.id.is_none() && ask.run.is_none() {
+        let s = scope(hub, ask.project.take(), ctx).await?;
+        if let Scope::Unknown(t) = s {
+            return Ok(t);
+        }
+        let q = Query { project: s.project(), failures: true, limit: Some(1), ..Query::default() };
+        let e = hub.query(q).await.map_err(store_err)?.pop().ok_or("No program failures recorded to write a test for.")?;
+        ask.id = Some(e.id);
+    }
+    let g = crate::testgen::generate(hub, &ask).await?;
+    Ok(format!(
+        "{} test ({}) for run {}; suggested file {}. Glint did not write it: paste it into the project if the user wants it.\n\n{}",
+        g.runner, g.what, g.run, g.filename, g.code
+    ))
+}
+
+/// `glint_runs action=curl|replay run=…`.
+async fn replay_run(hub: &Hub, a: Value, ctx: &Ctx) -> Result<String, String> {
+    let run = a.get("run").and_then(Value::as_str).filter(|r| !r.is_empty()).ok_or("pass run=<run name> (from glint_runs)")?;
+    let project = match a.get("project").and_then(Value::as_str) {
+        Some("*") => None,
+        Some(p) if !p.is_empty() => Some(p.to_owned()),
+        _ => ctx.project.clone(),
+    };
+    let r = match crate::replay::find(hub, run, project.clone()).await {
+        Err(_) if project.is_some() => crate::replay::find(hub, run, None).await?,
+        other => other?,
+    };
+    if a.get("action").and_then(Value::as_str) == Some("curl") {
+        return Ok(crate::replay::curl(&r));
+    }
+    let o: crate::replay::Options = serde_json::from_value(a.clone()).map_err(|e| format!("invalid arguments: {e}"))?;
+    match crate::replay::replay(hub, &r, &o).await {
+        Ok(d) => Ok(format!(
+            "Replayed {} {} → {} in {} ms as run {} (glint_events run={} shows what the app did).\n{}{}",
+            r.method,
+            r.path(),
+            d.status,
+            d.duration_ms,
+            d.run,
+            d.run,
+            clip(&d.body, 600),
+            if d.body_truncated { " …" } else { "" }
+        )),
+        Err(refusal) => Err(refusal.message().to_owned()),
+    }
 }
 
 async fn last_error(hub: &Hub, a: LastErrorArgs, ctx: &Ctx) -> Result<String, String> {

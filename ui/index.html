@@ -289,7 +289,7 @@ kbd { display: inline-block; font: var(--fs-1)/16px var(--mono); min-width: 18px
 /* ===================== inputs =====================
    Fields share one look: rest, hover (darker edge), focus (accent edge and halo), error
    (aria-invalid: red edge and halo), disabled (half strength). */
-.ans-val input, .field input, .set-ctl input:not([type="checkbox"]), .set-ctl textarea, .sel select {
+.ans-val input, .field input, .replay-form input, .set-ctl input:not([type="checkbox"]), .set-ctl textarea, .sel select {
   height: var(--ctl-md); min-width: 0; padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-md);
   background: var(--field); color: var(--text); font: var(--fs-4) var(--sans);
   transition: border-color var(--d-fast) var(--ease-std), box-shadow var(--d-fast) var(--ease-std); }
@@ -648,6 +648,12 @@ body.stale .run-head, body.stale ol.entries { opacity: .55; filter: saturate(.4)
 .pane .btn { height: var(--ctl-sm); font-size: var(--fs-3); }
 .pane-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
 .exc-head { justify-content: space-between; }
+.req-box { display: flex; flex-direction: column; gap: var(--sp-2); }
+.req-line { font: var(--fs-3) var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.replay-form { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.replay-form label { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-2); color: var(--muted); }
+.replays { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-3); color: var(--muted); }
+.replays b { color: var(--text); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
 .exc-class { font: var(--fs-3) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .code { background: var(--code); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); font: var(--fs-3)/var(--lh-code) var(--mono); overflow-x: auto; white-space: pre; }
 .code .n { color: var(--num); }
@@ -1219,7 +1225,7 @@ ol.gal-list { margin: 0; }
 <section class="view docs" id="docs" aria-label="Docs" hidden>
   <div class="docs-shell">
     <nav class="docs-nav" aria-label="Documentation">
-      <a href="#d-start">Start</a><a href="#d-api">Methods</a><a href="#d-nocode">With no code</a><a href="#d-tests">Tests and logged errors</a><a href="#d-wp">WordPress</a><a href="#d-docker">Docker and remote</a><a href="#d-laravel">Laravel</a><a href="#d-django">Django</a><a href="#d-flask">Flask and FastAPI</a><a href="#d-express">Express</a><a href="#d-next">Next.js</a><a href="#d-vite">Vite</a><a href="#d-electron">Electron</a><a href="#d-rn">React Native</a><a href="#d-otel">OpenTelemetry</a><a href="#d-tree">Call tree</a><a href="#d-expect">glint expect</a><a href="#d-agents">Coding agents</a><a href="#d-cli">Command line</a><a href="#d-app">This window</a><a href="#d-config">Settings and data</a><a href="#d-secrets">Secrets</a><a href="#d-langs">Other languages</a><a href="#d-help">When something is off</a>
+      <a href="#d-start">Start</a><a href="#d-api">Methods</a><a href="#d-nocode">With no code</a><a href="#d-tests">Tests and logged errors</a><a href="#d-replay">Replay and tests</a><a href="#d-wp">WordPress</a><a href="#d-docker">Docker and remote</a><a href="#d-laravel">Laravel</a><a href="#d-django">Django</a><a href="#d-flask">Flask and FastAPI</a><a href="#d-express">Express</a><a href="#d-next">Next.js</a><a href="#d-vite">Vite</a><a href="#d-electron">Electron</a><a href="#d-rn">React Native</a><a href="#d-otel">OpenTelemetry</a><a href="#d-tree">Call tree</a><a href="#d-expect">glint expect</a><a href="#d-agents">Coding agents</a><a href="#d-cli">Command line</a><a href="#d-app">This window</a><a href="#d-config">Settings and data</a><a href="#d-secrets">Secrets</a><a href="#d-langs">Other languages</a><a href="#d-help">When something is off</a>
     </nav>
     <article class="docs-body"><section id="d-start">
 <h1>Glint shows what your programs did</h1>
@@ -1339,6 +1345,17 @@ glint junit build/test-results/test/*.xml</code><button class="cc" data-cc aria-
 <p>An app that writes errors to its own file, or <code>error_log()</code> going to a file: follow that file, and each error line with the stack under it becomes an event.</p>
 <pre class="code cmd"><code data-lang="bash">glint tail ~/Library/Logs/MyApp/main.log</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <p>It waits for a file the app creates later and starts over after rotation. Only error lines count: an upper-case <code>FAIL</code>, a failure count above zero or an error word, never a line that says <code>error: null</code>, <code>0 errors</code> or ok. For other formats, <code>--error-pattern</code> and <code>--ok-pattern</code> decide. A Node app that prints failures with <code>console.log</code>: set <code>GLINT_LOG_PATTERN</code> to a regex, and matching lines count too. Handled errors stay out of the status line; Glint keeps no info or debug lines.</p>
+</section><section id="d-replay">
+<h2>Replay a request, and a test from it</h2>
+<p>Every request a framework served (Laravel, Django, Flask, FastAPI, Express, Next.js, a <code>node:http</code> server, WordPress, or an OpenTelemetry server span) keeps its method, URL, headers and body, the body up to 64 KB and without multipart uploads. Secrets are redacted before storing, like everywhere else. Open the request at the top of its run:</p>
+<ul>
+<li><b>Copy as curl</b> gives it as a command. A redacted value is a shell variable, so the command stops with <code>redacted by Glint, set PASSWORD</code> until you export it.</li>
+<li><b>Replay</b> sends it again and shows the answer as a new run, listed under the original with its status. Glint asks for each redacted value first (it goes to the app in that request only and is not stored) and asks before sending anything but GET, HEAD or OPTIONS again.</li>
+<li><b>Copy as test</b> gives a regression test that sends the recorded request and fails while the app still answers 5xx: pytest with <code>requests</code>, Jest or Vitest with <code>fetch</code>, or PHPUnit, with Laravel's HTTP test helpers in a Laravel app. The runner follows the project; the menu next to the button picks another. <code>APP_URL</code> points the test at another address.</li>
+</ul>
+<p>On an exception whose frame recorded its values, <b>Copy as test</b> gives a unit test that calls that function with them and fails while it still raises. A value that is not a literal, such as an object, is left for you to build, with what Glint recorded next to it.</p>
+<p>Replay goes only to this machine: <code>localhost</code>, <code>*.localhost</code>, <code>127.0.0.1</code>, <code>::1</code>, <code>0.0.0.0</code> or <code>host.docker.internal</code>, read from the recorded URL with no DNS lookup, and only over <code>http://</code>. Glint never writes a test into your project; you paste it where it belongs. Each test names the Glint run it came from, and reads redacted values from the environment.</p>
+<p>A coding agent gets the same through MCP: <code>glint_runs run=&lt;run&gt; action=curl</code> or <code>action=replay</code>, and <code>glint_last_error action=test</code>. The rules are in <code>docs/PROTOCOL.md</code> §7.3.</p>
 </section><section id="d-wp">
 <h2>WordPress</h2>
 <p>A WordPress site on this machine needs no plugin. Glint recognises a WordPress request and hooks in before WordPress loads, so every page, admin screen, REST call and cron run reports on its own:</p>
@@ -1688,7 +1705,7 @@ const S = {
   full: new Set(), tableRows: new Map(),
   fail: null, fails: [], seen: null, ack: new Set(store.get("ack", [])), pauses: [], answered: [],
   answering: null, pauseEv: new Map(), pval: new Map(), moreOpen: false, cameFrom: null, obOpen: {},
-  editor: null, editors: [],
+  editor: null, editors: [], replay: new Map(), testRunner: store.get("testRunner", ""),
   testsFor: new Map(), expectedProblems: [], testRuns: [], expOpen: false, upd: null, version: "",
   offline: false, offlineSince: null, offlineWhy: "", loaded: false,
   gen: 0, switching: null, switchSlow: false, scope: "run", hits: null,
@@ -2250,7 +2267,7 @@ function pane(e) {
   const p = e.payload || {}; let h = note(e) + redactedNote(e);
   switch (e.kind) {
     case "core.value": h += (p.type ? `<div class="kv"><span>${esc(p.type)}</span></div>` : "") + tree(p.value !== undefined ? p.value : p); break;
-    case "core.log": { const [t, more] = longText(e, "message", p.message); if (t.length > 80) h += `<div class="code">${esc(t)}</div>${more}`; if (p.fields && Object.keys(p.fields).length) h += tree(p.fields); break; }
+    case "core.log": { h += reqBox(e) + replayOf(e); const [t, more] = longText(e, "message", p.message); if (t.length > 80) h += `<div class="code">${esc(t)}</div>${more}`; if (p.fields && Object.keys(p.fields).length) h += tree(p.fields); break; }
     case "core.text": case "core.markdown": case "core.mermaid": { const [t, more] = longText(e, "content", p.content); h += `<div class="code pre-wrap">${esc(t)}</div>${more}`; break; }
     case "core.html": h += `<iframe class="html" sandbox="" referrerpolicy="no-referrer" srcdoc="${esc(p.content)}"></iframe>`; break;
     case "core.json": h += tree(p.content !== undefined ? p.content : p); break;
@@ -2265,7 +2282,7 @@ function pane(e) {
       const sent = frames.find(f => !f.vendor && f.snippet), first = frames.findIndex(f => !f.vendor && isAbs(f.file));
       const [stack, moreStack] = longText(e, "stack", p.stacktrace);
       // Copy for agent sits at the top, next to the full class name when the row shortened it.
-      const head = `<div class="pane-actions exc-head">${p.class && shortClass(p.class) !== p.class ? `<span class="exc-class">${esc(p.class)}</span>` : ""}<button class="btn" data-act="copyexc" data-id="${esc(e.id)}">Copy for agent</button></div>`;
+      const head = `<div class="pane-actions exc-head">${p.class && shortClass(p.class) !== p.class ? `<span class="exc-class">${esc(p.class)}</span>` : ""}<span class="pane-actions">${testable(e) ? `<button class="btn" data-act="copytest" data-id="${esc(e.id)}" title="A regression test that calls the failing function with the values Glint recorded">Copy as test</button>` : ""}<button class="btn" data-act="copyexc" data-id="${esc(e.id)}">Copy for agent</button></span></div>`;
       h = head + (sent ? snippet(sent) : first >= 0 ? srcSlot(e, first) : "") + (frames.length ? frameList(frames, e) : p.stacktrace ? `<div class="code">${esc(stack)}</div>${moreStack}` : "") + h;
       if (p.test) {
         const tv = v => typeof v === "string" ? v : JSON.stringify(v);
@@ -2277,7 +2294,7 @@ function pane(e) {
       break;
     }
     case "core.trace": h += frameList(p.frames || [], e); break;
-    case "core.measure": h += `<div class="kv"><span><b>${p.duration_ms ?? "?"} ms</b></span>${p.memory_bytes ? `<span>${(p.memory_bytes / 1048576).toFixed(1)} MiB</span>` : ""}${p.since_last_ms != null && !p.new_timer ? `<span>+${p.since_last_ms} ms since last</span>` : ""}</div>`; break;
+    case "core.measure": h += reqBox(e) + `<div class="kv"><span><b>${p.duration_ms ?? "?"} ms</b></span>${p.memory_bytes ? `<span>${(p.memory_bytes / 1048576).toFixed(1)} MiB</span>` : ""}${p.since_last_ms != null && !p.new_timer ? `<span>+${p.since_last_ms} ms since last</span>` : ""}</div>`; break;
     case "sql.query": {
       let i = 0; const b = p.bindings || [], [sql, moreSql] = longText(e, "sql", p.sql);
       const filled = esc(sql).replace(/\?/g, () => i < b.length ? `<span class="n">${esc(JSON.stringify(b[i++]))}</span>` : "?");
@@ -3453,6 +3470,76 @@ async function answer(id, how, raw) {
   } catch (err) { toast(String(err.message || err)); S.pauses = S.pauses.filter(p => p.id !== pz.id); }
   render();
 }
+/* Replay and tests from a recorded request (GET/POST /v1/replay, GET /v1/testgen, PROTOCOL §8).
+   A request run's root shows Copy as curl, Replay and Copy as test; earlier replays are listed
+   under it and open as runs of their own. */
+const RUNNERS = [["", "Project's runner"], ["pytest", "pytest"], ["jest", "Jest"], ["vitest", "Vitest"], ["laravel", "PHPUnit (Laravel)"], ["phpunit", "PHPUnit"]];
+const isRequest = e => !e.parent && typeof e.payload?.method === "string" && /^https?:\/\//.test(e.payload?.url || "") && !(e.kind === "core.log" && e.meta?.label === "replay");
+function testable(e) { return (e.payload?.frames || []).some(f => !f.vendor && f.fn && f.vars && Object.keys(f.vars).length); }
+/* A replay names the run it repeated; the link opens it. */
+function replayOf(e) { const o = e.payload?.replay_of; return typeof o === "string" ? `<p class="redacted-note">A replay of an earlier request. <button class="link" data-act="replay-open" data-run="${esc(o)}">Open the original run</button></p>` : ""; }
+function runnerSelect(id) {
+  return `<span class="sel"><select data-runner="${esc(id)}" aria-label="Test runner">${RUNNERS.map(([v, l]) => `<option value="${v}"${(S.testRunner || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span>`;
+}
+function reqBox(e) {
+  if (!isRequest(e)) return "";
+  const p = e.payload, st = S.replay.get(e.run);
+  if (!st) loadReplay(e.run, e.project);
+  const info = st?.info, form = st?.form;
+  let h = `<div class="req-box" data-req="${esc(e.id)}" data-run="${esc(e.run)}"><div class="req-line">${esc(p.method)} ${esc(p.url)}</div>`
+    + `<div class="pane-actions"><button class="btn" data-act="curl" data-run="${esc(e.run)}">Copy as curl</button>`
+    + `<button class="btn" data-act="replay" data-run="${esc(e.run)}"${info && !info.replayable ? ` disabled title="${esc(info.why_not || "")}"` : ` title="Send it again to this machine; the answer becomes a new run"`}>Replay</button>`
+    + `<button class="btn" data-act="copytest" data-run="${esc(e.run)}">Copy as test</button>${runnerSelect(e.run)}</div>`;
+  h += replayOf(e);
+  if (info && !info.replayable && info.why_not) h += `<p class="redacted-note">${esc(info.why_not)}</p>`;
+  if (info?.body_note) h += `<p class="redacted-note">The recorded body is not complete (${esc(info.body_note)}).</p>`;
+  if (form) {
+    h += `<form class="replay-form" data-replay="${esc(e.run)}">`
+      + (form.fill.length ? `<p class="redacted-note">Glint hid ${form.fill.length === 1 ? "this value" : "these values"} before storing. Type the real ${form.fill.length === 1 ? "one" : "ones"} to send; they go to the app only and are not stored.</p>` : "")
+      + form.fill.map(f => `<label>${esc(f.name)} <span class="faint">${esc(f.at)}</span><input type="password" autocomplete="off" data-fill="${esc(f.name)}" data-run="${esc(e.run)}" value="${esc(form.values?.[f.name] || "")}" required></label>`).join("")
+      + (form.confirm ? `<p class="redacted-note">${esc(info.method)} may change data in the app. Send it again?</p>` : "")
+      + `<div class="pane-actions"><button class="btn primary" data-act="replay-send" data-run="${esc(e.run)}">${form.confirm ? `Send ${esc(info.method)} again` : "Send"}</button><button class="link" data-act="replay-cancel" data-run="${esc(e.run)}">Cancel</button></div></form>`;
+  }
+  const list = info?.replays || [];
+  if (list.length) h += `<ul class="replays">${list.slice(0, 5).map(r => `<li>Replayed ${esc(rel(r.ts))}: <b>${esc(r.status ?? "?")}</b> in ${esc(r.duration_ms ?? "?")} ms <button class="link" data-act="replay-open" data-run="${esc(r.run)}">Open</button></li>`).join("")}</ul>`;
+  return h + `</div>`;
+}
+async function loadReplay(run, project) {
+  S.replay.set(run, { info: null });
+  try { S.replay.set(run, { ...S.replay.get(run), info: await api(`/v1/replay?run=${encodeURIComponent(run)}&project=${encodeURIComponent(project || "")}`) }); } catch { S.replay.set(run, { info: { replayable: false, replays: [], fill: [] } }); }
+  redrawReq(run);
+}
+/* The request box redraws in place, like a source snippet: the rest of the run stays as it is. */
+function redrawReq(run, focus) {
+  document.querySelectorAll(`.req-box[data-run="${CSS.escape(run)}"]`).forEach(x => { const e = S.byId.get(x.dataset.req); if (e) x.outerHTML = reqBox(e); });
+  if (focus) document.querySelector(`.req-box[data-run="${CSS.escape(run)}"] ${focus}`)?.focus();
+}
+async function copyCurl(run) {
+  const info = S.replay.get(run)?.info || await api(`/v1/replay?run=${encodeURIComponent(run)}`);
+  copy(info.curl); toast(info.fill?.length ? `curl copied. Set ${info.fill.map(f => f.name).join(", ")} first: Glint hid ${info.fill.length === 1 ? "it" : "them"}` : "curl copied");
+}
+function startReplay(run) {
+  const st = S.replay.get(run), info = st?.info; if (!info) return;
+  if (info.fill.length || !info.safe) { S.replay.set(run, { ...st, form: { fill: info.fill, confirm: !info.safe } }); redrawReq(run, info.fill.length ? "[data-fill]" : '[data-act="replay-send"]'); return; }
+  return sendReplay(run);
+}
+async function sendReplay(run) {
+  const st = S.replay.get(run), f = document.querySelector(`[data-replay="${CSS.escape(run)}"]`), fill = {};
+  f?.querySelectorAll("[data-fill]").forEach(i => { fill[i.dataset.fill] = i.value; });
+  if (Object.values(fill).some(v => !v)) return toast("Fill in every hidden value first", true);
+  try {
+    const r = await fetch("/v1/replay", { method: "POST", headers: { "x-glint": "1", "content-type": "application/json" }, body: JSON.stringify({ run, project: st.info.project, fill, confirm: !!st.form?.confirm }) });
+    const out = await r.json();
+    if (!r.ok) return toast(`Could not replay: ${out.message || out.error}`, true);
+    toast(`Replayed: ${out.status} in ${out.duration_ms} ms`);
+    S.replay.delete(run); loadReplay(run, st.info.project);
+  } catch (err) { toast(`Could not replay: ${err.message}`, true); }
+}
+async function copyTest(b) {
+  const runner = S.testRunner || "", q = b.dataset.id ? `id=${encodeURIComponent(b.dataset.id)}` : `run=${encodeURIComponent(b.dataset.run)}&what=request`;
+  try { const g = await api(`/v1/testgen?${q}&runner=${runner}`); copy(g.code); toast(`${g.runner} test copied: paste it as ${g.filename}`); }
+  catch (err) { toast(`Could not write a test: ${err.message}`, true); }
+}
 function copyException(id) {
   const e = S.byId.get(id) || S.fail; if (!e) return;
   const p = e.payload || {};
@@ -3537,6 +3624,12 @@ document.addEventListener("click", ev => {
   if (act === "search-open") return openSearch();
   if (act === "continue" || act === "stop") return answer(b.dataset.id, act, b.parentElement.closest(".answer, .field")?.querySelector("[data-pval]")?.value);
   if (act === "copyexc") return copyException(b.dataset.id);
+  if (act === "curl") return working(b, copyCurl(b.dataset.run).catch(err => toast(`Could not copy: ${err.message}`, true)));
+  if (act === "replay") return working(b, startReplay(b.dataset.run));
+  if (act === "replay-send") { ev.preventDefault(); return working(b, sendReplay(b.dataset.run)); }
+  if (act === "replay-cancel") { ev.preventDefault(); const st = S.replay.get(b.dataset.run); if (st) S.replay.set(b.dataset.run, { ...st, form: null }); return redrawReq(b.dataset.run, '[data-act="replay"]'); }
+  if (act === "replay-open") return goRun(b.dataset.run);
+  if (act === "copytest") return working(b, copyTest(b));
   if (act === "open") { ev.stopPropagation(); return openInEditor(b.dataset.id, b.dataset.frame); }
   if (act === "twig") { const id = b.dataset.id; S.collapsed.has(id) ? S.collapsed.delete(id) : S.collapsed.add(id); return render(); }
   if (act === "docs") return openDocs(b.dataset.hash);
@@ -3680,6 +3773,10 @@ $("entries").addEventListener("click", e => { const d = e.target.closest("detail
 $("status").addEventListener("input", e => { const id = e.target.dataset?.pval; if (id) S.pval.set(id, e.target.value); });
 $("status").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset?.pval) { e.preventDefault(); answer(e.target.dataset.pval, "continue", e.target.value); } });
 $("qScope").addEventListener("change", e => { setScope(e.target.value); $("q").focus(); });
+document.addEventListener("change", ev => { const r = ev.target.closest("[data-runner]"); if (r) { S.testRunner = r.value; store.set("testRunner", r.value); } });
+// A redraw while typing keeps what was typed (it lives in memory only, never in storage).
+document.addEventListener("input", ev => { const i = ev.target.closest("[data-fill]"); const st = i && S.replay.get(i.dataset.run); if (st?.form) (st.form.values ||= {})[i.dataset.fill] = i.value; });
+document.addEventListener("submit", ev => { const f = ev.target.closest("[data-replay]"); if (f) { ev.preventDefault(); sendReplay(f.dataset.replay); } });
 
 
 

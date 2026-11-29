@@ -15,6 +15,8 @@ lived Python and Node processes) and one root event, sent when the response is d
 | `payload.name` | `GET /orders/{customer} → 500 · OrderController@index` |
 | `payload.duration_ms`, `memory_bytes` | wall time of the request, peak memory of the process |
 | `payload.method`, `url`, `route`, `status`, `queries`, `sql_ms` | the request; `route` is the pattern, not the path |
+| `payload.request` | what a replay needs: `headers`, `body` (first 64 KB; base64 when not UTF-8; multipart left out), `body_truncated`, `body_bytes`, `body_skipped`. Secrets are redacted by glintd ([PROTOCOL §7.3](../PROTOCOL.md)) |
+| `payload.replay_of` | the run this request replays, when glintd sent it (`X-Glint-Replay-Of`) |
 | `payload.action`, `view`, `views` | Laravel controller action and Blade views; Django and Flask view; FastAPI endpoint |
 | `meta.label` | `Laravel`, `Laravel job`, `Django`, `Flask`, `FastAPI`, `Starlette`, `Express`, `Next.js`, `Node HTTP` |
 | `meta.level` | `error` when the status is 5xx or a job failed |

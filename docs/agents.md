@@ -38,6 +38,14 @@ error logger, the failing assertion or its inputs. It runs the program, reads th
 `glint_wait_for` or `glint_problems`, and removes every one of them once the test or the fix is
 done, saying so to the user. To see a value, it does the same with one `glint(value)`.
 
+A failed request can be repeated and turned into a test. `glint_runs run=<run> action=curl` gives
+it as a curl command; `action=replay` sends it again to this machine only and returns the answer
+and the new run (the agent asks the user first, passes `confirm=true` for anything but GET, and
+`fill={"PASSWORD": "…"}` for values Glint redacted). `glint_last_error action=test` returns a
+regression test for the newest failure (`id=` or `run=` for another, `runner=pytest`, `jest`,
+`vitest`, `phpunit` or `laravel`) as text: the agent adds it to the project only if the user wants
+it.
+
 What not to do: call Glint's tools before anything ran; add Glint to production code; keep a
 `glint()` call, or wire Glint in for good (a hook in the app's logger, `glint pipe` in a script),
 without the user's OK.

@@ -39,12 +39,75 @@ function framework() {
 
 // ---------------------------------------------------------------- requests
 
+// What replay needs of a request (POST /v1/replay): its headers and the first BODY_MAX bytes of
+// its body. glintd redacts secrets in both before storing them.
+const BODY_MAX = 65536;
+const GLINT_ID = /^[A-Za-z0-9._:~-]{1,100}$/;
+
+function keepRequest(req) {
+  const kept = { headers: {}, chunks: [], size: 0, bytes: 0, run: null, replayOf: null };
+  try {
+    const raw = req.rawHeaders || [];
+    for (let i = 0; i + 1 < raw.length; i += 2) {
+      const name = String(raw[i]);
+      const low = name.toLowerCase();
+      const value = String(raw[i + 1]);
+      if (low === "x-glint-run") kept.run = GLINT_ID.test(value) ? value : null;
+      else if (low === "x-glint-replay-of") kept.replayOf = GLINT_ID.test(value) ? value : null;
+      else if (!low.startsWith("x-glint-")) kept.headers[name] = name in kept.headers ? `${kept.headers[name]}, ${value}` : value;
+    }
+    // The HTTP parser pushes body chunks into the request: a copy is taken there, whether or
+    // not (and however) the app reads them, without changing the stream's flow.
+    const push = req.push;
+    if (typeof push === "function") {
+      req.push = function (chunk, encoding) {
+        try {
+          if (chunk != null) {
+            const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding);
+            kept.bytes += b.length;
+            if (kept.size < BODY_MAX) {
+              const part = b.subarray(0, BODY_MAX - kept.size);
+              kept.chunks.push(part);
+              kept.size += part.length;
+            }
+          }
+        } catch {
+          // never break the request
+        }
+        return push.apply(this, arguments);
+      };
+    }
+  } catch {
+    // never break the request
+  }
+  return kept;
+}
+
+function requestPayload(kept) {
+  const out = { headers: kept.headers };
+  if (kept.size) {
+    const body = Buffer.concat(kept.chunks);
+    const text = body.toString("utf8");
+    if (Buffer.from(text, "utf8").equals(body)) out.body = text;
+    else {
+      out.body = body.toString("base64");
+      out.body_encoding = "base64";
+    }
+    if (kept.bytes > kept.size) {
+      out.body_truncated = true;
+      out.body_bytes = kept.bytes;
+    }
+  }
+  return out;
+}
+
 function wrapRequest(server, req, res, handle) {
   const path = String(req.url || "/").split("?")[0];
   if (isOff() || current().req || SKIP.test(path)) return handle();
   const root = ulid();
+  const kept = keepRequest(req);
   // stats is shared by reference: contexts derived from this one (pools) count into it.
-  const ctx = { run: `js-${root}`, parent: root, req, stats: { queries: 0, sqlMs: 0, events: 0, label: framework() }, t0: now() };
+  const ctx = { run: kept.run || `js-${root}`, parent: root, req, stats: { queries: 0, sqlMs: 0, events: 0, label: framework() }, t0: now() };
   const listener = server.listeners("request")[0];
   if (listener && typeof listener.handle === "function" && typeof listener.use === "function" && typeof listener.set === "function") {
     ctx.stats.label = "Express";
@@ -73,6 +136,8 @@ function wrapRequest(server, req, res, handle) {
         status: status || undefined,
         queries: ctx.stats.queries,
         sql_ms: Math.round(ctx.stats.sqlMs * 100) / 100,
+        request: requestPayload(kept),
+        replay_of: kept.replayOf || undefined,
       };
       const meta = { label };
       if (status >= 500) meta.level = "error";

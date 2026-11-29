@@ -221,7 +221,9 @@ continues.
 `glint_wait_for` (with `expect`: the check of `POST /v1/expect`), `glint_callers`, `glint_fragile`
 (with `tree`: the code map), `glint_pauses` (with `id`: resume or stop), `glint_show` (content, or
 `id` + `note` to annotate, or `clear`), and `glint_llm` (`action`: `calls`, `candidates`, `add`,
-`datasets`, `export`; §7.1). Each description starts with when to call it. The names used before
+`datasets`, `export`; §7.1). `glint_last_error action=test` writes a regression test for the newest
+failure (or `id`, `run`; `runner`), and `glint_runs run=… action=curl|replay` prints or resends a
+recorded request (§7.3). Each description starts with when to call it. The names used before
 0.1.10 (`glint_event`, `glint_expect`, `glint_resume`, `glint_annotate`, `glint_clear`,
 `glint_code_map`, `glint_llm_calls`, `glint_eval_candidates`, `glint_eval_add`, `glint_eval_list`,
 `glint_eval_export`) are not listed but still answered. `glint_last_error` and `glint_problems`
@@ -271,6 +273,9 @@ Each of these needs `X-Glint: 1` (§1).
 | `POST /v1/open?event=&frame=&editor=` | opens that place in the editor (vscode, cursor, windsurf, zed, phpstorm, idea, webstorm, pycharm, sublime; default `GLINT_EDITOR`, else the first installed) |
 | `POST /v1/expect` | `{expect: [..], ordered?, no_errors?, project?, run?, after?, lookback_s?, timeout_s?}` returns `{pass, steps: [{expect, met, matched, needed, events}], failure?, events_seen, report}`. It waits until decided or timeout (syntax: `crates/glint-core/src/expect.rs`). |
 | `GET /v1/editors` | editors found on this machine, the default first |
+| `GET /v1/replay?run=&project=` | the request a run recorded (§7.3): `{run, project, event, method, url, status, curl, fill: [{name, at}], body_note, safe, replayable, why_not, replays: [{run, status, duration_ms, ts, id}]}` |
+| `POST /v1/replay` | `{run, project?, fill?: {NAME: value}, confirm?}` sends that request again to this machine (§7.3): `{run, replay_of, status, duration_ms, content_type, body, body_truncated, event}`; 409 `{error: needs_values, fill}` or `{error: needs_confirm, method}`, 400 `{error: refused, message}` |
+| `GET /v1/testgen?run=&id=&runner=&what=` | a regression test as text (§7.3): `{what, runner, runners, filename, code, run, event}` |
 | `GET /v1/events?run=&kind=&level=&q=&failures=&expected=&since=&limit=` | query; `expected=false` leaves out failures expected in a passing test run, `expected=true` keeps only them (with `failures` and no `expected`, they are left out); `q` is full text over the kind, label, source file and every distinct key, string and number in the payload (the first 256 KB of that text); `failures=true`: program failures only (§7.1). With `project`, the names that project includes count too |
 | `GET /v1/events/<id>` | one envelope |
 | `GET /v1/stream?filter=` (WebSocket) | live envelopes |
@@ -329,6 +334,61 @@ Export line (`glint eval export`, one per line of JSONL):
 OpenAI-compatible API with the user's own key (it asks first), and records each answer as an
 `llm.call` in run `eval:<dataset>:<model>:<time>` whose `parent` is the recorded call and whose
 payload has `eval: {dataset, case}`. Nothing else in Glint calls a model.
+
+### 7.3 Replay and tests from a run
+
+**What is recorded.** The root `core.measure` of a request run (Laravel, Django, Flask, FastAPI,
+Starlette, Express, Next.js, `node:http`, and an OpenTelemetry server span), and WordPress's
+`request` log, carry `method`, the full `url` and `request`:
+`{headers: {name: value}, body?, body_encoding?: "base64", body_truncated?, body_bytes?, body_skipped?}`.
+The body is kept up to 64 KB (`body_truncated` and `body_bytes` say when it was cut); a body that is
+not UTF-8 is base64; multipart uploads are left out (`body_skipped: "multipart"`). Python's
+ASGI apps keep only the body the app read (`body_skipped: "not read by the app"` otherwise).
+OpenTelemetry spans give headers only when their instrumentation records `http.request.header.*`,
+and never a body. glintd redacts secrets in headers, URL and body like anywhere else
+([secrets](secrets.md)) before storing them.
+
+**Placeholders.** A value glintd redacted is never sent or printed as `[redacted]`. Each one is a
+named placeholder: the header's name for a header (`AUTHORIZATION`), the key before it in a URL or
+body (`PASSWORD` in `"password": "[redacted]"` or `password=[redacted]`), else `BODY_SECRET`; a
+second one with the same name gets `_2`. In curl a placeholder is `${NAME:?redacted by Glint, set
+NAME}`, which stops the command until the variable is set. In a generated test it is read from the
+environment and the test stops with a message naming it when unset.
+
+**Safety rules of a replay.**
+
+- Only this machine: the recorded URL's host must be `localhost`, a `*.localhost` name,
+  `127.0.0.0/8`, `::1`, `0.0.0.0` or `host.docker.internal` (sent to 127.0.0.1 with the recorded
+  Host header). The check reads the URL as written, with no DNS lookup, so a name that resolves to
+  127.0.0.1 elsewhere is still refused. Only `http://`; URLs with credentials are refused.
+- Redacted values must be filled in (`fill`); they go to the app in that one request and are not
+  stored. The app's SDK records the replayed request again, and redacts it again.
+- Methods other than GET, HEAD and OPTIONS need `confirm: true`. The window asks first; agents are
+  told to ask the user.
+- `POST /v1/replay` needs `X-Glint: 1` like every other change; pages of local dev servers cannot
+  call it, and the remote and phones listeners do not serve it.
+- Hop-by-hop headers (`Host`, `Content-Length`, `Connection`, `Transfer-Encoding`, `Accept-Encoding`,
+  `Proxy-*`) are set again by glintd, not replayed. A header value with a line break is refused.
+- glintd waits 3 s to connect and 30 s for the answer, and keeps the first 1 MB of it.
+
+**The replay's run.** glintd names a new run `replay-<ulid>` and sends it with the request as
+`X-Glint-Run`, with `X-Glint-Replay-Of: <original run>`. The Python, Node and PHP SDKs record the
+request in that run and add `replay_of` to its root; they leave `X-Glint-*` headers out of what
+they record. glintd adds a `core.log` labelled `replay` to the run, at level info, with `replay_of`,
+`status`, `duration_ms` and the first 2000 characters of the answer. `replays` in
+`GET /v1/replay` lists them for the original.
+
+**Generated tests.** Text only: Glint never writes into the project. For a request run: pytest with
+`requests`, Jest or Vitest with `fetch`, PHPUnit with Laravel's HTTP test helpers (`laravel`) or
+with curl (`phpunit`); `APP_URL` overrides the recorded address; the test fails while the app
+still answers 5xx (another recorded status is asserted as recorded). For an exception (or a
+failing test) whose frame in the app's own code recorded values (`frames[].vars`): a unit test
+calling that function with those values, which fails while it still raises. Parameters come from
+the function's source (Python and JavaScript) or the recorded argument names (PHP); a value that
+is not a literal (an object, a cut value) is left for the reader with what Glint recorded. Every
+test names the Glint run in a comment. The default runner follows the project: `artisan` means
+Laravel, `vitest` in `package.json` means Vitest, otherwise Jest for JavaScript and pytest for
+Python.
 
 Filter expression (shared by `/v1/stream`, `/v1/wait` and MCP): `kind:sql.* level>=warn project:shop-api "free text"`.
 
