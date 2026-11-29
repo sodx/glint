@@ -60,6 +60,22 @@ Or at runtime: `glint.configure({ url, enabled, project })`.
 - Pending sends keep Node alive for at most 2 s at exit. `process.exit()` skips them; call
   `await glint.flush()` first.
 
+## Frameworks
+
+With the global shim (`glint install`, or `glint run`), `src/frameworks.js` reports every
+request an HTTP server handles as a run, with no code in the app:
+
+- Express: the request is a call tree of phases (each middleware by its function name when it
+  took a millisecond or sent something, the rest folded into `middleware`; `route GET /path`;
+  `render <view>`; `error handler <name>`; `response`), each the parent of what ran in it.
+  Layer's dispatch methods and `res.render` are wrapped, never the app's own functions.
+- Whose code: `sql.query` payloads, exceptions (`context.component`), failed fetches and handled
+  error logs (`fields.component`) name `app` or `package name`; the framework has none. The
+  root's `components` counts queries, query time and problems per component.
+- Next.js, Fastify, Koa and `node:http`: the run and the components, no phases.
+- Marks cost a clock read and an id, no stack walk. `GLINT_FRAMEWORKS=off` turns it off, and so
+  does production.
+
 ## Conformance
 
 ```bash

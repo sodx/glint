@@ -223,8 +223,9 @@ function appSite(stack = new Error().stack) {
   return pickFrame(frames);
 }
 
-function origin(withStack) {
-  const site = callSite();
+function origin(withStack, placed) {
+  // An event placed by its sender (site given to emit) needs no stack walk here.
+  const site = placed ? {} : callSite();
   const o = { lang: "js", sdk: SDK };
   if (typeof process !== "undefined" && process.versions && process.versions.node) {
     o.runtime = `node ${process.versions.node}`;
@@ -421,7 +422,7 @@ function emit(kind, payload, meta, fixedId, site) {
   if (!config.enabled) return null;
   try {
     const id = fixedId || ulid();
-    const o = origin(kind === "core.log");
+    const o = origin(kind === "core.log", !!site);
     if (site) {
       for (const k of ["file", "line", "col", "fn", "stack"]) delete o[k];
       Object.assign(o, site);
@@ -432,8 +433,10 @@ function emit(kind, payload, meta, fixedId, site) {
     if (meta && Object.keys(meta).length) e.meta = meta;
     if (config.project) e.project = config.project;
     enqueue(e);
-    const stats = current().stats;
-    if (stats) stats.events++; // a framework integration's request (src/frameworks.js)
+    // A framework integration's request and the phase running now (src/frameworks.js).
+    const ctx = current();
+    if (ctx.stats) ctx.stats.events++;
+    if (ctx.phase) ctx.phase.events++;
     return id;
   } catch {
     return null; // never let a debugging aid break the program
