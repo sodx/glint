@@ -234,7 +234,30 @@ pub fn checkout_of(path: &str) -> Option<PathBuf> {
     if !p.is_absolute() {
         return None;
     }
-    p.ancestors().find(|d| d.join(".git").exists()).map(Path::to_path_buf)
+    p.ancestors().find(|d| d.join(".git").exists()).filter(|d| !foreign(d)).map(Path::to_path_buf)
+}
+
+/// A checkout that is not a project of the user's: package managers' and tools' own clones
+/// (Homebrew's taps, a gem or package installed from git) and a dotfiles repository at the home
+/// folder, which would make all of home one project. Indexing those costs minutes and tens of MB
+/// for nothing, and would let `/v1/source` serve their files.
+fn foreign(root: &Path) -> bool {
+    const PREFIXES: &[&str] = &["/opt/homebrew", "/usr/local/Homebrew", "/home/linuxbrew", "/usr/lib/", "/usr/share/", "/System/", "/Library/", "/Applications/"];
+    const PARTS: &[&str] = &["node_modules", "site-packages", "dist-packages", ".cargo", ".rustup", ".npm", ".pnpm-store", "Library", ".gem", ".composer", ".local"];
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    if root.parent().is_none() || home.as_deref() == Some(root) {
+        return true;
+    }
+    let s = root.to_string_lossy();
+    if PREFIXES.iter().any(|p| s.starts_with(p) || s == p.trim_end_matches('/')) {
+        return true;
+    }
+    let rel = home.as_deref().and_then(|h| root.strip_prefix(h).ok()).unwrap_or(root);
+    // iCloud Drive lives in ~/Library and holds real projects.
+    if rel.starts_with("Library/Mobile Documents") {
+        return false;
+    }
+    rel.components().any(|c| PARTS.iter().any(|p| c.as_os_str() == *p))
 }
 
 static CACHE_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
@@ -415,6 +438,23 @@ mod tests {
     fn ix(paths: &[&str]) -> Index {
         let files = paths.iter().map(|p| FileInfo { path: (*p).into(), ..FileInfo::default() }).collect();
         Index::from_files(Path::new("/repo"), "shop", files, HashMap::new())
+    }
+
+    #[test]
+    fn tools_own_clones_are_not_projects() {
+        assert!(foreign(Path::new("/opt/homebrew/Library/Taps/homebrew/homebrew-core")));
+        assert!(foreign(Path::new("/usr/local/Homebrew")));
+        assert!(foreign(Path::new("/")));
+        assert!(foreign(Path::new("/srv/app/node_modules/left-pad")));
+        assert!(foreign(Path::new("/srv/venv/lib/python3.12/site-packages/pkg")));
+        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+            assert!(foreign(&home));
+            assert!(foreign(&home.join("Library/Caches/x")));
+            assert!(foreign(&home.join(".cargo/git/checkouts/serde")));
+            assert!(!foreign(&home.join("Projects/shop")));
+            assert!(!foreign(&home.join("Library/Mobile Documents/com~apple~CloudDocs/shop")));
+        }
+        assert!(!foreign(Path::new("/srv/app")));
     }
 
     #[test]
