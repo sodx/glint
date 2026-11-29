@@ -1,7 +1,7 @@
 # Every push and pull request: clippy, the Rust tests (which include the SDK conformance suite for
 # JS, Python and PHP, and ui/check_tokens.py through glint-server's tests) and the SDKs' own test
-# scripts. Linux runners only, so the run costs plain minutes; macOS is covered by clean-mac.yml
-# (manual) and local runs. Windows is checked only on main, where its minutes count double.
+# scripts on Linux, and a Windows build check. The repository is public, so standard runners cost
+# no minutes; macOS is covered by clean-mac.yml (manual) and local runs.
 name: ci
 
 on:
@@ -85,7 +85,6 @@ jobs:
 
   windows:
     name: build check (windows)
-    if: github.event_name != 'pull_request'
     runs-on: windows-2022
     timeout-minutes: 45
     steps:

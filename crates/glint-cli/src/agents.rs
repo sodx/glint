@@ -998,6 +998,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn writes_replace_the_file_whole_and_follow_symlinks() {
         use std::os::unix::fs::PermissionsExt;
         let home = sandbox("atomic");
@@ -1032,6 +1033,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)] // runs the quoted command with sh
     fn hook_command_quotes_a_home_with_spaces_and_upgrades_old_entries() {
         assert_eq!(shell_quote("/Users/me/.glint/bin/glint"), "/Users/me/.glint/bin/glint");
         assert_eq!(shell_quote("/Users/Jo Doe/.glint/bin/glint"), "'/Users/Jo Doe/.glint/bin/glint'");
