@@ -188,7 +188,7 @@ Principles:
   at reading size or smaller.
 - **Quiet until touched.** Controls are ghost or hairline at rest and show their state on hover,
   focus and press. The window must not ask for attention it has not earned.
-- **Dense, not cramped.** A 4 px grid, a 40 px row and one text column that every pane lines up to.
+- **Dense, not cramped.** A 4 px grid, a 36 px row and one text column that every pane lines up to.
 - **Meaning never by colour alone.** A failure is red and also says "failed"; a level is a word
   in the row and a ring on its node.
 
@@ -225,17 +225,17 @@ Mona Sans (variable width) for the interface, JetBrains Mono for data: code, SQL
 times in mono contexts. Mono is never a costume for "technical" labels. Ligatures are off in code.
 Numerals are tabular everywhere.
 
-Seven steps, fixed in px (product UI, not fluid):
+Six sizes, fixed in px (product UI, not fluid). Hierarchy comes from weight and colour more than size:
 
 | Token | Size | Use |
 | --- | --- | --- |
 | `--fs-1` | 11 px | caps labels (palette groups, LLM roles, Agents days), badges, key caps |
 | `--fs-2` | 12 px | meta: file:line, hints, small mono, toasts' fine print |
 | `--fs-3` | 13 px | secondary text, mono data, header controls, menus' meta |
-| `--fs-4` | 14 px | dense body: menus, sheets, notes, buttons |
-| `--fs-5` | 15 px | body: rows, the reading size |
-| `--fs-6` | 18 px | the answer line, sheet and section titles, Agents numbers |
-| `--fs-7` | 24 px | page title in the docs |
+| `--fs-4` | 13 px | menus, sheets, notes, buttons: the secondary size, told apart by weight |
+| `--fs-5` | 14 px | body: rows, the reading size |
+| `--fs-6` | 16 px | the answer line, sheet and section titles, Agents numbers |
+| `--fs-7` | 22 px | page title in the docs |
 
 Line heights: `--lh-tight` 1.25 (titles), `--lh-snug` 1.4 (status), `--lh-ui` 1.5 (body),
 `--lh-code` 1.65 (code and prose in docs). Weights: `--fw-regular` 400, `--fw-medium` 500 (labels,
@@ -255,7 +255,7 @@ names, `--tr-caps` 0.07em for uppercase labels. Titles widen Mona Sans slightly
   left edge. The timeline spine runs through the centre of the nodes.
 - **Controls.** Heights `--ctl-xs` 20 (pills, tags), `--ctl-sm` 28 (inline and secondary
   buttons), `--ctl-md` 32 (buttons, fields, header controls), `--ctl-lg` 36 (search, menu items,
-  tabs), `--row-h` 40 (a timeline row). Icons are 16 px (`--icon`) and 12 px in nodes (`--icon-sm`).
+  tabs), `--row-h` 36 (a timeline row). Icons are 16 px (`--icon`) and 12 px in nodes (`--icon-sm`).
 - **Narrow.** At 560 px and below the time column hides (the duration stays as a number), file:line
   and "read by" show on hover, focus or an open row, and secondary words in the status line drop.
   Key hints show only from 900 px.
@@ -356,10 +356,12 @@ Every interactive component has one set of states. Where a state does not apply 
   (`#/project/<p>/<section>[/<run> | /map]`, `#/settings`, `#/docs/<id>`): back and forward work.
 - **Views.** Every view (`.view`) has the same three parts: a `.view-bar` with its own controls or a
   `.view-sum` sentence (the run head, the Code view's `.seg` of `.vbtn` toggles, Agents' selects),
-  its body, and a `.view-foot` that explains it in faint 13 px. Secondary toggles are pills
+  its body. Explanations are not printed under a view: a `?` (`.help`, `helpNote()`) opens a card with the text, so the window reads at a glance and the why is one click away. Secondary toggles are pills
   (`.vbtn`); underline tabs belong to the section bar and to language tabs in the docs.
 - **Cards.** `.set-group` and `.ob-card` are the one card style (surface, `--r-lg`, hairline rows
   inside); cards never nest.
+- **Marks.** Where code is shown (stack frames, snippet headers, problem rows, the Code tree and call graph, diff and search paths), a file is named by the neutral file glyph `i-file` from the stroke set (12 px, faint). Language, framework and runtime brand marks (`svg.ti`, from `ui/tech_icons.py`) are used only where a run or process is named: the run head, the docs and first-run tabs. They are filled, muted, 14 px in a 16 px box, never in a status colour.
+- **Help.** `.help` (`helpNote()`): a 28 px `?` that opens a card. Use it for the one-time explanation of a view or group; a line that changes a decision stays on screen.
 - **Key hints.** `.keys`: a translucent strip at the foot of wide windows.
 - **Empty and loading.** `.empty` says what is missing and offers the way out; `.empty.loading`
   and `#setLoading` lead with the spinner.

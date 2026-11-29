@@ -39,10 +39,10 @@
   --fs-1: 11px;   /* caps labels, badges, key caps */
   --fs-2: 12px;   /* meta: file:line, hints, small mono */
   --fs-3: 13px;   /* secondary text, mono data, controls */
-  --fs-4: 14px;   /* dense body: menus, sheets, notes */
-  --fs-5: 15px;   /* body: rows, the reading size */
-  --fs-6: 18px;   /* the answer line, sheet and section titles */
-  --fs-7: 24px;   /* page title (docs) */
+  --fs-4: 13px;   /* menus, sheets, notes, buttons: the secondary size, set by weight not size */
+  --fs-5: 14px;   /* body: rows, the reading size */
+  --fs-6: 16px;   /* the answer line, sheet and section titles */
+  --fs-7: 22px;   /* page title (docs) */
   --lh-tight: 1.25; --lh-snug: 1.4; --lh-ui: 1.5; --lh-code: 1.65;
   --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-brand: 750;
   --tr-display: -0.02em; --tr-tight: -0.01em; --tr-none: 0; --tr-caps: .07em;
@@ -51,7 +51,7 @@
   --sp-0: 2px; --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
   --sp-8: 32px; --sp-10: 40px; --sp-12: 48px; --sp-16: 64px; --sp-24: 96px;
   /* control sizes */
-  --ctl-xs: 20px; --ctl-sm: 28px; --ctl-md: 32px; --ctl-lg: 36px; --row-h: 40px;
+  --ctl-xs: 20px; --ctl-sm: 28px; --ctl-md: 32px; --ctl-lg: 36px; --row-h: 36px;
   --node: 22px; --icon: 16px; --icon-sm: 12px; --icon-mark: 14px;
   /* the text column of a row: row padding, node, gap. Panes and the cap line start here. */
   --col: calc(var(--sp-3) + var(--node) + var(--sp-3));
@@ -355,7 +355,7 @@ body.stale .stale-note { display: inline-flex; }
 .say .text b { font-weight: var(--fw-semibold); font-variation-settings: "wdth" 108; }
 .say.top .text, .say.down .text, .say.idle .text { font-size: var(--fs-6); line-height: var(--lh-tight); letter-spacing: var(--tr-display); }
 .say.top .glyph, .say.down .glyph, .say.idle .glyph { width: 18px; height: 18px; margin-top: var(--sp-0); }
-.say .ago { color: var(--muted); font-weight: var(--fw-regular); letter-spacing: var(--tr-none); }
+.say .ago { color: var(--muted); font-weight: var(--fw-regular); letter-spacing: var(--tr-none); white-space: nowrap; }
 .say.top .ago { font-size: var(--fs-4); margin-left: var(--sp-1); }
 .say .sub { display: block; font-size: var(--fs-4); line-height: var(--lh-ui); color: var(--muted); margin-top: var(--sp-1); letter-spacing: var(--tr-none); font-variation-settings: normal; }
 .say .sub .mono { font-size: var(--fs-3); }
@@ -512,8 +512,20 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 .view-bar { display: flex; align-items: center; gap: var(--sp-2) var(--sp-4); flex-wrap: wrap; min-height: var(--ctl-md); padding: var(--sp-3) 0; }
 .view-sum { margin: 0; color: var(--muted); font-size: var(--fs-4); line-height: var(--lh-ui); }
 .view-sum b { color: var(--text); font-weight: var(--fw-medium); }
-.view-foot { color: var(--faint); font-size: var(--fs-3); line-height: var(--lh-ui); max-width: 68ch; margin: var(--sp-5) 0 var(--sp-16); }
-.view-foot code { font: var(--fs-2) var(--mono); background: var(--code); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 var(--sp-1); }
+/* "How this works": the explanation a user reads once sits behind a ? that opens a small card. */
+.help { position: relative; margin-left: auto; flex: none; }
+.help > summary { list-style: none; display: grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-md); color: var(--faint); cursor: pointer; }
+.help > summary::-webkit-details-marker { display: none; }
+.help > summary:hover, .help[open] > summary { color: var(--text); background: var(--hover); }
+.help > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.help > summary svg { width: var(--icon); height: var(--icon); }
+.help > p { position: absolute; right: 0; top: calc(100% + var(--sp-1)); z-index: 6; width: 42ch; max-width: calc(100vw - var(--sp-8)); margin: 0; padding: var(--sp-3) var(--sp-4);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--e-2); color: var(--muted); font-size: var(--fs-3); font-weight: var(--fw-regular); line-height: var(--lh-ui); text-align: left; }
+.help > p code { font: var(--fs-2) var(--mono); background: var(--code); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 var(--sp-1); }
+.group-help { display: flex; justify-content: flex-end; margin: var(--sp-1) 0 var(--sp-2); }
+/* A file's mark: the neutral file glyph of the stroke set, small, beside its name. Language marks
+   (below) are for runs and processes only. */
+svg.i.fi { width: var(--icon-sm); height: var(--icon-sm); stroke-width: 2; color: var(--faint); vertical-align: -1px; margin-right: var(--sp-1); }
 .seg { display: flex; gap: var(--sp-1); }
 .vbtn { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--ctl-sm); padding: 0 var(--sp-3); border-radius: var(--r-full); color: var(--muted); font-size: var(--fs-4); font-weight: var(--fw-medium);
   transition: background-color var(--d-fast) var(--ease-std), color var(--d-fast) var(--ease-std); }
@@ -706,7 +718,7 @@ body.stale .run-head, body.stale ol.entries { opacity: .55; filter: saturate(.4)
 .exc-class { font: var(--fs-3) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .code { background: var(--code); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); font: var(--fs-3)/var(--lh-code) var(--mono); overflow-x: auto; white-space: pre; }
 .code .n { color: var(--num); }
-.kv { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-5); color: var(--muted); font-size: var(--fs-3); }
+.kv { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-5); color: var(--muted); font-size: var(--fs-3); overflow-wrap: anywhere; }
 .kv b { color: var(--text); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
 .note { display: flex; gap: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); background: var(--accent-soft); font-size: var(--fs-4); }
 .note svg { color: var(--accent); margin-top: var(--sp-0); }
@@ -722,6 +734,14 @@ td.more-rows { color: var(--muted); font-family: var(--sans); border-bottom: 0; 
 .frames .fn { color: var(--text); flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .frames .fpath { flex: 1 1 0; justify-content: flex-end; padding: var(--sp-1) 0; margin: calc(-1 * var(--sp-1)) 0; }
 .frames .vendor { color: var(--faint); }
+/* "N more" lists: the rest sits behind a + that opens in place. */
+details.more { margin-top: var(--sp-1); }
+details.more > summary { list-style: none; display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-3); cursor: pointer; padding: var(--sp-1) 0; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: "+"; width: var(--icon-sm); font: var(--fw-medium) var(--fs-3) var(--mono); color: var(--faint); }
+details.more[open] > summary::before { content: "−"; }
+details.more > summary:hover { color: var(--text); }
+.vendor-note { margin: var(--sp-1) 0 0; color: var(--faint); font-size: var(--fs-2); }
 .fline { flex: none; min-width: 5ch; margin-left: var(--sp-2); text-align: right; color: var(--faint); font-variant-numeric: tabular-nums; }
 .fpath, .origin-line .where { all: unset; display: inline-flex; min-width: 0; align-items: center; color: var(--muted); cursor: pointer; border-radius: var(--r-sm); white-space: nowrap; transition: color var(--d-fast) var(--ease-std); }
 .fpath .pbase { color: var(--text); }
@@ -1125,6 +1145,7 @@ ol.gal-list { margin: 0; }
   <symbol id="k-step" viewBox="0 0 24 24"><path d="M5 19v-6a5 5 0 0 1 5-5h9M15 4l4 4-4 4"/></symbol>
   <symbol id="k-perm" viewBox="0 0 24 24"><rect x="5.5" y="11" width="13" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 4l16 16M10.6 6.1Q11.3 6 12 6c5 0 8.5 4 9.5 6-.5 1-1.3 2.2-2.4 3.2M6.6 6.6C4.6 7.9 3.1 9.8 2.5 12c1 2 4.5 6 9.5 6 1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7M12 16.9v.1"/></symbol>
   <symbol id="i-jump" viewBox="0 0 24 24"><path d="M5 6v5a3 3 0 0 0 3 3h11M15 10l4 4-4 4"/></symbol>
   <symbol id="i-crack" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM12 4l-2 5 4 3-3 4 1 4"/></symbol>
@@ -1210,16 +1231,16 @@ ol.gal-list { margin: 0; }
   </section>
   <section class="view problems" id="problemsView" aria-label="Problems" hidden></section>
   <section class="view" id="fragile" aria-label="Code" hidden>
-    <div class="view-bar"><div class="seg" role="group" aria-label="Show"><button class="vbtn" data-frview="rank" aria-pressed="true">Fragile files</button><button class="vbtn" data-frview="map" aria-pressed="false">Code map</button></div></div>
+    <div class="view-bar"><div class="seg" role="group" aria-label="Show"><button class="vbtn" data-frview="rank" aria-pressed="true">Fragile files</button><button class="vbtn" data-frview="map" aria-pressed="false">Code map</button></div>
+      <details class="help"><summary aria-label="How this view works"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg></summary><p>Ranks the files by what failed at runtime, how often they change (git, 90 days), how many files use them and whether a test mentions them. The map shows every file as a tree; a file opens its imports and callers. Agents read the same with <code>glint_fragile</code> and <code>glint_callers</code>.</p></details></div>
     <div id="frBody"></div>
-    <p class="view-foot">Fragile files ranks this project's files by what failed when they ran, how often they change, how many files use them and whether a test mentions them. Code map shows every file of the repository as a tree with the fragile ones marked; open a file for what it imports, what imports it and who calls each function. Coding agents read the same with <code>glint_fragile</code> (<code>tree</code> for the map) and <code>glint_callers</code>; <code>glint fragile</code> prints the ranking.</p>
   </section>
   <section class="view" id="agents" aria-label="Agents" hidden>
     <div class="view-bar ag-ctl"><label>Show <span class="sel"><select id="agDays"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label>
       <label>in <span class="sel"><select id="agProj"><option value="">every project</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label>
-      <label>Read in time within <span class="sel"><select id="agWithin"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="30">30 min</option><option value="60">60 min</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label></div>
+      <label>Read in time within <span class="sel"><select id="agWithin"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="30">30 min</option><option value="60">60 min</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></label>
+      <details class="help"><summary aria-label="How this view works"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg></summary><p>Which coding agents connected, what they asked for, and how soon they read a failure. Kept on this machine as long as events are. <code>glint stats</code> prints the same.</p></details></div>
     <div id="agBody"></div>
-    <p class="view-foot">What coding agents did with Glint: which agents connected, what they asked for, and how soon they read a failure. Recorded on this machine only and kept as long as events. <code>glint stats</code> prints the same.</p>
   </section>
   <section class="view" id="settings" aria-label="Settings" hidden>
     <div class="view-bar"><p class="view-sum">Changes apply right away and are saved to <code id="setPath">~/.glint/config.toml</code>.</p><span class="sheet-saved" id="setSaved" aria-live="polite"></span></div>
@@ -1227,7 +1248,7 @@ ol.gal-list { margin: 0; }
     <p class="set-help" id="setLoading" role="status">Loading settings…</p>
     <section class="set-group">
       <h2>Editor</h2>
-      <div class="set-row"><label for="s-editor">Open files in</label><div class="set-ctl"><span class="sel"><select id="s-editor" data-key="editor"><option>Loading…</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></div><p class="set-help">Used when you click a file:line in an event.</p></div>
+      <div class="set-row"><label for="s-editor">Open files in</label><div class="set-ctl"><span class="sel"><select id="s-editor" data-key="editor"><option>Loading…</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></div></div>
     </section>
 
     <div id="setMac"></div>
@@ -1235,11 +1256,11 @@ ol.gal-list { margin: 0; }
     <section class="set-group">
       <h2>Stored events</h2>
       <p class="set-stat" id="setData">…</p>
-      <div class="set-row"><label for="s-keep_days">Keep events for</label><div class="set-ctl"><input type="number" id="s-keep_days" data-key="keep_days" min="0" max="3650" step="1"><span>days</span></div><p class="set-help">Older ones are deleted every 10 minutes. 0 keeps everything.</p></div>
-      <div class="set-row"><label for="s-max_events">Keep at most</label><div class="set-ctl"><input type="number" id="s-max_events" data-key="max_events" min="0" step="1000"><span>events</span></div><p class="set-help">The oldest go first. 0 means no limit. 100,000 events take a few hundred MB at most.</p></div>
-      <div class="set-row"><label for="s-max_db_bytes">Database size at most</label><div class="set-ctl"><input type="number" id="s-max_db_bytes" data-key="max_db_bytes" data-scale="1048576" min="0" step="50"><span>MB</span></div><p class="set-help">Checked every 10 seconds; the oldest events go first. 0 means no limit.</p></div>
-      <div class="set-row toggle"><label for="s-system_crashes"><b>Record crashes of system tools</b><span class="set-help">Homebrew, the system's own scripts and interpreter installations crash now and then on their own. Glint leaves those out; turn this on to record them too. A script of yours that fails inside the standard library is always recorded.</span></label><input type="checkbox" role="switch" id="s-system_crashes" data-key="system_crashes"></div>
-      <div class="set-actions"><button class="btn" data-act="data-prune">Clean up now</button><span class="set-help">Applies the limits above right away.</span></div>
+      <div class="set-row"><label for="s-keep_days">Keep events for</label><div class="set-ctl"><input type="number" id="s-keep_days" data-key="keep_days" min="0" max="3650" step="1"><span>days</span></div><p class="set-help">Deleted every 10 minutes. 0 keeps all.</p></div>
+      <div class="set-row"><label for="s-max_events">Keep at most</label><div class="set-ctl"><input type="number" id="s-max_events" data-key="max_events" min="0" step="1000"><span>events</span></div><p class="set-help">Oldest go first. 0 means no limit.</p></div>
+      <div class="set-row"><label for="s-max_db_bytes">Database size at most</label><div class="set-ctl"><input type="number" id="s-max_db_bytes" data-key="max_db_bytes" data-scale="1048576" min="0" step="50"><span>MB</span></div><p class="set-help">Checked every 10 seconds. 0 means no limit.</p></div>
+      <div class="set-row toggle"><label for="s-system_crashes"><b>Record crashes of system tools</b><span class="set-help">Leaves out crashes of system tools (Homebrew, the system's scripts, interpreter installs). Your own scripts are always recorded, even inside the standard library.</span></label><input type="checkbox" role="switch" id="s-system_crashes" data-key="system_crashes"></div>
+      <div class="set-actions"><button class="btn" data-act="data-prune">Clean up now</button></div>
       <div class="set-danger"><div><b>Delete all events</b><p class="set-help">Every event of every project. This cannot be undone.</p></div><button class="btn danger" data-act="data-clear">Delete all events…</button></div>
     </section>
 
@@ -1251,8 +1272,8 @@ ol.gal-list { margin: 0; }
 
     <section class="set-group">
       <h2>Secrets</h2>
-      <div class="set-row toggle"><label for="s-redact"><b>Hide secrets before storing</b><span class="set-help">Passwords, tokens, API keys, cookies and private keys in events are replaced with [redacted], so they never reach the database, this window or an agent. <button class="link" data-act="docs" data-hash="#d-secrets">What is caught</button></span></label><input type="checkbox" role="switch" id="s-redact" data-key="redact"></div>
-      <div class="set-row"><label for="s-redact_keys">Also secret</label><div class="set-ctl"><input id="s-redact_keys" data-key="redact_keys" data-list="," spellcheck="false" placeholder="ssn, pin"></div><p class="set-help">Key names, separated by commas. A key matches when its name ends with one, ignoring case, <code>_</code> and <code>-</code>.</p></div>
+      <div class="set-row toggle"><label for="s-redact"><b>Hide secrets before storing</b><span class="set-help">Passwords, tokens, API keys, cookies and private keys are stored as [redacted]. <button class="link" data-act="docs" data-hash="#d-secrets">What is caught</button></span></label><input type="checkbox" role="switch" id="s-redact" data-key="redact"></div>
+      <div class="set-row"><label for="s-redact_keys">Also secret</label><div class="set-ctl"><input id="s-redact_keys" data-key="redact_keys" data-list="," spellcheck="false" placeholder="ssn, pin"></div><p class="set-help">Comma-separated. A key matches when its name ends with one, ignoring case, <code>_</code> and <code>-</code>.</p></div>
       <div class="set-row"><label for="s-redact_patterns">Also hide text like</label><div class="set-ctl"><textarea id="s-redact_patterns" data-key="redact_patterns" data-list="\n" rows="2" spellcheck="false" placeholder="ACME-[0-9]{6}"></textarea></div><p class="set-help">Regular expressions, one per line. A group named <code>s</code>, as in <code>card (?P&lt;s&gt;\d+)</code>, hides only that part.</p></div>
       <div class="set-row"><label for="s-redact_allow">Never hide</label><div class="set-ctl"><input id="s-redact_allow" data-key="redact_allow" data-list="," spellcheck="false" placeholder="csrf_token"></div><p class="set-help">Key names shown as sent, with everything inside them.</p></div>
     </section>
@@ -1262,7 +1283,7 @@ ol.gal-list { margin: 0; }
       <p class="set-help">These take effect when glintd restarts: run <code>glint install --only service</code>.</p>
       <div class="set-row"><label for="s-addr">This window and the API</label><div class="set-ctl"><input id="s-addr" data-key="addr" spellcheck="false"></div></div>
       <div class="set-row"><label for="s-otlp_addr">OpenTelemetry receiver</label><div class="set-ctl"><input id="s-otlp_addr" data-key="otlp_addr" spellcheck="false"></div><p class="set-help"><code>off</code> to turn it off.</p></div>
-      <div class="set-row"><label for="s-remote_addr">Address for containers</label><div class="set-ctl"><input id="s-remote_addr" data-key="remote_addr" spellcheck="false"></div><p class="set-help">Docker on Linux: the bridge address, <code>172.17.0.1:23600</code>. Takes events only. <code>off</code> to turn it off.</p></div>
+      <div class="set-row"><label for="s-remote_addr">Address for containers</label><div class="set-ctl"><input id="s-remote_addr" data-key="remote_addr" spellcheck="false"></div><p class="set-help">Docker on Linux: <code>172.17.0.1:23600</code>. Takes events only.</p></div>
       <div class="set-row"><label for="s-db">Database file</label><div class="set-ctl"><input id="s-db" data-key="db" spellcheck="false"></div></div>
     </section>
     </div>
@@ -1817,7 +1838,7 @@ function pathParts(file, line, e) {
   else { const parts = p.split(/[\\/]/).filter(Boolean); if (parts.length > 4) p = "…/" + parts.slice(-4).join("/"); }
   const i = p.search(/[^\\/]*$/);
   // U+200E keeps the folder's slashes in place inside its right-to-left box (which cuts its left end).
-  return `${i ? `<span class="pdir">‎${esc(p.slice(0, i))}‎</span>` : ""}<span class="pbase">${mark(fileMark(p))}${esc(p.slice(i))}${line ? ":" + line : ""}</span>`;
+  return `${i ? `<span class="pdir">‎${esc(p.slice(0, i))}‎</span>` : ""}<span class="pbase">${fileIcon()}${esc(p.slice(i))}${line ? ":" + line : ""}</span>`;
 }
 
 /* ---------------- language, framework and file marks ---------------- */
@@ -1827,6 +1848,10 @@ function mark(key, label) {
   if (!key || !MARKS.has(key)) return "";
   return `<svg class="ti"${label ? ` role="img" aria-label="${esc(label)}"` : ` aria-hidden="true"`}><use href="#t-${key}"/></svg>`;
 }
+/* Every file, in every place code is shown: the neutral file glyph (a brand mark does not survive 12 px). */
+const fileIcon = () => `<svg class="i fi" aria-hidden="true"><use href="#i-file"/></svg>`;
+/* A "how this works" disclosure: a ? that opens a short card, so the text is read once, on demand. */
+const helpNote = (text, label = "How this works") => `<details class="help"><summary aria-label="${label}"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg></summary><p>${text}</p></details>`;
 /* The language tabs of the docs and the first-run screen. */
 const TAB_MARKS = { php: "php", python: "python", node: "node", browser: "chrome", go: "go", rust: "rust", ruby: "ruby", java: "java", dotnet: "dotnet", otel: "opentelemetry" };
 const FILE_MARKS = { php: "php", py: "python", js: "javascript", mjs: "javascript", cjs: "javascript", jsx: "react", ts: "typescript", tsx: "react", mts: "typescript",
@@ -2283,7 +2308,10 @@ function frameList(frames, e) {
     const where = (f.file ? pathParts(f.file, null, e) : "?") + `<span class="fline">${esc(at)}</span>`;
     return `<li><span class="fn">${esc((f.class ? f.class + "::" : "") + (f.fn || "{main}"))}</span>${isAbs(f.file) ? openBtn(e, i, where, "fpath") : `<span class="fpath">${where}</span>`}</li>`;
   };
-  return `<ol class="frames">${(app.length ? app : frames).slice(0, 40).map(li).join("")}${app.length && vendor ? `<li class="vendor"><span>+ ${vendor} vendor frame${vendor > 1 ? "s" : ""}</span></li>` : ""}</ol>`;
+  // The first frames are the story; the rest of the stack opens on demand.
+  const shown = (app.length ? app : frames).slice(0, 40), head = shown.slice(0, 5), rest = shown.slice(5);
+  const more = rest.length ? `<details class="more"><summary>${rest.length} more frame${rest.length > 1 ? "s" : ""}</summary><ol class="frames">${rest.map(li).join("")}</ol></details>` : "";
+  return `<ol class="frames">${head.map(li).join("")}</ol>${more}${app.length && vendor ? `<p class="vendor-note">+ ${vendor} vendor frame${vendor > 1 ? "s" : ""}</p>` : ""}`;
 }
 /* The code around a line, read by glintd from the file the event names (GET /v1/source). */
 S.src = new Map();
@@ -2935,7 +2963,7 @@ async function installUpdate() {
   try { await invoke("install_update"); } catch (e) { S.upd = { state: "error", error: String(e?.message || e) }; redrawUpdate(); }
 }
 function probRow(p, expected = false) {
-  const at = p.file ? `<span class="mono">${esc(base(p.file))}${p.line ? ":" + p.line : ""}</span> · ` : "";
+  const at = p.file ? `<span class="mono">${fileIcon()}${esc(base(p.file))}${p.line ? ":" + p.line : ""}</span> · ` : "";
   const times = `<span class="cnt">${p.count === 1 ? "once" : p.count.toLocaleString() + " times"}</span>${p.runs > 1 ? ` in ${p.runs.toLocaleString()} runs` : ""}`;
   const old = Date.now() - Date.parse(p.last) > 864e5;
   return `<li class="prob${old ? " old" : ""}">${icon(expected ? "check" : "x")}<div><span class="t">${p.new ? `<span class="tag-new">new</span>` : ""}${esc(p.title)}</span><span class="m">${at}${times} · seen ${agoSpan(p.last)}${p.count > 1 ? ` · first ${agoSpan(p.first)}` : ""}${p.system ? " · a system tool" : ""}</span></div>`
@@ -2949,7 +2977,7 @@ function probGroup(name, rows, n, summary, foot, row = p => probRow(p, name === 
   if (!n) return "";
   const nNew = rows.filter(p => p.new).length;
   return `<details class="prob-group" data-group="${name}"${S.groupOpen[name] ? " open" : ""}><summary>${icon("down")}<span>${summary}</span>${nNew ? `<span class="tag-new">${nNew} new</span>` : ""}</summary>`
-    + `<ol>${rows.map(row).join("")}</ol><p class="view-foot">${foot}</p></details>`;
+    + `<ol>${rows.map(row).join("")}</ol><div class="group-help">${helpNote(foot, "How this group works")}</div></details>`;
 }
 function drawProblems() {
   const all = S.problems || [], list = all.filter(p => !p.handled), handled = all.filter(p => p.handled), el = $("problemsView");
@@ -2958,18 +2986,17 @@ function drawProblems() {
   const key = JSON.stringify([S.project, all.map(p => [p.signature, p.count, p.last, p.handled]), exp.map(p => [p.signature, p.count, p.new]), S.groupOpen, fnd.map(f => [f.kind, f.title, f.last])]);
   if (key === probKey && el.children.length) return;
   probKey = key;
-  const sum = `<div class="view-bar"><p class="view-sum">${list.length ? `<b>${plural(list.length, "problem")}</b> in ${esc(S.project)}` : `No problems in ${esc(S.project)}`} · last 7 days</p></div>`;
+  const sum = `<div class="view-bar"><p class="view-sum">${list.length ? `<b>${plural(list.length, "problem")}</b> in ${esc(S.project)}` : `No problems in ${esc(S.project)}`} · last 7 days</p>${helpNote("One exception at one line of your code is one problem, whatever its values. Failures of agents' own tools are not counted. Inline code (<code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is listed under Elsewhere.", "How problems are grouped")}</div>`;
   const FIND = { n_plus_one: "N+1 queries", slow_sql: "Slow SQL", slower: "Slower than usual", flaky: "Flaky" };
   const fRow = f => `<li class="prob">${icon("finding")}<div><span class="t">${esc(f.title)}</span><span class="m">${FIND[f.kind] || esc(f.kind)} · ${esc(f.detail)} · seen ${agoSpan(f.last)}</span></div>`
     + (f.id ? `<span class="acts"><button class="link" data-act="prob-open" data-id="${esc(f.id)}" aria-label="Open: ${esc(clip(f.title, 80))}">Open</button></span>` : "") + `</li>`;
   const groups = probGroup("handled", handled, handled.length, `${plural(handled.length, "handled error")}`,
-      "Errors a program caught and logged, so it did not crash. They are failures like any other, grouped here, and stay out of the status line.")
+      "Errors a program caught and logged, so it did not crash. Grouped here; they stay out of the status line.")
     + probGroup("expected", exp, exp.length, `${exp.length.toLocaleString()} expected in tests`,
-      "Recorded while a test command passed: a mock answering an error, a stub that throws on purpose. They stay out of the status line and the list above. New: no earlier passing run had it, so look once; the test may be checking the wrong thing.")
+      "Recorded while a test command passed: a mock answering an error, a stub that throws on purpose. New means no earlier passing run had it; the test may be checking the wrong thing.")
     + probGroup("findings", fnd, fnd.length, plural(fnd.length, "finding"),
-      "Nothing failed, but worth a look. From what Glint already recorded in the last 7 days: the same query run once per row (N+1), a statement or a run much slower than its usual time, and a test or request that both passed and failed with no code change in between. Thresholds are cautious on purpose; these never reach the status line.", fRow);
-  el.innerHTML = sum + (list.length ? `<ol>${list.map(p => probRow(p)).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`) + groups
-    + `<p class="view-foot">Failures with the same signature are one problem: an exception's class and the line of your code it came from, or a message with its numbers left out, and where it was reported. Agents' own tool errors are not counted, and inline code run here (a heredoc, <code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is under Elsewhere, in inline code.</p>`;
+      "Nothing failed, but worth a look: a query run once per row (N+1), a statement or run much slower than usual, a test that both passed and failed with no code change. Thresholds are cautious; these never reach the status line.", fRow);
+  el.innerHTML = sum + (list.length ? `<ol>${list.map(p => probRow(p)).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`) + groups;
 }
 
 /* ---------------- the list ---------------- */
@@ -4075,10 +4102,10 @@ let frSeq = 0;
 const openFragile = (view) => { if (view) frView = view; if (here() === "code") { drawFragile(); syncHash(); } else goSection("code"); };
 function frPath(p) {
   const i = p.lastIndexOf("/") + 1;
-  return `${i ? `<span class="pdir">${esc(p.slice(0, i))}</span>` : ""}${mark(fileMark(p))}${esc(p.slice(i))}`;
+  return `${i ? `<span class="pdir">${esc(p.slice(0, i))}</span>` : ""}${fileIcon()}${esc(p.slice(i))}`;
 }
 function frFns(fns) {
-  const l = (fns || []).slice(0, 4).map(f => `${esc(f.name)}${f.line ? ":" + f.line : ""} ${[f.failures ? `<b>failed ${f.failures === 1 ? "once" : f.failures + "×"}</b>` : "", f.tested === false ? "no test" : ""].filter(Boolean).join(", ")}`);
+  const l = (fns || []).slice(0, 2).map(f => `${esc(f.name)}${f.line ? ":" + f.line : ""} ${[f.failures ? `<b>failed ${f.failures === 1 ? "once" : f.failures + "×"}</b>` : "", f.tested === false ? "no test" : ""].filter(Boolean).join(", ")}`);
   return l.length ? `<div class="fr-fns">${l.join(" · ")}</div>` : "";
 }
 function frRow(s, max) {
@@ -4093,10 +4120,12 @@ function frRow(s, max) {
 function frHtml(r) {
   const failing = r.spots.some(s => s.broke_here), cls = r.pending ? "wait" : failing ? "fail" : "";
   const meta = r.root
-    ? [r.pending ? "indexing the checkout" : `${r.files.toLocaleString("en-US")} files in ${r.root}`, r.pending ? "" : r.git ? "git churn of 90 days" : "no git history", r.truncated ? "file limit reached" : "", r.indexed_at && !r.pending ? `indexed ${rel(r.indexed_at)}` : "", r.stale ? "last saved index, checking the files" : ""].filter(Boolean).join(" · ")
+    ? [r.pending ? "indexing the checkout" : `${r.files.toLocaleString("en-US")} files in ${r.root}`, r.pending || r.git ? "" : "no git history", r.truncated ? "file limit reached" : "", r.indexed_at && !r.pending ? `indexed ${rel(r.indexed_at)}` : "", r.stale ? "last saved index, checking the files" : ""].filter(Boolean).join(" · ")
     : `No checkout on this machine (${r.root_from}): runtime failures only.`;
   const max = Math.max(1, ...r.spots.map(s => s.score));
-  const rows = r.spots.length ? `<section class="set-group"><ol class="fr-rows">${r.spots.map(s => frRow(s, max)).join("")}</ol>${r.more ? `<p class="fr-more">${plural(r.more, "more file")} below these.</p>` : ""}</section>`
+  // The top eight files are the answer; the rest of the ranking opens in place.
+  const top = r.spots.slice(0, 8), below = r.spots.slice(8);
+  const rows = r.spots.length ? `<section class="set-group"><ol class="fr-rows">${top.map(s => frRow(s, max)).join("")}</ol>${below.length ? `<details class="more"><summary>${plural(below.length, "more file")}</summary><ol class="fr-rows">${below.map(s => frRow(s, max)).join("")}</ol></details>` : ""}${r.more ? `<p class="fr-more">${plural(r.more, "more file")} below these.</p>` : ""}</section>`
     : `<section class="set-group ag-empty"><p>No file stands out: nothing failed here and nothing changes often without a test.</p></section>`;
   return `<p class="fr-answer ${cls}">${r.pending ? '<span class="spin glyph"></span>' : icon(failing ? "x" : "check")}<span>${esc(r.headline)}</span></p><p class="fr-meta">${esc(meta)}</p>${rows}`;
 }
@@ -4620,7 +4649,7 @@ function gallery() {
       ${cell("section bar · Problems current", secBar("problems"))}
       ${cell("section bar · hover, focus", secBar("runs", "", "code:is-hover") + secBar("runs", "", "agents:is-focus"))}
       ${cell("section bar · Settings page, back to Runs", secBar("runs", "Settings"))}
-      ${cell("view frame · bar, body, foot", `<section class="problems" aria-label="Problems, sample"><div class="view-bar"><p class="view-sum"><b>2 problems</b> in shop-api · last 7 days</p></div><ol>${galProblems.map(probRow).join("")}</ol><p class="view-foot">Failures with the same signature are one problem. Inline code run here is under Elsewhere.</p></section>`)}
+      ${cell("view frame · bar, body, help", `<section class="problems" aria-label="Problems, sample"><div class="view-bar"><p class="view-sum"><b>2 problems</b> in shop-api · last 7 days</p>${helpNote("One exception at one line of your code is one problem. Inline code is listed under Elsewhere.", "How problems are grouped")}</div><ol>${galProblems.map(probRow).join("")}</ol></section>`)}
       ${cell("view bar · segmented (Code)", `<div class="view-bar"><div class="seg" role="group" aria-label="Show, sample"><button class="vbtn" aria-pressed="true">Fragile files</button><button class="vbtn" aria-pressed="false">Code map</button></div></div>`)}
     </div>`);
   const menus = sec("menus", "Menus, palette, dialog, toast", "Popovers lift off the page with the second shadow step; the palette and dialogs with the third.",
@@ -4647,7 +4676,7 @@ function gallery() {
     `<section class="set-group" aria-label="Stored events sample"><h3>Stored events <span class="set-badge">after a restart</span></h3><p class="set-stat">412 events in 9 runs, 1.2 MB</p>
       <div class="set-row"><label for="galKeep">Keep events for</label><div class="set-ctl"><input type="number" id="galKeep" value="7"><span>days</span></div><p class="set-help">Older ones are deleted every 10 minutes.</p></div>
       <div class="set-row toggle"><label for="galRed"><b>Hide secrets before storing</b><span class="set-help">Passwords and tokens become [redacted].</span></label><input type="checkbox" role="switch" id="galRed" checked></div>
-      <div class="set-actions"><button class="btn" aria-busy="true">Clean up now</button><span class="set-help">Applies the limits above right away.</span></div>
+      <div class="set-actions"><button class="btn" aria-busy="true">Clean up now</button></div>
       <div class="set-danger"><div><b>Delete all events</b><p class="set-help">Every event of every project.</p></div><button class="btn danger">Delete all events…</button></div></section>
     <details class="ob-card" open><summary><h2>Send a first event</h2><span class="ob-hint">from a terminal</span>${ico("i-down")}</summary><p class="ob-muted">Paste this in a terminal; the event shows up here at once.</p>
       <div class="ob-code">curl -s localhost:23600/v1/events -d '{"kind":"core.log"}'<button class="cc" aria-label="Copy">${ico("i-copy")}</button></div>
