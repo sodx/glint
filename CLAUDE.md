@@ -88,7 +88,7 @@ sdks/js/src/index.js: the frame's source line forwards its args, or `GLINT_ORIGI
 callers in `origin.stack`.
 
 Test runs and handled errors with no project edits (`docs/capture.md`): pytest, unittest
-(`sdks/python/glint/_tests.py`), jest, vitest, mocha, `node --test` (`sdks/js/src/tests.js`) and
+(`sdks/python/glint/_tests.py`), jest, vitest, mocha, `node --test`, Playwright Test (`sdks/js/src/tests.js`; Cypress opt-in through `cypressEvents`) and
 PHPUnit 10+ (`sdks/php/src/PHPUnit.php`) send each failing test as `core.exception` labelled
 `test failed` with `payload.test`, and one root `core.measure` summary that names the run (run kind
 `test`); runners share their run through `GLINT_RUN`. `glint run` also groups a test command's run and

@@ -714,6 +714,17 @@ def nodetest_check(c: Checker) -> Result:
     return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
 
 
+def playwright_check(c: Checker) -> Result:
+    dest = npm_app(c, "playwright")
+    if dest is None:
+        return "skip", [], "node or npm missing" if not (shutil.which("node") and shutil.which("npm")) else "`npm install` failed (see npm.log)"
+    evs = run_tests(c, "check-playwright", [os.path.join(dest, "node_modules/.bin/playwright"), "test"], dest, "playwright")
+    checks = test_checks(evs, "playwright", "cart.spec.js", 1, 1, "total is wrong")
+    flaky = [e for e in evs if e["kind"] == "core.measure" and isinstance(e["payload"].get("test"), dict)]
+    checks.append((bool(flaky) and flaky[-1]["payload"]["test"].get("flaky") == 1, "the test that passes on its retry is flaky, not failed"))
+    return "pass" if all(ok for ok, _ in checks) else "fail", checks, ""
+
+
 def phpunit_check(c: Checker) -> Result:
     if not (shutil.which("php") and shutil.which("composer")):
         return "skip", [], "php or composer missing"
@@ -744,6 +755,7 @@ FRAMEWORKS: Dict[str, Callable[[Checker], Result]] = {
     "vitest": vitest_check,
     "mocha": mocha_check,
     "nodetest": nodetest_check,
+    "playwright": playwright_check,
     "phpunit": phpunit_check,
 }
 

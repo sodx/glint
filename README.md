@@ -69,7 +69,7 @@ answer = glint.pause("check the discount before charging")         # waits until
 
 - `glint()` in every PHP, Python and Node program without an import, and uncaught errors with the
   failing frame's values, with no code at all. [More](docs/capture.md)
-- Failing tests from pytest, unittest, jest, vitest, mocha, `node --test` and PHPUnit, with the
+- Failing tests from pytest, unittest, jest, vitest, mocha, `node --test`, Playwright Test, Cypress (opt-in) and PHPUnit, with the
   line, expected and actual. Errors your app catches and logs show up marked handled, and
   `glint tail` follows an app's own log file. `glint run` on a test command that passed exits 0
   and calls the failures the tests caused on purpose expected in tests. [More](docs/capture.md)
