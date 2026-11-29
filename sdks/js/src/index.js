@@ -9,7 +9,7 @@
 import { encode, typeName } from "./encode.js";
 import { attachVars } from "./locals.js";
 
-export const VERSION = "0.2.6";
+export const VERSION = "0.2.7";
 const SDK = `glint-js/${VERSION}`;
 const DEFAULT_URL = "http://127.0.0.1:23600";
 // Inside a container 127.0.0.1 is the container itself; Docker Desktop (and `host-gateway` on
