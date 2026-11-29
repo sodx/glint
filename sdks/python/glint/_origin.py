@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from . import _config
 
-SDK = "glint-python/0.2.7"
+SDK = "glint-python/0.2.8"
 
 _PKG_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
 _STDLIB = tuple({p for p in (sysconfig.get_paths().get("stdlib"), sysconfig.get_paths().get("platstdlib")) if p})
