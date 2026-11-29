@@ -138,7 +138,7 @@ pub fn definitions() -> Value {
             "description": "Call this to see what keeps failing in this project, including errors logged through Python logging, Laravel's Log or console.error: failures grouped by signature, one line each with how many times, in how many runs, where, and the newest id (pass it to glint_events id=).",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
-                "kind": { "type": "string", "enum": ["failures", "findings"], "default": "failures", "description": "findings: N+1 queries, slow SQL, slower runs, flaky tests (nothing failed)." },
+                "kind": { "type": "string", "enum": ["failures", "findings"], "description": "findings: N+1, slow SQL, slower runs, flaky." },
                 "days": { "type": "integer", "minimum": 0, "default": 7, "description": "0: all kept." },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
             }},
@@ -160,12 +160,12 @@ pub fn definitions() -> Value {
         {
             "name": "glint_runs",
             "title": "Recent runs",
-            "description": "Call this to find a program run (a request, job, script, test or browser page) and its failure count, newest first; pass its run name to glint_events run=. With diff=<run>: what a failed run did differently from the last passing run of the same request, test or script (values, SQL rows and bindings, HTTP status, logs, timings).",
+            "description": "Call this to find a program run (a request, job, script, test or browser page) and its failure count, newest first; pass its run name to glint_events run=. With diff=<run>: how it differs from its last passing run.",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 15 },
-                "diff": { "type": "string", "description": "A run to compare with its last passing run." },
-                "base": { "type": "string", "description": "With diff: compare with this run instead." }
+                "diff": { "type": "string", "description": "A failed run." },
+                "base": { "type": "string", "description": "Other side." }
             }},
             "annotations": { "readOnlyHint": true }
         },

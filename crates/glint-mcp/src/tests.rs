@@ -467,3 +467,30 @@ fn instructions_are_a_short_contract() {
         assert!(text.contains(part), "missing {part}");
     }
 }
+
+#[tokio::test]
+async fn a_failed_run_is_compared_with_its_last_passing_run() {
+    let (s, hub) = server().await;
+    let run = |id: &str, t: &str, rows: u32, code: &str, fail: bool| {
+        let mut v = vec![
+            json!({"run": id, "project": "shop", "ts": format!("2026-11-29T10:{t}:00Z"), "kind": "sql.query", "payload": {"sql": "SELECT * FROM coupons WHERE code = ?", "bindings": [code], "rows": rows}}),
+        ];
+        if fail {
+            v.push(json!({"run": id, "project": "shop", "ts": format!("2026-11-29T10:{t}:01Z"), "kind": "core.exception", "meta": {"level": "error"}, "payload": {"class": "KeyError", "message": "'total'", "frames": []}}));
+        }
+        v.push(json!({"run": id, "project": "shop", "ts": format!("2026-11-29T10:{t}:02Z"), "kind": "core.measure", "payload": {"name": "POST /checkout/7", "duration_ms": 20}}));
+        serde_json::to_string(&v).unwrap()
+    };
+    put(&hub, &run("good", "00", 1, "summer", false)).await;
+    put(&hub, &run("bad", "05", 0, "SUMMER", true)).await;
+    let (text, err) = call(&s, "glint_runs", json!({"project": "shop", "diff": "bad"})).await;
+    assert!(!err);
+    assert!(text.starts_with("run bad (1 error, 10:05:00) vs the last passing run good (10:00:00), same request POST /checkout/:id\n"), "{text}");
+    assert!(text.contains("sql SELECT * FROM coupons WHERE code = ?: 0 rows with [\"SUMMER\"], was 1 row with [\"summer\"]"), "{text}");
+    let (last, _) = call(&s, "glint_last_error", json!({"project": "shop", "context": 0})).await;
+    assert!(last.contains("differs from the last passing run (good): sql SELECT"), "{last}");
+    let (none, _) = call(&s, "glint_runs", json!({"project": "shop", "diff": "nope"})).await;
+    assert_eq!(none, "No run nope (glint_runs lists them).");
+    let (f, _) = call(&s, "glint_problems", json!({"project": "shop", "kind": "findings"})).await;
+    assert!(f.contains("No findings in the last 7 days"), "{f}");
+}
