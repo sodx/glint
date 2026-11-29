@@ -524,6 +524,37 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 .tests-note li { display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-1) 0; font-size: var(--fs-4); color: var(--text); }
 .tests-note li .m { color: var(--muted); font-size: var(--fs-3); }
 .tests-note li .link { margin-left: auto; }
+/* Compare with the last passing run: what this run did differently, two columns, calm. */
+.run-diff { margin: 0 0 var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.run-diff[hidden] { display: none; }
+.diff-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); font-size: var(--fs-4); color: var(--text); }
+.diff-head .t { font-weight: var(--fw-medium); }
+.diff-head .m { color: var(--muted); font-size: var(--fs-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff-head .m .mono { font-family: var(--mono); font-size: var(--fs-2); }
+.diff-head .icon-btn { margin-left: auto; }
+.diff-grid { display: grid; grid-template-columns: auto minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--sp-3); margin-top: var(--sp-2); font-size: var(--fs-3); }
+.dg-row { display: contents; }
+.dg-row > * { padding: var(--sp-1) 0; border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; line-height: var(--lh-ui); }
+.dg-row.head > * { border-top: 0; color: var(--faint); font-size: var(--fs-1); letter-spacing: var(--tr-caps); text-transform: uppercase; padding-top: 0; }
+.dg-area { color: var(--faint); white-space: nowrap; }
+.dg-what { font-family: var(--mono); font-size: var(--fs-2); color: var(--text); text-align: left; background: none; border: 0; padding-left: 0; padding-right: 0; cursor: pointer; border-radius: var(--r-sm); }
+.dg-what:hover { text-decoration: underline; text-decoration-color: var(--line-strong); }
+.dg-what:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.dg-v { font-family: var(--mono); font-size: var(--fs-2); color: var(--text); }
+.dg-v.base { color: var(--muted); }
+.dg-none { font-family: var(--sans); font-size: var(--fs-2); color: var(--faint); font-style: italic; }
+.dg-foot { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-3); line-height: var(--lh-ui); }
+.dg-foot .mono { font-family: var(--mono); font-size: var(--fs-2); color: var(--text); }
+.run-diff .none { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-3); }
+@media (max-width: 640px) {
+  .diff-grid { grid-template-columns: auto minmax(0, 1fr); }
+  .dg-row.head { display: none; }
+  .dg-v { grid-column: 2; border-top: 0 !important; padding-top: 0 !important; }
+  .dg-v::before { content: "now "; color: var(--faint); font-family: var(--sans); }
+  .dg-v.base::before { content: "was "; }
+}
+.findings .prob .glyph { color: var(--faint); }
+.findings .prob .t { font-family: var(--mono); font-size: var(--fs-3); font-weight: var(--fw-regular); }
 .entry .exp { color: var(--muted); font-size: var(--fs-2); }
 .prob { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: start; padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); }
 .prob .glyph { color: var(--red); margin-top: var(--sp-0); }
@@ -533,6 +564,8 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 .prob .m .mono { font-family: var(--mono); font-size: var(--fs-2); color: var(--text); }
 .prob .cnt { color: var(--text); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
 .prob .btn { height: var(--ctl-sm); font-size: var(--fs-3); }
+.prob .acts { display: flex; align-items: center; gap: var(--sp-1); }
+.prob .acts .link { font-size: var(--fs-3); color: var(--muted); }
 .problems .none { color: var(--muted); font-size: var(--fs-4); line-height: var(--lh-ui); padding: var(--sp-4) 0 0; margin: 0; }
 .ag-ses + .ag-ses { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
 .ag-ses .faint { color: var(--muted); font-size: var(--fs-3); }
@@ -1074,6 +1107,8 @@ ol.gal-list { margin: 0; }
   <symbol id="i-jump" viewBox="0 0 24 24"><path d="M5 6v5a3 3 0 0 0 3 3h11M15 10l4 4-4 4"/></symbol>
   <symbol id="i-crack" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM12 4l-2 5 4 3-3 4 1 4"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3" stroke-linecap="round"/></symbol>
+  <symbol id="i-compare" viewBox="0 0 24 24"><path d="M6 8h12l-3-3M18 16H6l3 3"/></symbol>
+  <symbol id="i-finding" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M17 7l-2 2M9 15l-2 2"/></symbol>
   <!-- tech:start (ui/tech_icons.py, Simple Icons 13.21.0 (CC0 1.0, https://simpleicons.org). The marks are trademarks of their owners, used only to name what Glint works with.) -->
   <symbol id="t-chrome" viewBox="0 0 24 24"><path d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364zM12 16.364a4.364 4.364 0 1 1 0-8.728 4.364 4.364 0 0 1 0 8.728Z"/></symbol>
@@ -1146,6 +1181,7 @@ ol.gal-list { margin: 0; }
     <div class="menu runs" id="runMenu" role="menu" aria-label="Runs"></div>
   </div>
   <div class="tests-note" id="testNote" role="note" aria-label="Expected in tests" hidden></div>
+  <div class="run-diff" id="runDiff" role="region" aria-label="Compared with the last passing run" hidden></div>
   <p class="cap" id="cap" role="status" hidden></p>
   <ol class="entries" id="entries" aria-label="Events in this run"></ol>
   </section>
@@ -1219,7 +1255,7 @@ ol.gal-list { margin: 0; }
 <section class="view docs" id="docs" aria-label="Docs" hidden>
   <div class="docs-shell">
     <nav class="docs-nav" aria-label="Documentation">
-      <a href="#d-start">Start</a><a href="#d-api">Methods</a><a href="#d-nocode">With no code</a><a href="#d-tests">Tests and logged errors</a><a href="#d-wp">WordPress</a><a href="#d-docker">Docker and remote</a><a href="#d-laravel">Laravel</a><a href="#d-django">Django</a><a href="#d-flask">Flask and FastAPI</a><a href="#d-express">Express</a><a href="#d-next">Next.js</a><a href="#d-vite">Vite</a><a href="#d-electron">Electron</a><a href="#d-rn">React Native</a><a href="#d-otel">OpenTelemetry</a><a href="#d-tree">Call tree</a><a href="#d-expect">glint expect</a><a href="#d-agents">Coding agents</a><a href="#d-cli">Command line</a><a href="#d-app">This window</a><a href="#d-config">Settings and data</a><a href="#d-secrets">Secrets</a><a href="#d-langs">Other languages</a><a href="#d-help">When something is off</a>
+      <a href="#d-start">Start</a><a href="#d-api">Methods</a><a href="#d-nocode">With no code</a><a href="#d-tests">Tests and logged errors</a><a href="#d-wp">WordPress</a><a href="#d-docker">Docker and remote</a><a href="#d-laravel">Laravel</a><a href="#d-django">Django</a><a href="#d-flask">Flask and FastAPI</a><a href="#d-express">Express</a><a href="#d-next">Next.js</a><a href="#d-vite">Vite</a><a href="#d-electron">Electron</a><a href="#d-rn">React Native</a><a href="#d-otel">OpenTelemetry</a><a href="#d-tree">Call tree</a><a href="#d-diff">Compare and findings</a><a href="#d-expect">glint expect</a><a href="#d-agents">Coding agents</a><a href="#d-cli">Command line</a><a href="#d-app">This window</a><a href="#d-config">Settings and data</a><a href="#d-secrets">Secrets</a><a href="#d-langs">Other languages</a><a href="#d-help">When something is off</a>
     </nav>
     <article class="docs-body"><section id="d-start">
 <h1>Glint shows what your programs did</h1>
@@ -1521,6 +1557,18 @@ export OTEL_SERVICE_NAME=shop</code><button class="cc" data-cc aria-label="Copy"
     $order = Glint\Glint::measure(&#x27;load order&#x27;, fn () =&gt; Order::find($id)); // its SQL nests here
     glint($order)-&gt;label(&#x27;order&#x27;);
 });</code></pre>
+</section><section id="d-diff">
+<h2>Compare with the last good run</h2>
+<p>A failed run has <b>Compare with last good run</b> in its run head, and each problem has <b>Compare</b>. Glint finds the newest run of the same thing that passed in this project and lists what differed, most telling first: values sent with <code>glint()</code> (by label and line), SQL statements with their bindings, row counts and errors, outgoing HTTP calls and their status, log lines seen in only one of the two, timings that changed three times or more, and the values the failing frame held. Steps the passing run took after the failed one stopped are counted, not listed.</p>
+<table class="ref">
+<tr><td>request</td><td>same method and route; ids in the path are blanked (<code>/orders/771</code> and <code>/orders/9</code> are one route), the query string is left out</td></tr>
+<tr><td>test run</td><td>same runner; a run with the same number of tests comes first</td></tr>
+<tr><td>job, script</td><td>same calling file and name, numbers and quoted values blanked</td></tr>
+<tr><td>browser page</td><td>same URL without the query, ids in the path blanked</td></tr>
+</table>
+<p>When no earlier run passed, Glint uses the first passing run after the failed one and says so. Agents ask with <code>glint_runs diff=&lt;run&gt;</code>; the API is <code>GET /v1/runs/diff?run=&lt;id&gt;</code>.</p>
+<h3>Findings</h3>
+<p>At the end of Problems, folded, <b>findings</b> are things worth a look although nothing failed, from the last 7 days: the same <code>SELECT</code> run 10 times or more in one run with different values (N+1), a statement at least 5 times slower than its usual time and over 250 ms, a request or test run at least 3 times slower than its recent median and 500 ms longer, and a test or request that went from passing to failing and back twice with no code change in between. Thresholds are cautious, and findings never reach the status line. Agents ask with <code>glint_problems kind=findings</code>; the API is <code>GET /v1/findings?project=&lt;name&gt;</code>.</p>
 </section><section id="d-expect">
 <h2>Checks with glint expect</h2>
 <p>Markers you placed with <code>glint()</code> become a test. <code>glint expect</code> waits until events match each expectation, in order, and fails as soon as a program errors. It prints which event satisfied each line.</p>
@@ -1550,8 +1598,8 @@ export OTEL_SERVICE_NAME=shop</code><button class="cc" data-cc aria-label="Copy"
 <p>The tools read the project the agent works in, and every answer starts with the project it covers. <code>glint mcp</code> (Codex) sends its folder's project; Claude Code, VS Code and Cursor report their workspace folder when Glint asks. For another client, add <code>?project=shop</code> to the server's URL or pass <code>project</code> to a tool. When Glint cannot tell and several projects have events, the answer lists them instead of mixing them; <code>project="*"</code> reads all.</p>
 <table class="ref">
 <tr><td><code>glint_last_error</code></td><td>the newest failure of a program with its stack and values, and how often that problem happened</td></tr>
-<tr><td><code>glint_problems</code></td><td>failures grouped by signature: what keeps failing, how often, in how many runs</td></tr>
-<tr><td><code>glint_events</code>, <code>glint_runs</code></td><td>filter events, or read one in full with <code>id</code>; list recent program runs with their kind</td></tr>
+<tr><td><code>glint_problems</code></td><td>failures grouped by signature: what keeps failing, how often, in how many runs; with <code>kind=findings</code>, N+1 queries, slow SQL, slower runs and flaky tests</td></tr>
+<tr><td><code>glint_events</code>, <code>glint_runs</code></td><td>filter events, or read one in full with <code>id</code>; list recent program runs with their kind; with <code>diff</code>, compare a failed run with the last passing run of the same thing</td></tr>
 <tr><td><code>glint_wait_for</code></td><td>the matching event of the last 10 seconds, or the next one to arrive after an edit; with <code>expect</code>, check that markers arrived with the right values and nothing failed</td></tr>
 <tr><td><code>glint_callers</code></td><td>who calls a function and what it calls, with the failures seen in each</td></tr>
 <tr><td><code>glint_fragile</code></td><td>the project's files most likely to break next, and why; with <code>tree</code>, the folder tree with them marked</td></tr>
@@ -1689,7 +1737,7 @@ const S = {
   fail: null, fails: [], seen: null, ack: new Set(store.get("ack", [])), pauses: [], answered: [],
   answering: null, pauseEv: new Map(), pval: new Map(), moreOpen: false, cameFrom: null, obOpen: {},
   editor: null, editors: [],
-  testsFor: new Map(), expectedProblems: [], testRuns: [], expOpen: false, upd: null, version: "",
+  testsFor: new Map(), expectedProblems: [], testRuns: [], expOpen: false, findings: [], findOpen: false, diff: null, upd: null, version: "",
   offline: false, offlineSince: null, offlineWhy: "", loaded: false,
   gen: 0, switching: null, switchSlow: false, scope: "run", hits: null,
   view: store.get("view", "runs"), problems: null, pmOpen: {}, extraRun: null,
@@ -2472,7 +2520,8 @@ function runHead() {
   // Events from a linked git worktree carry origin.worktree / origin.branch (see project.rs).
   const wo = S.entries.find(e => e.origin && (e.origin.branch || e.origin.worktree))?.origin;
   const wt = wo ? `<span class="wt" title="Git worktree ${esc(wo.worktree || "")}">${esc(wo.branch || wo.worktree)}</span> · ` : "";
-  $("runSibs").innerHTML = runSibs(r);
+  $("runSibs").innerHTML = runSibs(r) + diffBtn(r);
+  drawDiff(r);
   $("runSwitch").innerHTML = `<span class="title">${mark(runMark(S.runInfo.get(r.run) || r))}${esc(runTitle(r.run))}</span><span class="meta">${wt}${n.toLocaleString()} event${n === 1 ? "" : "s"}${errs ? " · " + errs + " error" + (errs > 1 ? "s" : "") : ""}${exp} · ${rel(r.last)}</span><svg class="i"><use href="#i-down"/></svg>`;
   const rm = $("runMenu"); // an open menu keeps its order under the pointer
   if (!rm.classList.contains("open") || !rm.children.length) {
@@ -2488,6 +2537,52 @@ function runHead() {
       return list.length ? `<div class="pm-group" role="group" aria-label="${label}"><div class="pm-head" aria-hidden="true"><span>${label}</span><span>${list.length.toLocaleString()}</span></div>${list.map(item).join("")}</div>` : "";
     }).join("") : S.runs.map(item).join("")) + (total > S.runs.length ? `<div class="more" role="none"><span>Showing the newest ${S.runs.length.toLocaleString()} of ${total.toLocaleString()} runs</span><button role="menuitem" tabindex="-1" data-act="more-runs">Load ${Math.min(RUNS_PAGE * 2, total - S.runs.length).toLocaleString()} more</button></div>` : "");
   }
+}
+/* Compare with the last passing run of the same request, test or script (GET /v1/runs/diff):
+   offered on a failed run; the answer is a small two-column table under the run head. */
+function diffBtn(r) {
+  if (!r.errors) return "";
+  const open = S.diff?.run === r.run;
+  return `<button class="sib" data-act="${open ? "diff-close" : "diff-open"}" aria-expanded="${open}" aria-controls="runDiff" title="What this run did differently from the last run of the same thing that passed">${icon("compare")}<span>Compare with last good run</span></button>`;
+}
+async function openDiff(run) {
+  S.diff = { run, data: undefined };
+  render();
+  try {
+    const r = await api(`/v1/runs/diff?run=${encodeURIComponent(run)}&project=${encodeURIComponent(S.project || "")}`);
+    if (S.diff?.run === run) S.diff.data = r.diff;
+  } catch (err) { if (S.diff?.run === run) S.diff.data = { error: err.message }; }
+  render();
+}
+const DIFF_AREA = { value: "Value", sql: "SQL", http: "HTTP", log: "Log", timing: "Time" };
+function drawDiff(r) {
+  const el = $("runDiff"), d = S.diff;
+  if (!r || !d || d.run !== r.run) { if (!el.hidden) { el.hidden = true; el.innerHTML = ""; } return; }
+  const close = `<button class="icon-btn" data-act="diff-close" aria-label="Close the comparison"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>`;
+  let html;
+  if (d.data === undefined) html = `<div class="diff-head"><span class="t">Comparing with the last passing run…</span>${close}</div>`;
+  else if (d.data.error) html = `<div class="diff-head"><span class="t">Could not compare: ${esc(d.data.error)}</span>${close}</div>`;
+  else {
+    const x = d.data, b = x.base;
+    const same = x.same ? `<span class="m">same ${esc(x.same.split(" ")[0])} <span class="mono">${esc(x.same.split(" ").slice(1).join(" "))}</span></span>` : "";
+    if (!b) html = `<div class="diff-head"><span class="t">Nothing to compare with</span>${same}${close}</div><p class="none">${esc(x.why || "No passing run of the same thing in this project yet.")} Once one passes, this shows what differed.</p>`;
+    else {
+      const rel = x.base_is === "after" ? "the next passing run" : "the last passing run";
+      const wt = b.branch && b.branch !== x.run.branch ? ` · branch ${esc(b.branch)}` : "";
+      const cell = (v, cls) => v == null ? `<span class="dg-v ${cls}"><span class="dg-none">not there</span></span>` : `<span class="dg-v ${cls}">${esc(v)}</span>`;
+      const rows = x.items.map(i => `<div class="dg-row" role="row"><span class="dg-area" role="cell">${DIFF_AREA[i.area] || esc(i.area)}</span>`
+        + (i.id ? `<button class="dg-what" role="cell" data-act="prob-open" data-id="${esc(i.id)}" title="Open this event">${esc(i.what)}</button>` : `<span class="dg-what" role="cell">${esc(i.what)}</span>`)
+        + cell(i.run, "") + cell(i.base, "base") + `</div>`).join("");
+      const foot = [x.more ? `${plural(x.more, "more difference")} not shown.` : "",
+        x.later ? `${plural(x.later, "later step")} of the passing run did not happen here: this run stopped first.` : "",
+        x.failure ? `Failed with <span class="mono">${esc(clip(x.failure.title, 100))}</span>${x.failure.values ? `, values <span class="mono">${esc(x.failure.values)}</span>` : x.failure.at ? ` at <span class="mono">${esc(x.failure.at)}</span>` : ""}.` : ""].filter(Boolean).join(" ");
+      html = `<div class="diff-head"><span class="t">Compared with ${rel}</span><button class="sib lv-ok" data-run="${esc(b.run)}" title="Open that run">${icon("check")}<span>${esc(shortWhen(b.last))}<span class="sib-more"> · ${rel === "the next passing run" ? "after" : "before"} this one${wt}</span></span></button>${same}${close}</div>`
+        + (x.items.length ? `<div class="diff-grid" role="table" aria-label="Differences"><div class="dg-row head" role="row"><span role="columnheader"></span><span role="columnheader">What</span><span role="columnheader">This run</span><span role="columnheader">Passing run</span></div>${rows}</div>` : `<p class="none">No difference in values, SQL, HTTP calls, logs or timings: what failed did not show in what Glint records. Add a glint() call where the values come in, and run both again.</p>`)
+        + (foot ? `<p class="dg-foot">${foot}</p>` : "");
+    }
+  }
+  if (el.innerHTML !== html) el.innerHTML = html;
+  el.hidden = false;
 }
 /* A run whose failures a passing test command expected: which command, what failed inside, and
    which signatures no earlier passing run had (new). Asked of glintd once per run. */
@@ -2607,6 +2702,9 @@ async function loadProblems() {
     S.expectedProblems = e.problems.map(x => ({ ...x, new: !!latest.get(x.signature) }));
     S.testRuns = t.tests;
   } catch { S.expectedProblems = []; S.testRuns = []; } // an older glintd
+  // Findings: nothing failed, worth a look (N+1, slow SQL, slower runs, flaky). Quiet, folded.
+  try { const f = await api(`/v1/findings?project=${encodeURIComponent(p)}`); if (p === S.project) S.findings = f.findings; }
+  catch { S.findings = []; } // an older glintd
 }
 /* ---------------- navigation ----------------
    One frame for every place: the project's four sections in the section bar (Problems, Runs, Code,
@@ -2730,7 +2828,7 @@ function enterView(v, focus) {
 }
 /* Sticks to the top while a long page scrolls: then it gets a background of its own. */
 new IntersectionObserver(([en]) => $("sections").classList.toggle("stuck", en.intersectionRatio < 1 && en.boundingClientRect.top < 1), { threshold: [1] }).observe($("sections"));
-$("problemsView").addEventListener("toggle", e => { if (e.target.classList?.contains("exp-probs")) S.expOpen = e.target.open; }, true);
+$("problemsView").addEventListener("toggle", e => { if (e.target.classList?.contains("findings")) S.findOpen = e.target.open; else if (e.target.classList?.contains("exp-probs")) S.expOpen = e.target.open; }, true);
 $("sections").addEventListener("click", ev => {
   const a = ev.target.closest("[data-sec]");
   if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return;
@@ -2782,20 +2880,26 @@ function probRow(p, expected = false) {
   const times = `<span class="cnt">${p.count === 1 ? "once" : p.count.toLocaleString() + " times"}</span>${p.runs > 1 ? ` in ${p.runs.toLocaleString()} runs` : ""}`;
   const old = Date.now() - Date.parse(p.last) > 864e5;
   return `<li class="prob${old ? " old" : ""}">${icon(expected ? "check" : "x")}<div><span class="t">${p.new ? `<span class="tag-new">new</span>` : ""}${esc(p.title)}</span><span class="m">${at}${times} · seen ${agoSpan(p.last)}${p.count > 1 ? ` · first ${agoSpan(p.first)}` : ""}${p.system ? " · a system tool" : ""}${p.handled ? " · handled: caught and logged, not a crash" : ""}</span></div>`
-    + `<button class="btn" data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}">Open latest</button></li>`;
+    + `<span class="acts">${expected ? "" : `<button class="link" data-act="prob-diff" data-diff-run="${esc(p.last_run)}" aria-label="Compare the latest with the last good run: ${esc(clip(p.title, 80))}" title="What its run did differently from the last passing run of the same thing">Compare</button>`}<button class="btn" data-act="prob-open" data-id="${esc(p.last_id)}" aria-label="Open the latest: ${esc(clip(p.title, 80))}">Open latest</button></span></li>`;
 }
 let probKey = "";
 function drawProblems() {
   const list = S.problems || [], el = $("problemsView");
   const exp = S.expectedProblems || [];
-  const key = JSON.stringify([S.project, list.map(p => [p.signature, p.count, p.last]), exp.map(p => [p.signature, p.count, p.new]), S.expOpen]);
+  const fnd = S.findings || [];
+  const key = JSON.stringify([S.project, list.map(p => [p.signature, p.count, p.last]), exp.map(p => [p.signature, p.count, p.new]), S.expOpen, fnd.map(f => [f.kind, f.title, f.last]), S.findOpen]);
   if (key === probKey && el.children.length) return;
   probKey = key;
   const sum = `<div class="view-bar"><p class="view-sum">${list.length ? `<b>${plural(list.length, "problem")}</b> in ${esc(S.project)}` : `No problems in ${esc(S.project)}`} · last 7 days</p></div>`;
   const nNew = exp.filter(p => p.new).length;
   const expHtml = exp.length ? `<details class="exp-probs" data-act="exp-toggle"${S.expOpen ? " open" : ""}><summary>${plural(exp.reduce((n, p) => n + p.count, 0), "failure")} expected in passing test runs${nNew ? ` <span class="tag-new">${nNew} new</span>` : ""}</summary>`
     + `<ol>${exp.map(p => probRow(p, true)).join("")}</ol><p class="view-foot">Recorded while a test command passed: a mock answering an error, a stub that throws on purpose. They stay out of the status line and the list above. New: no earlier passing run had it, so look once; the test may be checking the wrong thing.</p></details>` : "";
-  el.innerHTML = sum + (list.length ? `<ol>${list.map(p => probRow(p)).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`) + expHtml
+  const FIND = { n_plus_one: "N+1 queries", slow_sql: "Slow SQL", slower: "Slower than usual", flaky: "Flaky" };
+  const fRow = f => `<li class="prob">${icon("finding")}<div><span class="t">${esc(f.title)}</span><span class="m">${FIND[f.kind] || esc(f.kind)} · ${esc(f.detail)} · seen ${agoSpan(f.last)}</span></div>`
+    + (f.id ? `<button class="btn" data-act="prob-open" data-id="${esc(f.id)}" aria-label="Open: ${esc(clip(f.title, 80))}">Open</button>` : "") + `</li>`;
+  const findHtml = fnd.length ? `<details class="exp-probs findings"${S.findOpen ? " open" : ""}><summary>${plural(fnd.length, "finding")}: nothing failed, worth a look</summary>`
+    + `<ol>${fnd.map(fRow).join("")}</ol><p class="view-foot">From what Glint already recorded in the last 7 days: the same query run once per row (N+1), a statement or a run much slower than its usual time, and a test or request that both passed and failed with no code change in between. Thresholds are cautious on purpose; these never reach the status line.</p></details>` : "";
+  el.innerHTML = sum + (list.length ? `<ol>${list.map(p => probRow(p)).join("")}</ol>` : `<p class="none">Failures of its runs are grouped here by what failed and where.</p>`) + expHtml + findHtml
     + `<p class="view-foot">Failures with the same signature are one problem: an exception's class and the line of your code it came from, or a message with its numbers left out, and where it was reported. Agents' own tool errors are not counted, and inline code run here (a heredoc, <code>python -c</code>, <code>node -e</code>, <code>php -r</code>) is under Elsewhere, in inline code.</p>`;
 }
 
@@ -3585,6 +3689,9 @@ document.addEventListener("click", ev => {
     S.open.has(id) ? S.open.delete(id) : S.open.add(id); draw();
     document.querySelector(`[data-id="${CSS.escape(id)}"] .row`)?.focus(); return;
   }
+  if (act === "diff-open") return openDiff(S.run);
+  if (act === "diff-close") { S.diff = null; render(); return $("runSibs").querySelector('[data-act="diff-open"]')?.focus(); }
+  if (act === "prob-diff") { const run = b.dataset.diffRun; toRuns(); return goRun(run).then(() => openDiff(run)); }
   if (act === "prob-open") { toRuns(); return api(`/v1/events/${encodeURIComponent(b.dataset.id)}`).then(e => openEvent(e)).catch(err => toast(`Could not open it: ${err.message}`)); }
   if (b.dataset.pact) return projAction(b);
   if (b.dataset.pfold) { const m = $("projMenu"), k = b.dataset.pfold; S.pmOpen[k] = b.getAttribute("aria-expanded") !== "true"; m.innerHTML = ""; projMenu(); return m.querySelector(`[data-pfold="${k}"]`)?.focus(); }

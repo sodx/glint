@@ -127,6 +127,13 @@ Glint code (a trace is a run, root span its `core.measure`, stacks parsed in `ot
 needs no `X-Glint` from a loopback program without Origin or Sec-Fetch headers (PROTOCOL §1);
 `python3 examples/otel/check.py` checks Go, Python and Java live.
 
+Run diff and findings (`docs/run-diff.md`): `glint-core::diff` compares a failed run with the
+last passing run of the same thing (`identity` per run kind, `find_base`), `GET /v1/runs/diff`,
+MCP `glint_runs diff=`, one line in `glint_last_error` and in the PostToolUse report, "Compare with
+last good run" in the run head and "Compare" on problems. `glint-core::findings` (N+1, slow SQL,
+slower runs, flaky with no code change) from stored events only, `GET /v1/findings`, MCP
+`glint_problems kind=findings`, a folded group at the end of Problems, never in the status line.
+
 M3 in progress: OTLP receiver mapping GenAI spans to `llm.call`
 (`docs/mappings/otlp.md`), LLM card in the UI, MCP `glint_llm`. Eval datasets
 (`glint-core::evals`, table `eval_cases`, `/v1/evals`, MCP `glint_llm action=candidates|add|datasets|export`, `glint eval`): recorded

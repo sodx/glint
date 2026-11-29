@@ -54,12 +54,19 @@ struct Inner {
     /// The project catalog, rebuilt when older than [`CATALOG_TTL`].
     catalog: Mutex<Option<(std::time::Instant, Arc<Catalog>)>>,
     resolver: Arc<Mutex<ProjectResolver>>,
+    /// Findings per project, rebuilt when older than [`FINDINGS_TTL`].
+    findings: Mutex<std::collections::HashMap<String, Cached<Vec<crate::findings::Finding>>>>,
 }
+
+/// A value and when it was computed.
+type Cached<T> = (std::time::Instant, Arc<T>);
 
 /// How long the project catalog is reused before it is built again.
 const CATALOG_TTL: Duration = Duration::from_secs(3);
 /// How old a catalog may be for folding project names into queries.
 const FOLD_TTL: Duration = Duration::from_secs(30);
+/// How long a project's findings are reused: they read a week of runs.
+const FINDINGS_TTL: Duration = Duration::from_secs(20);
 
 /// One `submit` call: its events and who to tell once they are stored.
 struct Job {
@@ -103,6 +110,7 @@ impl Hub {
                 system_crashes: std::sync::atomic::AtomicBool::new(false),
                 catalog: Mutex::new(None),
                 resolver: Arc::new(Mutex::new(ProjectResolver::default())),
+                findings: Mutex::new(std::collections::HashMap::new()),
             }),
         };
         (hub, writer)
@@ -253,6 +261,96 @@ impl Hub {
         tokio::task::spawn_blocking(move || store.problems(&f))
             .await
             .map_err(|e| StoreError::Backend(e.to_string()))?
+    }
+
+    /// A run against the last passing run of the same thing (`base`: that run instead), see
+    /// [`crate::diff`]. `None` when the run is unknown.
+    pub async fn run_diff(&self, run: String, base: Option<String>, project: Option<String>) -> Result<Option<crate::diff::RunDiff>, StoreError> {
+        use crate::diff;
+        let project = match project {
+            Some(p) => p,
+            None => match self.query(Query { run: Some(run.clone()), limit: Some(1), ..Query::default() }).await?.pop() {
+                Some(e) => e.project,
+                None => return Ok(None),
+            },
+        };
+        let projects = self.members(&project).await?;
+        self.blocking(move |store| {
+            let runs = store.runs(&RunFilter { projects: projects.clone(), agents: Some(false), limit: 5000 })?;
+            let Some(r) = runs.iter().find(|x| x.run == run) else { return Ok(None) };
+            let events = |id: &str| {
+                let (first, rest) = projects.split_first().map_or((None, Vec::new()), |(f, r)| (Some(f.clone()), r.to_vec()));
+                store.query(&Query { project: first, also: rest, run: Some(id.to_owned()), limit: Some(diff::EVENTS_PER_RUN), ..Query::default() })
+            };
+            let a = events(&r.run)?;
+            let (b, asked) = match &base {
+                Some(id) => match runs.iter().find(|x| &x.run == id) {
+                    Some(b) => (Some(b), true),
+                    None => return Ok(Some(diff::without_base(r, &a, format!("no run {id} in this project")))),
+                },
+                None => (diff::find_base(r, &runs), false),
+            };
+            let Some(b) = b else {
+                let why = if diff::identity(r).is_none() {
+                    "runs of this kind are not compared"
+                } else {
+                    "no passing run of the same thing in this project"
+                };
+                return Ok(Some(diff::without_base(r, &a, why)));
+            };
+            let bev = events(&b.run)?;
+            let mut d = diff::diff(r, &a, b, &bev);
+            if asked {
+                d.base_is = Some("asked");
+            }
+            Ok(Some(d))
+        })
+        .await
+    }
+
+    /// Findings of `project` over the last [`crate::findings::DAYS`] days (see
+    /// [`crate::findings`]), newest first. Reused for a few seconds.
+    pub async fn findings(&self, project: String) -> Result<Arc<Vec<crate::findings::Finding>>, StoreError> {
+        if let Some((at, f)) = self.inner.findings.lock().unwrap_or_else(|p| p.into_inner()).get(&project)
+            && at.elapsed() < FINDINGS_TTL
+        {
+            return Ok(f.clone());
+        }
+        let projects = self.members(&project).await?;
+        let list = self
+            .blocking(move |store| {
+                let since = Utc::now() - chrono::Duration::days(crate::findings::DAYS);
+                let cut = since.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+                let runs: Vec<RunSummary> = store
+                    .runs(&RunFilter { projects: projects.clone(), agents: Some(false), limit: 3000 })?
+                    .into_iter()
+                    .filter(|r| r.first >= cut)
+                    .collect();
+                let (first, rest) = projects.split_first().map_or((None, Vec::new()), |(f, r)| (Some(f.clone()), r.to_vec()));
+                let q = |kind: &str, failures: bool| Query {
+                    project: first.clone(),
+                    also: rest.clone(),
+                    kind: (!kind.is_empty()).then(|| kind.to_owned()),
+                    failures,
+                    limit: Some(Query::MAX_LIMIT),
+                    ..Query::default()
+                };
+                let recent = |v: Vec<Envelope>| v.into_iter().filter(|e| e.ts >= since).collect::<Vec<_>>();
+                let sql = recent(store.query(&q("sql.query", false))?);
+                let roots: Vec<Envelope> = recent(store.query(&q("core.measure", false))?).into_iter().filter(|e| e.parent.is_none()).collect();
+                let failures = recent(store.query(&q("", true))?);
+                let edits: Vec<chrono::DateTime<Utc>> = recent(store.query(&q("agent.tool_call", false))?)
+                    .into_iter()
+                    .filter(|e| e.payload.get("tool").and_then(Value::as_str).is_some_and(|t| matches!(t, "Edit" | "Write" | "MultiEdit" | "NotebookEdit")))
+                    .map(|e| e.ts)
+                    .collect();
+                let modified = |f: &str| std::fs::metadata(f).and_then(|m| m.modified()).ok().map(chrono::DateTime::<Utc>::from);
+                Ok(crate::findings::findings(&crate::findings::Input { runs: &runs, sql: &sql, roots: &roots, failures: &failures, edits: &edits, modified: &modified }))
+            })
+            .await?;
+        let list = Arc::new(list);
+        self.inner.findings.lock().unwrap_or_else(|p| p.into_inner()).insert(project, (std::time::Instant::now(), list.clone()));
+        Ok(list)
     }
 
     /// Pins or hides a project in the menu.

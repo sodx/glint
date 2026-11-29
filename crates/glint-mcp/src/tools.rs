@@ -138,6 +138,7 @@ pub fn definitions() -> Value {
             "description": "Call this to see what keeps failing in this project, including errors logged through Python logging, Laravel's Log or console.error: failures grouped by signature, one line each with how many times, in how many runs, where, and the newest id (pass it to glint_events id=).",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
+                "kind": { "type": "string", "enum": ["failures", "findings"], "default": "failures", "description": "findings: N+1 queries, slow SQL, slower runs, flaky tests (nothing failed)." },
                 "days": { "type": "integer", "minimum": 0, "default": 7, "description": "0: all kept." },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
             }},
@@ -159,10 +160,12 @@ pub fn definitions() -> Value {
         {
             "name": "glint_runs",
             "title": "Recent runs",
-            "description": "Call this to find a program run (a request, job, script, test or browser page) and its failure count, newest first; pass its run name to glint_events run=.",
+            "description": "Call this to find a program run (a request, job, script, test or browser page) and its failure count, newest first; pass its run name to glint_events run=. With diff=<run>: what a failed run did differently from the last passing run of the same request, test or script (values, SQL rows and bindings, HTTP status, logs, timings).",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
-                "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 15 }
+                "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 15 },
+                "diff": { "type": "string", "description": "A run to compare with its last passing run." },
+                "base": { "type": "string", "description": "With diff: compare with this run instead." }
             }},
             "annotations": { "readOnlyHint": true }
         },
@@ -355,9 +358,23 @@ fn store_err(e: impl std::fmt::Display) -> String {
 struct RunsArgs {
     project: Option<String>,
     limit: Option<usize>,
+    diff: Option<String>,
+    base: Option<String>,
 }
 
+/// Items a diff lists for an agent; the rest are counted.
+const DIFF_ITEMS: usize = 12;
+
 async fn runs(hub: &Hub, a: RunsArgs, ctx: &Ctx) -> Result<String, String> {
+    if let Some(run) = a.diff.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+        // The run names its project; an explicit project narrows two runs of one name.
+        let project = a.project.as_deref().map(str::trim).filter(|p| !p.is_empty() && *p != "*" && *p != "all").map(str::to_owned);
+        let base = a.base.as_deref().map(str::trim).filter(|b| !b.is_empty()).map(str::to_owned);
+        return match hub.run_diff(run.to_owned(), base, project).await.map_err(store_err)? {
+            Some(d) => Ok(d.text(DIFF_ITEMS)),
+            None => Ok(format!("No run {run} (glint_runs lists them).")),
+        };
+    }
     // Every row names its project, so an unknown one lists them all, saying so.
     let (project, head) = match scope(hub, a.project, ctx).await? {
         Scope::Unknown(_) => (None, "Project: all (this agent's project is unknown; pass project=<name> to narrow)\n".to_owned()),
@@ -510,6 +527,13 @@ async fn last_error(hub: &Hub, a: LastErrorArgs, ctx: &Ctx) -> Result<String, St
     } else {
         out.push_str(&format!("{}: {}\n", e.kind, clip(&summary(&e), 2000)));
     }
+    // What the same request, test or script did differently when it last passed: one line.
+    if let Ok(Some(d)) = hub.run_diff(e.run.clone(), None, Some(e.project.clone())).await
+        && let (Some(b), Some(h)) = (&d.base, &d.headline)
+    {
+        let rel = if d.base_is == Some("after") { "the next passing run" } else { "the last passing run" };
+        out.push_str(&format!("differs from {rel} ({}): {h}; glint_runs diff={} has all\n", b.run, e.run));
+    }
     let n = a.context.unwrap_or(20).min(100);
     if n > 0 {
         // Same run and project: two programs may both use the default run name.
@@ -532,12 +556,29 @@ struct ProblemsArgs {
     project: Option<String>,
     days: Option<i64>,
     limit: Option<usize>,
+    kind: Option<String>,
 }
 
 async fn problems(hub: &Hub, a: ProblemsArgs, ctx: &Ctx) -> Result<String, String> {
     let s = scope(hub, a.project, ctx).await?;
     if let Scope::Unknown(t) = s {
         return Ok(t);
+    }
+    if a.kind.as_deref() == Some("findings") {
+        let Some(p) = s.project() else {
+            return Ok(format!("{}Findings are per project: pass project=<name>.", s.head()));
+        };
+        let list = hub.findings(p).await.map_err(store_err)?;
+        let mut out = s.head();
+        if list.is_empty() {
+            out.push_str("No findings in the last 7 days (N+1 queries, slow SQL, slower runs, flaky tests or requests).");
+            return Ok(out);
+        }
+        out.push_str("Findings, last 7 days, newest first (nothing failed; worth a look):\n");
+        for f in list.iter().take(a.limit.unwrap_or(20).clamp(1, 100)) {
+            out.push_str(&format!("- {}\n", clip(&f.line(), 300)));
+        }
+        return Ok(out);
     }
     let days = a.days.unwrap_or(glint_core::grouping::OPEN_DAYS).max(0);
     let f = glint_core::ProblemFilter {

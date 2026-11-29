@@ -7,6 +7,8 @@ pub mod control;
 mod hub;
 mod normalise;
 pub mod config;
+pub mod diff;
+pub mod findings;
 pub mod evals;
 pub mod expect;
 pub mod grouping;

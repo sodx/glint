@@ -207,10 +207,13 @@ fn after_command(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String>
     let newest = listed.iter().rev().find(|(e, _)| e.payload["frames"].is_array()).map(|(e, _)| *e);
     let values = newest.and_then(glint_core::values::line).map(|l| format!("\n  {l}")).unwrap_or_default();
     let code = newest.map(|e| code_lines(http, base, &e.id, cwd)).unwrap_or_default();
+    // The most telling difference from the last passing run of the same request, test or
+    // script, only when there is one: one line under ~140 bytes.
+    let differs = if event == "PostToolUse" { listed.last().and_then(|(e, _)| diff_line(http, base, e)).unwrap_or_default() } else { String::new() };
     // Only failing tests: say so, the runner's own output may have scrolled away.
     let what = if listed.iter().all(|(e, _)| e.payload["test"].is_object()) { "tests failed" } else { "a program failed" };
     let text = format!(
-        "Glint: {what} while that command ran{}:\n{}{values}{code}{}\nglint_last_error: stack and what ran before it.",
+        "Glint: {what} while that command ran{}:\n{}{values}{code}{differs}{}\nglint_last_error: stack and what ran before it.",
         if n > 1 { format!(" ({}{n} failures)", if capped { "at least " } else { "" }) } else { String::new() },
         list(&listed, here.root.as_deref()),
         more_line(listed.len(), capped, &project, Some(&mark))
@@ -331,6 +334,19 @@ fn file_line(http: &ureq::Agent, base: &str, hook: &Value) -> Option<String> {
 /// Where failure `id`'s bad value came in, from the code index, when it was a parameter of the
 /// failing function; empty otherwise or while indexing. glintd waits at most
 /// 300 ms for a first index, so the report stays quick.
+/// "\n  differs from the last passing run: sql SELECT … FROM coupons WHERE code = ?: 0 rows, was 1 row",
+/// or `None` when the run has no passing run of the same thing to compare with.
+fn diff_line(http: &ureq::Agent, base: &str, e: &Envelope) -> Option<String> {
+    let url = format!("{base}/v1/runs/diff?run={}&project={}", enc(&e.run), enc(&e.project));
+    let r: Value = http.get(&url).call().ok()?.into_json().ok()?;
+    let d = &r["diff"];
+    d["base"]["run"].as_str()?;
+    let h = d["headline"].as_str()?;
+    let h: String = if h.chars().count() > 110 { format!("{}…", h.chars().take(109).collect::<String>()) } else { h.to_owned() };
+    let rel = if d["base_is"] == "after" { "the next passing run" } else { "the last passing run" };
+    Some(format!("\n  differs from {rel}: {h}"))
+}
+
 fn code_lines(http: &ureq::Agent, base: &str, id: &str, cwd: &str) -> String {
     let url = format!("{base}/v1/graph/failure?id={}&root={}&wait_ms=300", enc(id), enc(cwd));
     let Some(r) = http.get(&url).call().ok().and_then(|r| r.into_json::<Value>().ok()) else { return String::new() };

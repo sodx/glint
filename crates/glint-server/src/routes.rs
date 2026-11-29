@@ -68,6 +68,8 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/info", get(info))
         .route("/v1/events", post(ingest).get(list))
         .route("/v1/runs", get(runs))
+        .route("/v1/runs/diff", get(run_diff))
+        .route("/v1/findings", get(findings))
         .route("/v1/projects", get(projects))
         .route("/v1/projects/{name}", post(project_prefs))
         .route("/v1/projects/{name}/clear", post(project_clear))
@@ -344,6 +346,38 @@ async fn runs(State(hub): State<Hub>, QueryParams(p): QueryParams<RunsParams>) -
     };
     match hub.runs_of(p.project.filter(|s| !s.is_empty()), agents, p.limit.unwrap_or(50).clamp(1, 5000)).await {
         Ok(runs) => Json(json!({ "runs": runs })).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct DiffParams {
+    run: String,
+    base: Option<String>,
+    project: Option<String>,
+}
+
+/// A run against the last passing run of the same thing, or against `base`
+/// (`glint_core::diff`): `{"diff": …}`, 404 for an unknown run.
+async fn run_diff(State(hub): State<Hub>, QueryParams(p): QueryParams<DiffParams>) -> Response {
+    let base = p.base.filter(|s| !s.is_empty());
+    match hub.run_diff(p.run.clone(), base, p.project.filter(|s| !s.is_empty())).await {
+        Ok(Some(d)) => Json(json!({ "diff": d })).into_response(),
+        Ok(None) => error(StatusCode::NOT_FOUND, format!("no run {}", p.run)),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct FindingsParams {
+    project: String,
+}
+
+/// What is worth a look though nothing failed (`glint_core::findings`): N+1 queries, slow SQL,
+/// runs much slower than usual, flaky tests and requests. Last 7 days, newest first.
+async fn findings(State(hub): State<Hub>, QueryParams(p): QueryParams<FindingsParams>) -> Response {
+    match hub.findings(p.project).await {
+        Ok(list) => Json(json!({ "findings": *list })).into_response(),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
 }

@@ -603,6 +603,19 @@ export OTEL_SERVICE_NAME=shop""")}
     glint($order)->label('order');
 });''', "php")}
 """))
+    s.append(("d-diff", "Compare and findings", f"""
+<h2>Compare with the last good run</h2>
+<p>A failed run has <b>Compare with last good run</b> in its run head, and each problem has <b>Compare</b>. Glint finds the newest run of the same thing that passed in this project and lists what differed, most telling first: values sent with <code>glint()</code> (by label and line), SQL statements with their bindings, row counts and errors, outgoing HTTP calls and their status, log lines seen in only one of the two, timings that changed three times or more, and the values the failing frame held. Steps the passing run took after the failed one stopped are counted, not listed.</p>
+<table class="ref">
+<tr><td>request</td><td>same method and route; ids in the path are blanked (<code>/orders/771</code> and <code>/orders/9</code> are one route), the query string is left out</td></tr>
+<tr><td>test run</td><td>same runner; a run with the same number of tests comes first</td></tr>
+<tr><td>job, script</td><td>same calling file and name, numbers and quoted values blanked</td></tr>
+<tr><td>browser page</td><td>same URL without the query, ids in the path blanked</td></tr>
+</table>
+<p>When no earlier run passed, Glint uses the first passing run after the failed one and says so. Agents ask with <code>glint_runs diff=&lt;run&gt;</code>; the API is <code>GET /v1/runs/diff?run=&lt;id&gt;</code>.</p>
+<h3>Findings</h3>
+<p>At the end of Problems, folded, <b>findings</b> are things worth a look although nothing failed, from the last 7 days: the same <code>SELECT</code> run 10 times or more in one run with different values (N+1), a statement at least 5 times slower than its usual time and over 250 ms, a request or test run at least 3 times slower than its recent median and 500 ms longer, and a test or request that went from passing to failing and back twice with no code change in between. Thresholds are cautious, and findings never reach the status line. Agents ask with <code>glint_problems kind=findings</code>; the API is <code>GET /v1/findings?project=&lt;name&gt;</code>.</p>
+"""))
     s.append(("d-expect", "glint expect", f"""
 <h2>Checks with glint expect</h2>
 <p>Markers you placed with <code>glint()</code> become a test. <code>glint expect</code> waits until events match each expectation, in order, and fails as soon as a program errors. It prints which event satisfied each line.</p>
@@ -633,8 +646,8 @@ export OTEL_SERVICE_NAME=shop""")}
 <p>The tools read the project the agent works in, and every answer starts with the project it covers. <code>glint mcp</code> (Codex) sends its folder's project; Claude Code, VS Code and Cursor report their workspace folder when Glint asks. For another client, add <code>?project=shop</code> to the server's URL or pass <code>project</code> to a tool. When Glint cannot tell and several projects have events, the answer lists them instead of mixing them; <code>project="*"</code> reads all.</p>
 <table class="ref">
 <tr><td><code>glint_last_error</code></td><td>the newest failure of a program with its stack and values, and how often that problem happened</td></tr>
-<tr><td><code>glint_problems</code></td><td>failures grouped by signature: what keeps failing, how often, in how many runs</td></tr>
-<tr><td><code>glint_events</code>, <code>glint_runs</code></td><td>filter events, or read one in full with <code>id</code>; list recent program runs with their kind</td></tr>
+<tr><td><code>glint_problems</code></td><td>failures grouped by signature: what keeps failing, how often, in how many runs; with <code>kind=findings</code>, N+1 queries, slow SQL, slower runs and flaky tests</td></tr>
+<tr><td><code>glint_events</code>, <code>glint_runs</code></td><td>filter events, or read one in full with <code>id</code>; list recent program runs with their kind; with <code>diff</code>, compare a failed run with the last passing run of the same thing</td></tr>
 <tr><td><code>glint_wait_for</code></td><td>the matching event of the last 10 seconds, or the next one to arrive after an edit; with <code>expect</code>, check that markers arrived with the right values and nothing failed</td></tr>
 <tr><td><code>glint_callers</code></td><td>who calls a function and what it calls, with the failures seen in each</td></tr>
 <tr><td><code>glint_fragile</code></td><td>the project's files most likely to break next, and why; with <code>tree</code>, the folder tree with them marked</td></tr>

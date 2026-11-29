@@ -86,6 +86,11 @@ so and suggesting temporary `glint()` calls in the catch or at the failing check
 `glint_wait_for` and removed after. A permanent hook (a logger, `glint tail`, `glint run`) is
 something to offer you, not to add on its own.
 
+When the program that failed has a passing run of the same request, test or script in the
+project, the report adds one more short line with the most telling difference from it:
+"differs from the last passing run: sql SELECT * FROM coupons WHERE code = ?: 0 rows, was 1 row".
+Nothing is added when there is no passing run to compare with.
+
 A test command that exits 0 with failures inside (a mock answering 500, a stub that throws on
 purpose) is a different case: those failures are expected in tests and the agent hears about them
 only when a signature is new, that is when no earlier passing test run of the project had it. Then
@@ -100,6 +105,29 @@ when a later run of the same program passed; otherwise it is listed as possibly 
 session's start was never marked (Glint was down then), the guard starts counting from that point
 on instead of staying off. Both behaviours can be turned off in Settings. The hook command quotes
 its path, so a home folder with spaces works.
+
+## Comparing runs and findings
+
+`glint_runs diff=<run>` compares a failed run with the last passing run of the same request, test
+or script (what "the same" means per kind is in [run-diff.md](run-diff.md)). The answer is one
+line naming both runs, then one line per difference, most telling first, at most 12:
+
+```
+run req-8f21c (1 errors, 14:02:11) vs the last passing run req-7a90d (13:55:40), same request POST /checkout
+sql SELECT * FROM coupons WHERE code = ?: 0 rows with ["SUMMER"], was 1 row with ["summer"]
+http POST pay.example/v1/charges/:id: 402, was 200
+value coupon @ cart.py:12: SUMMER, was summer
+4 later steps of the passing run did not happen here (this run stopped)
+failed with KeyError: 'total': values at cart.py:40  coupon=None
+```
+
+`base=<run>` compares with that run instead. `glint_last_error` adds a single line, "differs from
+the last passing run (<run>): …; glint_runs diff=<run> has all", only when such a run exists.
+
+`glint_problems kind=findings` lists what is worth a look although nothing failed: N+1 queries,
+slow SQL, runs much slower than usual and flaky tests or requests, one line each with the run and
+an event id. The thresholds are cautious and listed in [run-diff.md](run-diff.md). The tool count
+stays at 10: both are options of existing tools.
 
 ## Running an app for a while
 
