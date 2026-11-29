@@ -645,7 +645,7 @@ export OTEL_SERVICE_NAME=shop""")}
 """))
     s.append(("d-agents", "Coding agents", f"""
 <h2>Coding agents</h2>
-<p><code>glint install</code> registers Glint's MCP server with the agents it finds. Claude Code also gets hooks, so its session shows up here next to your program and Glint can tell it things:</p>
+<p><code>glint install</code> registers Glint's MCP server with the agents it finds. Claude Code, Codex, Gemini CLI and Cursor also get hooks, so their sessions show up here next to your program and Glint can tell them things. This list describes Claude Code; the others follow it:</p>
 <ul>
 <li>At session start it learns that Glint records this project, that <code>glint()</code> needs no import, and which failures happened in the last day. When glintd is not running it still learns all that, plus that Glint is off and how to start it.</li>
 <li>With each of your prompts it gets the failures that are new since the previous one, identical ones as one line that says how many times. When you write "it's broken", it already has <code>TypeError … cart.js:11</code>.</li>
@@ -653,8 +653,9 @@ export OTEL_SERVICE_NAME=shop""")}
 <li>After a test command that passed, failures inside it (a mock answering 500, a stub that throws on purpose) are expected in tests. It hears one short line only when a signature is new, that is when no earlier passing test run had it: "Tests passed, but 1 new failure inside: …". Nothing when nothing is new, and at most once per signature per session.</li>
 <li>When it wants to finish a turn during which your programs failed, it is sent back once to fix them or explain why they are expected; failures expected in a passing test run do not count. A failure in a file it edited afterwards is left out once a later run of the same program passed; until then it is listed as possibly fixed.</li>
 </ul>
+<p>Codex, Gemini CLI and Cursor run the same command, <code>glint hook --agent codex</code> (or <code>gemini</code>, <code>cursor</code>), which answers in each one's format. Codex runs a new hook only after you trust it: open <code>/hooks</code> in Codex once after setup. Codex gives a command's output but no exit code, so the blind spot line comes only for failing tests, and it hears about a file when it edits it, not when it reads it. Cursor cannot add anything to your prompt, so the failures since the previous prompt wait for its next shell command or the end of its turn. Cursor also runs Claude Code's hooks; when Glint's Cursor hook is set up, the Claude Code one leaves Cursor's events to it.</p>
 <p>All of these count only failures from the agent's own checkout: when two agents work in two worktrees of one repository, neither hears about the other's.</p>
-<p>Both can be turned off in Settings. Its session is not a program run: it is listed in the Agents view, under its project, with what Glint showed it. A tool call of the agent's that failed (a <code>Bash</code> command that exited 1) is its own business: it never counts as a failure of your program.</p>
+<p>Both can be turned off in Settings. A session is not a program run: it is listed in the Agents view, under its project, with what Glint showed it. A tool call of the agent's that failed (a <code>Bash</code> command that exited 1) is its own business: it never counts as a failure of your program.</p>
 <p>The tools read the project the agent works in, and every answer starts with the project it covers. <code>glint mcp</code> (Codex) sends its folder's project; Claude Code, VS Code and Cursor report their workspace folder when Glint asks. For another client, add <code>?project=shop</code> to the server's URL or pass <code>project</code> to a tool. When Glint cannot tell and several projects have events, the answer lists them instead of mixing them; <code>project="*"</code> reads all.</p>
 <table class="ref">
 <tr><td><code>glint_last_error</code></td><td>the newest failure of a program with its stack and values, and how often that problem happened</td></tr>
@@ -678,6 +679,7 @@ export OTEL_SERVICE_NAME=shop""")}
 <p>To set it up by hand:</p>
 {cmd("claude mcp add --scope user --transport http glint http://127.0.0.1:23600/mcp")}
 {cmd("glint hook --print-config")}
+{cmd("glint hook --agent codex --print-config")}
 """))
     s.append(("d-cli", "Command line", """
 <h2>Command line</h2>

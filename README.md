@@ -81,8 +81,9 @@ answer = glint.pause("check the discount before charging")         # waits until
   [More](docs/capture.md#any-language-through-opentelemetry)
 - Electron apps in development report from the main process, renderers and utility processes, and
   `glint run` lets an agent run one hidden and read what failed. [More](docs/capture.md#electron)
-- Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Codex connect over MCP, and Claude Code
-  hears about new failures with your next prompt. [More](docs/agents.md)
+- Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Codex connect over MCP, and Claude Code,
+  Codex, Gemini CLI and Cursor hear about a failure right after the command that caused it.
+  [More](docs/agents.md)
 - Runs become a call tree, `glint.pause()` stops a program until you answer, and `glint expect`
   turns markers into checks. [More](docs/call-tree.md)
 - Code in Docker, dev containers or on a server over SSH reports to the same window.
@@ -145,7 +146,8 @@ The logos are trademarks of their owners and only name what Glint works with.
 
 <img alt="The Agents view: tool calls by Claude Code and Cursor, which tools they used, and how soon a failure reached them" src="docs/assets/agents.png">
 
-Setup registers Glint with the agents it finds. When a command fails, Claude Code gets the error,
+Setup registers Glint with the agents it finds. When a command fails, Claude Code, Codex, Gemini
+CLI and Cursor get the error,
 the line and the values with its next step, and when tests pass with new failures inside, it hears
 about those too. Agents are told plainly what Glint sees and what it doesn't, and Glint stays quiet
 when nothing failed. In our benchmarks agents with Glint finished runtime-only bugs faster (186 s against
@@ -159,7 +161,7 @@ Glint and how fast a failure reached them. [How it works](docs/agents.md)
 | [Install on a Mac](docs/INSTALL.md) | the app, first launch, what setup changes, uninstalling |
 | [Building from source](docs/from-source.md) | `glint install` on macOS and Linux, how the global `glint()` gets in |
 | [Errors and frameworks](docs/capture.md) | uncaught errors, the browser script, each framework, React Native and WordPress |
-| [Coding agents](docs/agents.md) | MCP, Claude Code hooks, the Agents view, connecting by hand |
+| [Coding agents](docs/agents.md) | MCP, hooks for Claude Code, Codex, Gemini CLI and Cursor, the Agents view, connecting by hand |
 | [Call tree, pauses and checks](docs/call-tree.md) | `measure`, `pause`, `glint expect` |
 | [Docker and remote machines](docs/docker.md) | `glint docker`, dev containers, SSH |
 | [Secrets](docs/secrets.md) | what is redacted and how to change it |

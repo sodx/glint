@@ -1,9 +1,12 @@
 # Coding agents
 
 `glint install` registers Glint's MCP server with the agents it finds, by their settings folder,
-their app or their command (Claude Code also by its VS Code, Cursor or Windsurf extension). Claude Code gets it at user scope, so every project sees it, plus hooks
-that put its own session next to your program's events. Cursor, VS Code, Windsurf and Gemini CLI
-get the server over HTTP, and Codex over stdio. Existing settings are kept. Before each change Glint
+their app or their command (Claude Code also by its VS Code, Cursor or Windsurf extension). Claude Code gets it at user scope, so every project sees it. Cursor, VS Code, Windsurf and Gemini CLI
+get the server over HTTP, and Codex over stdio. Claude Code, Codex, Gemini CLI and Cursor also get
+Glint's hooks, which tell the agent what failed at the moment it happens and put its session next
+to your program's events (`~/.claude/settings.json`, `~/.codex/hooks.json`, the `hooks` of
+`~/.gemini/settings.json`, `~/.cursor/hooks.json`). Existing settings are kept, your own hooks
+included. Before each change Glint
 keeps a copy named `<file>.glint-backup-<time>` (the newest five per file), and it replaces a file
 in one step, so an agent never reads half of one. A file that exists but cannot be read, or is not
 plain JSON, is left alone with a hint. For Claude Code, Glint adds the new server entry before it
@@ -70,9 +73,11 @@ project and several have events, a tool does not mix them: it says so and lists 
 with `after`), so a program the agent ran just before asking counts. Its answer says which window
 it searched.
 
-## What the hooks tell Claude Code
+## What the hooks tell the agent
 
-The hooks also let Glint talk to Claude Code, and only when there is something to say. At the
+The hooks let Glint talk to the agent, and only when there is something to say. This section
+describes Claude Code; Codex, Gemini CLI and Cursor get the same, with the differences listed in
+[Codex, Gemini CLI and Cursor](#codex-gemini-cli-and-cursor). At the
 start of a session it says nothing, unless programs of this checkout failed in the last 24 hours:
 then one line names the newest failure (`glint_last_error` has its stack and values). Nothing is
 said when glintd is not running. With each of your prompts it gets the failures that happened
@@ -114,6 +119,32 @@ when a later run of the same program passed; otherwise it is listed as possibly 
 session's start was never marked (Glint was down then), the guard starts counting from that point
 on instead of staying off. Both behaviours can be turned off in Settings. The hook command quotes
 its path, so a home folder with spaces works.
+
+### Codex, Gemini CLI and Cursor
+
+The same command runs for every agent, `glint hook --agent <claude|codex|gemini|cursor>`. It
+turns the agent's hook payload into Claude Code's, so the reports, their limits and the once per
+session rules are the same, and writes Glint's answer in the agent's own format. What differs:
+
+- Codex: everything above. Codex runs a new hook only after you trust it, so open `/hooks` in
+  Codex once after `glint install` (it warns at startup until then). Codex gives a shell
+  command's output but not its exit code, so the blind spot line comes only for failing tests.
+  Codex reads files with shell commands, so the file line comes when it edits a file, not when
+  it reads one.
+- Gemini CLI: everything above. The failure report is appended to the shell command's result
+  (AfterTool), the prompt news to your prompt (BeforeAgent), and the Stop guard rejects the
+  answer once (AfterAgent) with the reason as the next prompt.
+- Cursor: the session line, the report after a shell command, the file line and the Stop guard
+  (a follow up message, sent once). Cursor cannot add anything to your prompt, so the failures
+  since the previous prompt are not listed there; the next shell command or the Stop guard still
+  names them. Cursor also runs Claude Code's hooks from `~/.claude/settings.json`; when Glint's
+  Cursor hook is installed, the Claude Code one leaves Cursor's events to it, so you hear each
+  failure once.
+
+Each agent's session shows up in Glint under its own name ("Codex session", "Cursor session"),
+and the Agents view counts what each one was told. `glint doctor` says per agent whether the
+hooks are there. The details, with the agents' docs, are in
+[the design note](design/agent-hooks.md).
 
 ## Comparing runs and findings
 
@@ -169,6 +200,7 @@ To connect an agent by hand:
 ```bash
 claude mcp add --transport http glint http://127.0.0.1:23600/mcp   # or: claude mcp add glint -- glint mcp
 glint hook --print-config                                          # Claude Code hooks for .claude/settings.json
+glint hook --agent codex --print-config                            # or gemini, cursor: that agent's hook settings
 ```
 
 [Back to the README](../README.md)
