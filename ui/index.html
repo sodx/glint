@@ -1049,7 +1049,15 @@ dialog.confirm .row-btns { display: flex; justify-content: flex-end; gap: var(--
 .cg-io { display: grid; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2) var(--sp-2) var(--sp-6); }
 .cg-meta { color: var(--faint); font-size: var(--fs-2); margin: 0; display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
 .cg-meta .link { height: auto; font-size: var(--fs-2); padding: 0; }
-@media (max-width: 560px) { .fr-row { grid-template-columns: 32px minmax(0, 1fr); } .fr-acts { grid-column: 2; justify-content: flex-start; } }
+@media (max-width: 560px) { .fr-row { grid-template-columns: 32px minmax(0, 1fr) auto; } }
+/* "+2" opens the other reasons and the weak functions in place. */
+.fr-more details { display: inline; }
+.fr-more summary { display: inline; list-style: none; cursor: pointer; color: var(--faint); font-variant-numeric: tabular-nums; }
+.fr-more summary::-webkit-details-marker { display: none; }
+.fr-more summary:hover { color: var(--text); }
+.fr-more summary:focus-visible { outline: none; box-shadow: var(--ring-inset); border-radius: var(--r-sm); }
+.fr-more details[open] { display: block; flex-basis: 100%; }
+.fr-more details[open] > .fr-why { margin-top: var(--sp-1); }
 
 /* ===================== first run ===================== */
 .onboard { display: grid; gap: var(--sp-3); padding: var(--sp-1) 0 var(--sp-2); }
@@ -2045,7 +2053,9 @@ function summaryOf(e) {
       break;
     case "core.trace": body = `${(p.frames || []).length} frames`; break;
     case "core.table": body = `${(p.rows || []).length} rows`; break;
-    case "core.measure": body = p.name || "measure"; if (p.memory_bytes) body += ` · ${(p.memory_bytes / 1048576).toFixed(1)} MiB`; break;
+    // Memory and the framework label ("Node HTTP", "Laravel") are in the detail pane; the row keeps
+    // what the request did and its outcome.
+    case "core.measure": body = p.name || "measure"; if (p.method || /^[A-Z]+ \//.test(body)) lead = ""; break;
     case "sql.query": body = p.sql || ""; mono = true; if (p.error) { t = "SQL error"; body = `${p.error} · ${p.sql}`; } break;
     case "http.request": t = "HTTP"; body = `${p.method || "GET"} ${p.url || ""} ${p.error ? "· " + p.error : p.status != null ? "→ " + p.status : ""}`; break;
     // WordPress (sdks/php/src/WordPress.php)
@@ -4157,12 +4167,15 @@ function frFns(fns) {
 }
 function frRow(s, max) {
   const p = s.parts, w = x => (100 * x / max).toFixed(1);
-  const why = s.reasons.map((r, i) => `<li${i === 0 && s.failures ? ' class="bad"' : ""}>${esc(r)}</li>`).join("");
+  // The strongest reason in sight; the rest and the weak functions one click away (one meta line per row).
+  const li = (r, i) => `<li${i === 0 && s.failures ? ' class="bad"' : ""}>${esc(r)}</li>`;
+  const more = s.reasons.slice(1).map((r, i) => li(r, i + 1)).join("") , fns = frFns(s.functions);
+  const why = li(s.reasons[0] || "", 0) + (more || fns ? `<li class="fr-more"><details><summary>${s.reasons.length > 1 ? `+${s.reasons.length - 1}` : "more"}</summary><ul class="fr-why">${more}</ul>${fns}</details></li>` : "");
   const fail = s.last_event ? `<button class="ag-fail" data-act="fr-event" data-id="${esc(s.last_event)}" title="Open the newest failure in its run">Last failure</button>` : "";
   const open = s.indexed || s.last_event ? `<button class="icon-btn" data-act="fr-open" data-path="${esc(s.path)}" data-id="${esc(s.last_event || "")}" data-frame="${s.last_frame ?? ""}" data-line="${s.last_line || ""}" data-indexed="${s.indexed ? 1 : ""}" aria-label="Open ${esc(s.path)} in the editor" title="Open in the editor"><svg class="i"><use href="#i-open"/></svg></button>` : "";
   return `<li class="fr-row${s.broke_here ? " failing" : ""}"><span class="fr-score" title="runtime ${p.runtime} + churn ${p.churn} + use ${p.fan_in} + untested ${p.untested}">${s.score.toFixed(1)}</span>
     <div><div class="fr-path">${frPath(s.path)}</div><div class="fr-bar" aria-hidden="true"><i class="rt" style="width:${w(p.runtime)}%"></i><i style="width:${w(p.churn + p.fan_in + p.untested)}%"></i></div>
-    <ul class="fr-why" aria-label="Why">${why}</ul>${frFns(s.functions)}</div><div class="fr-acts">${fail}${open}</div></li>`;
+    <ul class="fr-why" aria-label="Why">${why}</ul></div><div class="fr-acts">${fail}${open}</div></li>`;
 }
 function frHtml(r) {
   const failing = r.spots.some(s => s.broke_here), cls = r.pending ? "wait" : failing ? "fail" : "";
