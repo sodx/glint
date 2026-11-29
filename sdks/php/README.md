@@ -80,6 +80,15 @@ Programmatically: `Glint::configure(url: 'http://127.0.0.1:23600', enabled: true
 The `APP_ENV` default covers production. Laravel fills `$_ENV` from `.env`, so nothing else is
 needed. Add `GLINT_ENABLED=1` to `.env` only when you want it on in production.
 
+## Symfony
+
+With `glint install`, Symfony 5.3 and newer report with no bundle: each request is a run named by
+its route and controller, with Doctrine SQL (DBAL 3.2 and 4) and its bindings and the exception
+once; each Messenger message in `messenger:consume` is a run of its own. Glint hooks in through the
+default runtime (it sets `APP_RUNTIME` only when the app has not), so apps on FrankenPHP, Swoole,
+RoadRunner or Bref runtimes are left alone. It stays off when `APP_ENV` is `prod` or `production`,
+and `GLINT_SYMFONY=off` turns it off.
+
 ## When Glint is down
 
 Events are queued in memory and sent in batches of 100, when 100 ms has passed since the last

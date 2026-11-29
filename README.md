@@ -32,8 +32,9 @@ and the values instead of guessing. Everything stays on your machine.
 ## Quick start
 
 Download the [latest release](https://github.com/sodx/glint-releases/releases/latest), drag Glint
-into Applications, open it and click **Set up this Mac**. Then send something from any program,
-with no import:
+into Applications and open it. Glint asks whether to set up this Mac: click **Set up**, then open a
+new terminal and start a new session of your coding agent. Send something from any program, with no
+import:
 
 ```bash
 echo '<?php glint(["hello" => "from PHP"]);' > /tmp/hi.php && php /tmp/hi.php
@@ -47,6 +48,10 @@ command through Glint instead:
 ```bash
 glint run -- npm test
 ```
+
+Updates install themselves and bring new parts to the agents that already have Glint. Until this
+Mac is set up, the window says what is missing above every section, with **Set up this Mac**. To
+report a bug, choose **Report a problem** in the window's ⋯ menu.
 
 The [install guide](docs/INSTALL.md) covers the one macOS
 prompt you see the first time. On Linux, or to build it yourself, see
@@ -66,7 +71,8 @@ answer = glint.pause("check the discount before charging")         # waits until
   failing frame's values, with no code at all. [More](docs/capture.md)
 - Failing tests from pytest, unittest, jest, vitest, mocha, `node --test` and PHPUnit, with the
   line, expected and actual. Errors your app catches and logs show up marked handled, and
-  `glint tail` follows an app's own log file. [More](docs/capture.md)
+  `glint tail` follows an app's own log file. `glint run` on a test command that passed exits 0
+  and calls the failures the tests caused on purpose expected in tests. [More](docs/capture.md)
 - When something fails: compare the run with its last good one (values, SQL, HTTP calls, logs,
   timings), replay the request or copy it as curl, copy a regression test in your project's runner,
   or press <kbd>A</kbd> to hand the failure to your coding agent. [More](docs/run-diff.md)
@@ -150,7 +156,8 @@ The logos are trademarks of their owners and only name what Glint works with.
 
 <img alt="The Agents view: tool calls by Claude Code, Codex, Cursor and Gemini CLI, and which Glint tools they used" src="docs/assets/agents.png">
 
-Setup registers Glint with the agents it finds. When a command fails, Claude Code, Codex, Gemini
+Setup registers Glint with the agents it finds, including a Claude Code installed through nvm,
+volta, bun or Homebrew that the login shell does not see. When a command fails, Claude Code, Codex, Gemini
 CLI and Cursor get the error,
 the line and the values with its next step, and when tests pass with new failures inside, it hears
 about those too. Agents are told plainly what Glint sees and what it doesn't, and Glint stays quiet

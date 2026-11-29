@@ -74,6 +74,13 @@ sent.
 
 Or in code: `glint.configure(url=..., enabled=..., project=...)`.
 
+## Frameworks and workers
+
+With `glint install` (or `glint run`), Django, Flask and FastAPI report each request as a run with
+its SQL and the exception, and Celery and RQ workers report each task or job as a run of its own,
+with no middleware or signal handler to add. Celery retries are not failures. `GLINT_FRAMEWORKS=off`
+turns all of it off.
+
 ## When Glint is down
 
 Calls never raise and never wait on the network. Events go into a bounded queue (10 000); a
