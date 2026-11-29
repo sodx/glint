@@ -32,8 +32,9 @@ use glint_protocol::Envelope;
 /// Persistence for envelopes. Implementations are synchronous; the hub calls them from a
 /// blocking thread.
 pub trait Store: Send + Sync + 'static {
-    /// Persists a batch atomically, in order.
-    fn insert(&self, events: &[Envelope]) -> Result<(), StoreError>;
+    /// Persists a batch atomically, in order. Returns, per event, whether it was stored now:
+    /// `false` for an id already stored (a client retry), whose first copy wins.
+    fn insert(&self, events: &[Envelope]) -> Result<Vec<bool>, StoreError>;
     /// Events matching `q`, oldest first, at most `q.limit` of the newest matches.
     fn query(&self, q: &Query) -> Result<Vec<Envelope>, StoreError>;
     /// One event by id.

@@ -583,7 +583,7 @@ async fn write_loop(
             for e in &mut batch {
                 fit(e, MAX_STORED_EVENT_BYTES);
             }
-            s.insert(&batch).map(|()| batch)
+            s.insert(&batch).map(|stored| batch.into_iter().zip(stored).filter_map(|(e, new)| new.then_some(e)).collect::<Vec<_>>())
         })
             .await
             .unwrap_or_else(|e| Err(StoreError::Backend(format!("store writer panicked: {e}"))));
@@ -592,6 +592,7 @@ async fn write_loop(
                 for w in waiters {
                     let _ = w.send(Ok(()));
                 }
+                // Only events stored now: a client retry was already streamed the first time.
                 for e in batch {
                     // No subscribers is fine: nobody is watching live.
                     let _ = bus.send(Arc::new(e));
@@ -700,10 +701,34 @@ mod tests {
         assert_eq!(store.0.lock().unwrap().iter().map(|e| e.run.as_str()).collect::<Vec<_>>(), ["b"]);
     }
 
+    /// A client that retries a batch (its first POST timed out after glintd stored it) must not
+    /// show up twice to live viewers and waiters.
+    #[tokio::test]
+    async fn a_retried_event_is_streamed_once() {
+        let store = Arc::new(MemStore::default());
+        let (hub, _writer) = Hub::start(store.clone(), HubConfig::default());
+        let mut live = hub.subscribe();
+        let ev = || hub.normalise(parse_body(br#"{"id":"01RETRY","kind":"core.value","payload":1}"#, BodyFormat::Json).unwrap().into_iter().map(Result::unwrap).collect());
+        hub.submit(ev()).await.unwrap();
+        hub.submit(ev()).await.unwrap();
+        hub.submit(hub.normalise(parse_body(br#"{"id":"01OTHER","kind":"core.value","payload":2}"#, BodyFormat::Json).unwrap().into_iter().map(Result::unwrap).collect())).await.unwrap();
+        assert_eq!(live.recv().await.unwrap().id, "01RETRY");
+        assert_eq!(live.recv().await.unwrap().id, "01OTHER");
+        assert_eq!(store.0.lock().unwrap().len(), 2);
+    }
+
     impl Store for MemStore {
-        fn insert(&self, events: &[Envelope]) -> Result<(), StoreError> {
-            self.0.lock().unwrap().extend_from_slice(events);
-            Ok(())
+        fn insert(&self, events: &[Envelope]) -> Result<Vec<bool>, StoreError> {
+            let mut all = self.0.lock().unwrap();
+            let mut stored = Vec::with_capacity(events.len());
+            for e in events {
+                let new = !all.iter().any(|x| x.id == e.id);
+                if new {
+                    all.push(e.clone());
+                }
+                stored.push(new);
+            }
+            Ok(stored)
         }
         fn query(&self, q: &Query) -> Result<Vec<Envelope>, StoreError> {
             Ok(self.0.lock().unwrap().iter().filter(|e| q.matches(e)).cloned().collect())
@@ -760,7 +785,7 @@ mod tests {
     struct GatedStore(Arc<Mutex<()>>, MemStore);
 
     impl Store for GatedStore {
-        fn insert(&self, events: &[Envelope]) -> Result<(), StoreError> {
+        fn insert(&self, events: &[Envelope]) -> Result<Vec<bool>, StoreError> {
             let _open = self.0.lock().unwrap();
             self.1.insert(events)
         }
