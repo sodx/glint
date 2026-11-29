@@ -187,15 +187,12 @@ header { display: flex; align-items: center; gap: var(--sp-1); height: 56px; }
 .proj-wrap { position: relative; min-width: 0; flex: 0 1 auto; }
 .more-wrap { position: relative; flex: none; }
 .menu.more-menu { left: auto; right: 0; width: 280px; }
-.menu.more-menu button { grid-template-columns: var(--icon) 1fr auto; }
-.menu.more-menu button .i { color: var(--faint); }
-.menu.more-menu kbd { justify-self: end; }
 .menu .sep { height: 1px; background: var(--line); margin: var(--sp-1) var(--sp-2); }
 .menu.more-menu .ver { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) var(--sp-1); color: var(--faint); font-size: var(--fs-3); }
 .menu.more-menu .ver .ok { color: var(--green); }
 .menu.more-menu .ver .new { color: var(--accent); font-weight: var(--fw-semibold); }
 .menu.more-menu button.upd-go { color: var(--accent); font-weight: var(--fw-semibold); }
-.menu.more-menu button.upd-go .i { color: var(--accent); }
+.menu.more-menu button.upd-go .r-lead { color: var(--accent); }
 .menu.more-menu button[aria-busy="true"] { color: var(--muted); cursor: progress; }
 .menu.more-menu .upd-err { margin: 0; padding: 0 var(--sp-3) var(--sp-2); color: var(--red); font-size: var(--fs-3); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 .proj { display: flex; align-items: center; gap: var(--sp-0); color: var(--muted); height: var(--ctl-md); padding: 0 var(--sp-1) 0 var(--sp-2); border-radius: var(--r-md); max-width: 100%; min-width: 0;
@@ -446,9 +443,9 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
    so they never run under the search control. */
 @media (max-width: 639px) { .run-head { flex-wrap: wrap; row-gap: var(--sp-1); } .sibs { order: 3; flex: 0 0 100%; overflow-x: auto; scrollbar-width: none; } }
 .runs .glyph, .sib .glyph { width: 15px; height: 15px; }
-.runs .lv-error .glyph, .sib.lv-error .glyph { color: var(--red); }
-.runs .lv-pause .glyph, .sib.lv-pause .glyph { color: var(--amber); }
-.runs .lv-ok .glyph, .sib.lv-ok .glyph { color: var(--green); }
+.sib.lv-error .glyph { color: var(--red); }
+.sib.lv-pause .glyph { color: var(--amber); }
+.sib.lv-ok .glyph { color: var(--green); }
 
 /* Menus: a popover card; items are rest, hover, keyboard focus (inset ring), current (selected:
    surface tint and a medium name). */
@@ -457,21 +454,12 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 .menu.open { display: block; animation: pop var(--d-base) var(--ease-out); }
 #runMenu, #projMenu { max-height: min(60vh, 520px); overflow-y: auto; }
 #projMenu { top: 40px; left: 0; width: 300px; }
-.menu button { display: grid; grid-template-columns: 10px 1fr auto; gap: var(--sp-3); align-items: center; width: 100%; min-height: var(--ctl-lg); text-align: left; padding: var(--sp-1) var(--sp-3); border-radius: var(--r-md);
-  font-size: var(--fs-4); transition: background-color var(--d-fast) var(--ease-std); }
-.menu button:hover { background: var(--hover); }
-.menu button:focus-visible { outline: none; background: var(--hover); box-shadow: var(--ring-inset); }
-.menu button[aria-current="true"] { background: var(--hover); }
-.menu button[aria-current="true"] b { font-weight: var(--fw-semibold) !important; }
-.menu .when { color: var(--faint); font-size: var(--fs-3); }
 .menu .state { color: var(--muted); font-size: var(--fs-3); }
 .menu .none { padding: var(--sp-3); color: var(--muted); font-size: var(--fs-4); }
 .menu .more { display: flex; align-items: center; gap: var(--sp-2); justify-content: space-between; padding: var(--sp-2) var(--sp-3) var(--sp-1); margin-top: var(--sp-1); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-3); }
-.menu .more button { display: inline-flex; width: auto; min-height: var(--ctl-sm); padding: 0 var(--sp-2); color: var(--text); font-size: var(--fs-3); }
+.menu .more .link { color: var(--text); }
 /* runs: outcome and time lead each line */
-.runs button { grid-template-columns: 15px 6ch minmax(0, 1fr) auto; }
-.runs .t { font: var(--fs-2) var(--mono); color: var(--muted); }
-.runs .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runs .t { display: inline-block; min-width: 6ch; margin-right: var(--sp-3); font: var(--fs-2) var(--mono); color: var(--muted); }
 .runs .lv-error .state { color: var(--red); }
 .dot { width: 7px; height: 7px; border-radius: var(--r-full); background: var(--line-strong); justify-self: center; }
 .lv-warn .dot { background: var(--amber); } .lv-error .dot { background: var(--red); } .lv-ok .dot { background: var(--green); }
@@ -482,17 +470,13 @@ body.switching #entries, body.switching #runHead { opacity: .45; pointer-events:
 #projMenu { width: min(360px, calc(100vw - var(--sp-8))); }
 .pm-group + .pm-group { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--line); }
 .pm-head { display: flex; justify-content: space-between; padding: var(--sp-2) var(--sp-3) var(--sp-1); color: var(--muted); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); text-transform: uppercase; }
-.pm-row { display: flex; align-items: center; gap: var(--sp-0); }
-.menu .pm-main { flex: 1; min-width: 0; grid-template-columns: 10px minmax(0, 1fr) auto; }
-.pm-main .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pm-main .state { display: block; overflow: hidden; text-overflow: ellipsis; }
-.menu .pm-act { display: inline-flex; flex: none; width: var(--ctl-sm); min-height: var(--ctl-sm); height: var(--ctl-sm); padding: 0; justify-content: center; color: var(--faint); }
-.menu .pm-act:hover { color: var(--text); }
-.menu .pm-act[aria-checked="true"] { color: var(--accent); }
-.menu .pm-act.danger:hover { color: var(--red); }
-.menu .pm-fold { grid-template-columns: 15px minmax(0, 1fr) auto; color: var(--muted); }
-.pm-fold svg { transition: transform var(--d-base) var(--ease-out); }
-.pm-fold[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* A project's actions beside its row: pin, hide, clear. */
+.pm-act { display: inline-grid; place-items: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-md); color: var(--faint); transition: color var(--d-fast), background-color var(--d-fast); }
+.pm-act:hover { color: var(--text); background: var(--hover); }
+.pm-act:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.pm-act[aria-checked="true"] { color: var(--accent); }
+.pm-act.danger:hover { color: var(--red); }
+.menu .r-fold .r-title { color: var(--muted); }
 /* Problems and Runs: two views of the open project. */
 /* The section bar: where you are in this project, one click from every other place. It sticks
    to the top while a long page scrolls; Settings and Docs are named at its end, with a way back. */
@@ -890,14 +874,8 @@ iframe.html { width: 100%; min-height: 120px; border: 1px solid var(--line); bor
 .palette input { width: 100%; height: var(--sp-12); border: 0; outline: 0; padding: 0 var(--sp-4); font: var(--fs-5) var(--sans); color: var(--text); background: none; border-bottom: 1px solid var(--line); }
 .palette ul { list-style: none; margin: 0; padding: var(--sp-1); max-height: 50vh; overflow-y: auto; }
 .palette .grp { padding: var(--sp-3) var(--sp-3) var(--sp-1); font: var(--fw-semibold) var(--fs-1) var(--sans); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--muted); }
-.palette li[role="option"] { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--ctl-lg); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-md); cursor: pointer; font-size: var(--fs-4);
-  transition: background-color var(--d-fast) var(--ease-std); }
-.palette li[role="option"]:hover { background: var(--hover); }
-.palette li[aria-selected="true"] { background: var(--hover); }
-.palette li .hint { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--faint); font-size: var(--fs-2); white-space: nowrap; }
-.palette li .hint kbd { color: var(--muted); }
-.palette li svg { color: var(--muted); }
-.palette li[aria-selected="true"] svg { color: var(--text); }
+.palette .hint { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-2); }
+.palette .hint kbd { color: var(--muted); }
 .palette .none { padding: var(--sp-4) var(--sp-3); color: var(--muted); }
 dialog.confirm { border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface); color: var(--text); box-shadow: var(--e-3); padding: var(--sp-5) var(--sp-6) var(--sp-4); width: min(440px, calc(100vw - var(--sp-8))); }
 dialog.confirm[open] { animation: pop var(--d-base) var(--ease-out); }
@@ -1115,8 +1093,6 @@ details.ob-card[open] > summary { margin-bottom: var(--sp-2); }
 .ob-tabs .tabs { margin: var(--sp-1) 0 0; }
 .demo { position: fixed; right: var(--sp-4); bottom: var(--sp-4); }
 .demo > button { font-size: var(--fs-2); color: var(--faint); height: var(--ctl-sm); padding: 0 var(--sp-3); border-radius: var(--r-full); border: 1px solid var(--line); background: var(--surface); }
-.demo .menu { top: auto; bottom: 40px; left: auto; right: 0; width: 220px; }
-.demo .menu button { grid-template-columns: 1fr; }
 
 /* ===================== design gallery (/gallery) ===================== */
 .gal { padding-bottom: var(--sp-16); }
@@ -2666,13 +2642,14 @@ function runHead() {
     // Outcome and time lead, so a failing and a passing run of the same request tell apart at a glance.
     const item = x => {
       const [lv, glyph, said] = runOutcome(x);
-      return `<button role="menuitem" tabindex="${x.run === S.run ? 0 : -1}" data-run="${esc(x.run)}" aria-current="${x.run === S.run}" class="lv-${lv}" title="${esc(clock(x.last))}, ${rel(x.last)}">${icon(glyph)}<span class="t">${esc(shortWhen(x.last))}</span><span class="name"><b class="w-medium">${mark(runMark(S.runInfo.get(x.run) || x))}${esc(runTitle(x.run))}</b></span><span class="state">${said}</span></button>`;
+      return row({ cls: `lv-${lv}`, attrs: ` role="menuitem" tabindex="${x.run === S.run ? 0 : -1}" data-run="${esc(x.run)}" aria-current="${x.run === S.run}" title="${esc(clock(x.last))}, ${rel(x.last)}"`,
+        lead: icon(glyph), title: `<span class="t">${esc(shortWhen(x.last))}</span><b class="w-medium">${mark(runMark(S.runInfo.get(x.run) || x))}${esc(runTitle(x.run))}</b>`, trail: `<span class="state">${said}</span>` });
     };
     // Grouped by what each run is (glintd says, from its events); an older glintd says nothing.
     rm.innerHTML = (S.runs.some(x => x.kind) ? RUN_KINDS.map(([k, label]) => {
       const list = S.runs.filter(x => (RUN_KINDS.some(([kk]) => kk === x.kind) ? x.kind : "script") === k);
       return list.length ? `<div class="pm-group" role="group" aria-label="${label}"><div class="pm-head" aria-hidden="true"><span>${label}</span><span>${list.length.toLocaleString()}</span></div>${list.map(item).join("")}</div>` : "";
-    }).join("") : S.runs.map(item).join("")) + (total > S.runs.length ? `<div class="more" role="none"><span>Showing the newest ${S.runs.length.toLocaleString()} of ${total.toLocaleString()} runs</span><button role="menuitem" tabindex="-1" data-act="more-runs">Load ${Math.min(RUNS_PAGE * 2, total - S.runs.length).toLocaleString()} more</button></div>` : "");
+    }).join("") : S.runs.map(item).join("")) + (total > S.runs.length ? `<div class="more" role="none"><span>Showing the newest ${S.runs.length.toLocaleString()} of ${total.toLocaleString()} runs</span><button role="menuitem" tabindex="-1" class="link" data-act="more-runs">Load ${Math.min(RUNS_PAGE * 2, total - S.runs.length).toLocaleString()} more</button></div>` : "");
   }
 }
 /* Compare with the last passing run of the same request, test or script (GET /v1/runs/diff):
@@ -2803,7 +2780,8 @@ function projRow(p) {
   const name = esc(p.project), probs = p.problems ?? p.failing ?? 0, sys = p.kind === "system";
   const state = sys ? "failures in system code" : probs ? plural(probs, "open problem") : "no open problems";
   const also = p.includes?.length ? ` title="Also ${esc(p.includes.join(", "))}"` : "";
-  return `<div class="pm-row" role="none"><button role="menuitem" tabindex="${p.project === S.project ? 0 : -1}" class="pm-main${probs && !sys ? " lv-error" : ""}" data-proj="${name}" aria-current="${p.project === S.project}"${also}><span class="dot"></span><span class="nm"><b class="w-medium">${name}</b><span class="state">${state}</span></span><span class="when">${p.last ? rel(p.last) : ""}</span></button>`
+  return `<div class="r-item" role="none">${row({ stack: true, cls: probs && !sys ? "lv-error" : "", attrs: ` role="menuitem" tabindex="${p.project === S.project ? 0 : -1}" data-proj="${name}" aria-current="${p.project === S.project}"${also}`,
+    lead: `<span class="dot"></span>`, title: `<b class="w-medium">${name}</b>`, meta: state, trail: p.last ? rel(p.last) : "" })}`
     + `<button role="menuitemcheckbox" tabindex="-1" class="pm-act" data-pact="pin" data-p="${name}" aria-checked="${!!p.pinned}" aria-label="Pin ${name}" title="${p.pinned ? "Unpin" : "Pin to the top"}"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg></button>`
     + `<button role="menuitemcheckbox" tabindex="-1" class="pm-act" data-pact="hide" data-p="${name}" aria-checked="${!!p.hidden}" aria-label="Hide ${name}" title="${p.hidden ? "Show it again" : "Hide from this list"}"><svg class="i" aria-hidden="true"><use href="#i-hide"/></svg></button>`
     + `<button role="menuitem" tabindex="-1" class="pm-act danger" data-pact="clear" data-p="${name}" aria-label="Clear ${name}…" title="Delete its events"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg></button></div>`;
@@ -2817,7 +2795,8 @@ function projGroups(info, cur) {
   const fold = (key, label, list, note) => {
     if (!list.length) return "";
     const open = S.pmOpen[key] ?? list.some(p => p.project === cur), newest = list.reduce((a, p) => p.last > a ? p.last : a, "");
-    return `<div class="pm-group" role="group" aria-label="${label}"><button role="menuitem" tabindex="-1" class="pm-fold" data-pfold="${key}" aria-expanded="${open}"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg><span class="nm"><b class="w-medium">${label}</b> <span class="state">· ${note}</span></span><span class="when">${newest ? rel(newest) : ""}</span></button>${open ? list.map(projRow).join("") : ""}</div>`;
+    return `<div class="pm-group" role="group" aria-label="${label}">${row({ cls: "r-fold", attrs: ` role="menuitem" tabindex="-1" data-pfold="${key}" aria-expanded="${open}"`,
+      lead: `<svg class="i"><use href="#i-down"/></svg>`, title: `<b class="w-medium">${label}</b> · ${note}`, trail: newest ? rel(newest) : "" })}${open ? list.map(projRow).join("") : ""}</div>`;
   };
   return group("Pinned", main.filter(p => p.pinned)) + group("This week", main.filter(p => !p.pinned && recent(p))) + group("Older", main.filter(p => !p.pinned && !recent(p)))
     + fold("elsewhere", "Elsewhere", elsewhere, `${plural(elsewhere.length, "folder")}, no repository`)
@@ -3003,7 +2982,7 @@ $("sections").addEventListener("click", ev => {
 });
 /* The menu at the top right: the app's pages and the things you do once in a while. */
 function moreMenu() {
-  const it = (act, ico, label, key, cur) => `<button role="menuitem" tabindex="-1" data-act="${act}"${cur ? ' aria-current="true"' : ""}><svg class="i" aria-hidden="true"><use href="#${ico}"/></svg><span>${label}</span>${key ? `<kbd aria-hidden="true">${key}</kbd>` : "<span></span>"}</button>`;
+  const it = (act, ico, label, key, cur) => row({ attrs: ` role="menuitem" tabindex="-1" data-act="${act}"${cur ? ' aria-current="true"' : ""}`, lead: `<svg class="i"><use href="#${ico}"/></svg>`, title: label, trail: key ? `<kbd aria-hidden="true">${key}</kbd>` : "" });
   $("moreMenu").innerHTML = it("settings", "i-gear", "Settings", ",", S.page === "settings") + it("docs", "i-help", "Docs", "?", S.page === "docs")
     + `<div class="sep" role="separator"></div>` + it("setup", "i-spark", "Set up this Mac") + it("report", "i-copy", "Save diagnostics report") + it("sample", "i-run", "Show me an example run")
     + updateItems();
@@ -3014,7 +2993,7 @@ function moreMenu() {
 const RELEASES = "https://github.com/sodx/glint-releases/releases/latest";
 function updateItems() {
   const u = S.upd || {}, v = window.glintAppVersion || S.version || "";
-  const it = (act, ico, label, cls = "", busy = false) => `<button role="menuitem" tabindex="-1" data-act="${act}"${cls ? ` class="${cls}"` : ""}${busy ? ' aria-busy="true" aria-disabled="true"' : ""}><svg class="i" aria-hidden="true"><use href="#${ico}"/></svg><span>${label}</span><span></span></button>`;
+  const it = (act, ico, label, cls = "", busy = false) => row({ cls, attrs: ` role="menuitem" tabindex="-1" data-act="${act}"${busy ? ' aria-busy="true" aria-disabled="true"' : ""}`, lead: `<svg class="i"><use href="#${ico}"/></svg>`, title: label });
   const said = u.state === "current" ? `<span class="ok">Up to date</span>` : u.state === "available" ? `<span class="new">${esc(u.version)} is out</span>` : "";
   let out = `<div class="sep" role="separator"></div><div class="ver" role="none"><span>Glint ${esc(v)}</span><span role="status">${said}</span></div>`;
   if (!window.glintApp) return out + it("releases", "i-open", "Releases and updates");
@@ -4541,7 +4520,7 @@ function drawPalette() {
     if (c.g !== g) { g = c.g; html += `<li class="grp" role="presentation">${esc(g)}</li>`; }
     // A shortcut reads like the key strip: the key, then what it does.
     const hint = c.key ? `<span class="hint" aria-hidden="true"><kbd>${esc(c.key)}</kbd>${esc(c.word)}</span>` : c.hint ? `<span class="hint">${esc(c.hint)}</span>` : "";
-    html += `<li role="option" id="po${i}" data-i="${i}" aria-selected="${i === pSel}"${c.key ? ` aria-keyshortcuts="${c.key === "/" ? "Slash" : esc(c.key)}"` : ""}><svg class="i" aria-hidden="true"><use href="#i-${c.ico}"/></svg>${esc(c.label)}${hint}</li>`;
+    html += row({ tag: "li", attrs: ` role="option" id="po${i}" data-i="${i}" aria-selected="${i === pSel}"${c.key ? ` aria-keyshortcuts="${c.key === "/" ? "Slash" : esc(c.key)}"` : ""}`, lead: `<svg class="i"><use href="#i-${c.ico}"/></svg>`, title: esc(c.label), trail: hint });
   });
   $("plist").innerHTML = html || `<li class="none">No run, action or event matches.</li>`;
   $("pq").setAttribute("aria-activedescendant", "po" + pSel);
@@ -4771,18 +4750,17 @@ function gallery() {
   const menus = sec("menus", "Menus, palette, dialog, toast", "Popovers lift off the page with the second shadow step; the palette and dialogs with the third.",
     `<div class="gal-static gal-grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">
       ${cell("run menu · current, hover, focus", `<div class="menu runs" role="menu" aria-label="Runs" style="width:100%">
-        <button role="menuitem" class="lv-error" aria-current="true">${icon("x")}<span class="t">14:12</span><span class="name"><b class="w-medium">POST /checkout</b></span><span class="state">1 error</span></button>
-        <button role="menuitem" class="lv-ok is-hover" aria-current="false">${icon("check")}<span class="t">14:07</span><span class="name"><b class="w-medium">GET /orders</b></span><span class="state">3 events</span></button>
-        <button role="menuitem" class="lv-pause is-focus" aria-current="false">${icon("pause")}<span class="t">14:02</span><span class="name"><b class="w-medium">POST /checkout</b></span><span class="state">waiting</span></button>
-        <div class="more" role="none"><span>Showing the newest 100 of 412 runs</span><button role="menuitem">Load 200 more</button></div></div>`)}
+        ${[["error", "x", "14:12", "POST /checkout", "1 error", "", true], ["ok", "check", "14:07", "GET /orders", "3 events", " is-hover"], ["pause", "pause", "14:02", "POST /checkout", "waiting", " is-focus"]].map(([lv, g, t, name, said, f, cur]) =>
+          row({ cls: `lv-${lv}${f}`, attrs: ` role="menuitem" aria-current="${!!cur}"`, lead: icon(g), title: `<span class="t">${t}</span><b class="w-medium">${name}</b>`, trail: `<span class="state">${said}</span>` })).join("")}
+        <div class="more" role="none"><span>Showing the newest 100 of 412 runs</span><button role="menuitem" class="link">Load 200 more</button></div></div>`)}
       ${cell("project menu · pinned, this week, Elsewhere unfolded", `<div class="menu" role="menu" aria-label="Projects" style="width:100%">${projGroups(galProjects, "shop-api")}</div>`)}
       ${cell("more menu · Settings current", (moreMenu(), `<div class="menu more-menu" role="menu" aria-label="Settings, docs and more, sample" style="width:100%">${$("moreMenu").innerHTML.replace('data-act="settings"', 'data-act="settings" aria-current="true"')}</div>`))}
       ${cell("more menu · in the app, an update found", (() => { const keep = [window.glintApp, S.upd, window.glintAppVersion]; window.glintApp = true; window.glintAppVersion = "0.2.1"; S.upd = { state: "available", version: "0.2.2" }; const h = updateItems(); [window.glintApp, S.upd, window.glintAppVersion] = keep; return `<div class="menu more-menu" role="menu" aria-label="Update, sample" style="width:100%">${h}</div>`; })())}
       ${cell("more menu · could not check", (() => { const keep = [window.glintApp, S.upd]; window.glintApp = true; S.upd = { state: "error", error: "error sending request for url (https://github.com/…/latest.json)" }; const h = updateItems(); [window.glintApp, S.upd] = keep; return `<div class="menu more-menu" role="menu" aria-label="Update error, sample" style="width:100%">${h}</div>`; })())}
       ${cell("test run note · failures expected in a passing run, one new", `<div class="tests-note" role="note" style="width:100%"><div class="say quiet">${icon("check")}<div class="text"><span class="line">Passed test run <code class="mono">npm test</code> 2 min ago: 3 failures inside, expected in tests</span><ul><li><span class="tag-new">new</span><span>TypeError: bad port</span><span class="m mono">check-ai.js:1019</span><button class="link">Show</button></li><li><span>Error: mock upstream answered 503</span><span class="m mono">mock.js:14</span><span class="m">2 times</span><button class="link">Show</button></li></ul></div></div></div>`)}
       ${cell("palette", `<div class="palette" style="width:100%"><div class="box"><input role="combobox" aria-expanded="true" aria-controls="galPl" aria-label="Jump to a run, or type an action" placeholder="Jump to a run, or type an action…"><ul id="galPl" role="listbox" aria-label="Runs and actions">
-        <li class="grp" role="presentation">Runs</li><li role="option" aria-selected="true">${icon("x")}POST /checkout<span class="hint">failed · 2 min</span></li><li role="option" aria-selected="false" class="is-hover">${icon("check")}GET /orders<span class="hint">14:07</span></li>
-        <li class="grp" role="presentation">Actions</li><li role="option" aria-selected="false">${ico("i-gear")}Settings<span class="hint"><kbd>,</kbd></span></li></ul></div></div>`)}
+        <li class="grp" role="presentation">Runs</li>${row({ tag: "li", attrs: ' role="option" aria-selected="true"', lead: icon("x"), title: "POST /checkout", trail: `<span class="hint">failed · 2 min</span>` })}${row({ tag: "li", cls: "is-hover", attrs: ' role="option" aria-selected="false"', lead: icon("check"), title: "GET /orders", trail: `<span class="hint">14:07</span>` })}
+        <li class="grp" role="presentation">Actions</li>${row({ tag: "li", attrs: ' role="option" aria-selected="false"', lead: ico("i-gear"), title: "Settings", trail: `<span class="hint"><kbd>,</kbd>settings</span>` })}</ul></div></div>`)}
       ${cell("confirm dialog", `<dialog class="confirm" open aria-label="Delete all events?"><h2>Delete all events?</h2><p>Every event of every project. This cannot be undone.</p><div class="row-btns"><button class="btn">Cancel</button><button class="btn danger-fill">Delete all events</button></div></dialog>`)}
       ${cell("toast · info / error", `<div class="toast show" role="status">Opened in VS Code</div><div class="toast show err" role="status">Could not open: no editor found</div>`)}
     </div>`);
