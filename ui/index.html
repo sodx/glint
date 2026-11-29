@@ -534,6 +534,13 @@ svg.i.fi { width: var(--icon-sm); height: var(--icon-sm); stroke-width: 2; color
 .prob-group > summary:focus-visible { outline: none; box-shadow: var(--ring-inset); border-radius: var(--r-sm); }
 .tests-note .i { color: var(--faint); }
 .prob-group .group-first { color: var(--faint); }
+.comps { margin-top: var(--sp-2); }
+.comps-h { color: var(--muted); font-size: var(--fs-3); margin-bottom: var(--sp-1); }
+.comps ol { list-style: none; margin: 0; padding: 0; }
+.comps li { display: flex; gap: var(--sp-3); justify-content: space-between; padding: var(--sp-1) 0; border-top: 1px solid var(--line); font-size: var(--fs-3); }
+.comps .c-name { font-family: var(--mono); color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+.comps .c-n { color: var(--muted); white-space: nowrap; }
+.comps .c-bad { color: var(--amber); }
 /* The comparison's button names the difference: it may wrap, never push the row wider. */
 .run-actions [data-act^="diff"] { white-space: normal; text-align: left; min-width: 0; }
 .run-actions [data-act^="diff"] .mono { overflow-wrap: anywhere; }
@@ -2089,6 +2096,13 @@ function applyUpdate(e, u) {
 
 /* What a row says, by kind: one line. Kept on the event, since a 1 MB value takes a while to
    turn into text and every search keystroke and live event asks again. */
+/* A request's or job's work per component (docs/design/request-trace.md): whose code ran the
+   queries and raised the problems, busiest first. */
+function componentsBox(list) {
+  if (!Array.isArray(list) || !list.length) return "";
+  const rows = list.slice(0, 8).map(c => `<li><span class="c-name">${esc(c.name || "?")}</span><span class="c-n">${c.queries || 0} ${(c.queries || 0) === 1 ? "query" : "queries"}${c.query_ms ? ` · ${c.query_ms} ms` : ""}${c.problems ? ` · <span class="c-bad">${plural(c.problems, "problem")}</span>` : ""}</span></li>`).join("");
+  return `<div class="comps"><div class="comps-h">Whose code</div><ol>${rows}</ol></div>`;
+}
 function summary(e) { return e._s || (e._s = summaryOf(e)); }
 function summaryOf(e) {
   const p = e.payload || {}, k = e.kind;
@@ -2476,7 +2490,7 @@ function pane(e) {
       break;
     }
     case "core.trace": h += frameList(p.frames || [], e); break;
-    case "core.measure": h += reqBox(e) + `<div class="kv"><span><b>${p.duration_ms ?? "?"} ms</b></span>${p.memory_bytes ? `<span>${(p.memory_bytes / 1048576).toFixed(1)} MiB</span>` : ""}${p.since_last_ms != null && !p.new_timer ? `<span>+${p.since_last_ms} ms since last</span>` : ""}</div>`; break;
+    case "core.measure": h += reqBox(e) + `<div class="kv"><span><b>${p.duration_ms ?? "?"} ms</b></span>${p.memory_bytes ? `<span>${(p.memory_bytes / 1048576).toFixed(1)} MiB</span>` : ""}${p.since_last_ms != null && !p.new_timer ? `<span>+${p.since_last_ms} ms since last</span>` : ""}</div>` + componentsBox(p.components); break;
     case "sql.query": {
       let i = 0; const b = p.bindings || [], [sql, moreSql] = longText(e, "sql", p.sql);
       const filled = esc(sql).replace(/\?/g, () => i < b.length ? `<span class="n">${esc(JSON.stringify(b[i++]))}</span>` : "?");

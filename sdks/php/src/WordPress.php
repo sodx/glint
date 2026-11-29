@@ -322,6 +322,18 @@ final class WordPress
         return null;
     }
 
+    /** @return list<array<string, mixed>> per plugin, theme and core, busiest first (at most 8) */
+    private static function componentRows(): array
+    {
+        $by = self::$byComponent;
+        uasort($by, static fn ($a, $b) => [$b['queries'], $b['problems']] <=> [$a['queries'], $a['problems']]);
+        $rows = [];
+        foreach (array_slice($by, 0, 8, true) as $name => $c) {
+            $rows[] = array_filter(['name' => $name, 'queries' => $c['queries'], 'query_ms' => $c['ms'] > 0 ? round($c['ms'], 1) : null, 'problems' => $c['problems'] ?: null], static fn ($v) => $v !== null);
+        }
+        return $rows;
+    }
+
     private static function tally(?string $component, int $queries, float $ms, int $problems): void
     {
         $c = $component ?? 'WordPress core';
@@ -345,11 +357,16 @@ final class WordPress
         Transport::leave(self::$marks[count(self::$marks) - 1][2]);
         foreach (self::$marks as $i => [$label, $at, $id]) {
             $until = self::$marks[$i + 1][1] ?? $end;
-            Transport::emit('core.measure', ['name' => $label, 'duration_ms' => round(($until - $at) * 1000, 2)], [], $id);
+            Transport::emitAt('core.measure', ['name' => $label, 'duration_ms' => round(($until - $at) * 1000, 2)], [], self::entrySite(), $id);
         }
         Transport::leave($root);
         self::$rootId = null;
-        Transport::emit('core.measure', ['name' => $name ?? 'WordPress request', 'duration_ms' => round(($end - self::$t0) * 1000, 2)], ['label' => 'WordPress'], $root);
+        $root_payload = ['name' => $name ?? 'WordPress request', 'duration_ms' => round(($end - self::$t0) * 1000, 2)];
+        $components = self::componentRows();
+        if ($components !== []) {
+            $root_payload['components'] = $components;
+        }
+        Transport::emitAt('core.measure', $root_payload, ['label' => 'WordPress'], self::entrySite(), $root);
     }
 
     // ------------------------------------------------------------------ SQL
@@ -725,12 +742,7 @@ JS);
                     $summary['found_posts'] = (int) ($q->found_posts ?? 0);
                 }
                 // Per plugin and theme: who ran the queries and raised the warnings, busiest first.
-                $by = self::$byComponent;
-                uasort($by, static fn ($a, $b) => [$b['queries'], $b['problems']] <=> [$a['queries'], $a['problems']]);
-                $rows = [];
-                foreach (array_slice($by, 0, 8, true) as $name => $c) {
-                    $rows[] = array_filter(['name' => $name, 'queries' => $c['queries'], 'query_ms' => $c['ms'] > 0 ? round($c['ms'], 1) : null, 'problems' => $c['problems'] ?: null], static fn ($v) => $v !== null);
-                }
+                $rows = self::componentRows();
                 if ($rows !== []) {
                     $summary['plugins'] = $rows;
                 }
