@@ -1,6 +1,6 @@
 {
   "name": "glint-sdk",
-  "version": "0.2.11",
+  "version": "0.3.0",
   "description": "Send values, logs, exceptions and timings from JavaScript/TypeScript to Glint",
   "private": true,
   "type": "module",

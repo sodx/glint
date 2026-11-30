@@ -22,7 +22,7 @@
   const electron = window.__glintElectron && typeof window.__glintElectron.send === "function" ? window.__glintElectron : null;
   const project = (me && me.dataset.project) || src.searchParams.get("project") || (electron && electron.project) || undefined;
   const run = (electron && electron.run) || "browser-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  const SDK = "glint-browser/0.2.11";
+  const SDK = "glint-browser/0.3.0";
   const realFetch = window.fetch ? window.fetch.bind(window) : null;
   const queue = [];
   let timer = null;
