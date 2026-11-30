@@ -528,11 +528,18 @@ async fn a_failure_report_names_the_callers_and_a_new_session_names_the_failure(
         assert!(glint_home(&url, &home, &[], &["hook"], &start).stdout.is_empty());
         post(addr, failure.clone());
         // glintd indexes the checkout as the failure arrives (a debug build takes about a second
-        // for its first index; the hook waits 300 ms and says nothing about code until then).
+        // for its first index, more on a busy CI runner; the hook waits 300 ms and says nothing
+        // about code until then). Each request waits at most 2 s, so ask until it is ready.
         let newest: Value = ureq::get(&format!("{url}/v1/events?limit=1")).set("x-glint", "1").call().unwrap().into_json().unwrap();
         let id = newest["events"][0]["id"].as_str().unwrap().to_owned();
-        let ready: Value = ureq::get(&format!("{url}/v1/graph/failure?id={id}&wait_ms=2000")).set("x-glint", "1").call().unwrap().into_json().unwrap();
-        assert_eq!(ready["pending"], false);
+        let indexing = std::time::Instant::now();
+        loop {
+            let ready: Value = ureq::get(&format!("{url}/v1/graph/failure?id={id}&wait_ms=2000")).set("x-glint", "1").call().unwrap().into_json().unwrap();
+            if ready["pending"] == false {
+                break;
+            }
+            assert!(indexing.elapsed() < std::time::Duration::from_secs(30), "the checkout was not indexed within 30 s: {ready}");
+        }
         let t0 = std::time::Instant::now();
         let out = glint_home(&url, &home, &[], &["hook"], &bash);
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();
