@@ -828,6 +828,10 @@ fn main() {
                     }
                 })
                 .visible(!at_login)
+                // WebKit may suspend or throttle a web view whose app is not the active one. Glint's
+                // window usually sits beside the terminal or editor that is active, and it must show
+                // new events as they arrive, not when the user next switches to it (issue #9).
+                .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
                 .inner_size(560.0, 820.0)
                 .min_inner_size(380.0, 420.0)
                 .build()?;
