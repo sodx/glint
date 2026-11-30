@@ -790,7 +790,16 @@ fn scan_dirs(php_ini: &str) -> Vec<PathBuf> {
     if dirs == "(none)" {
         return Vec::new();
     }
-    dirs.split(':').filter(|d| !d.is_empty()).map(PathBuf::from).collect()
+    // PHP 8.5 quotes it (`"/opt/homebrew/etc/php/8.5/conf.d"`, curly quotes in a UTF-8 locale).
+    // Anything left that is not an absolute path is not used: a relative one would put the ini
+    // file in whatever folder setup ran from.
+    let quotes: &[char] = &['"', '\'', '\u{201c}', '\u{201d}'];
+    dirs.trim_matches(quotes)
+        .split(':')
+        .map(|d| d.trim().trim_matches(quotes))
+        .filter(|d| !d.is_empty() && Path::new(d).is_absolute())
+        .map(PathBuf::from)
+        .collect()
 }
 
 /// `name` on PATH.
@@ -866,7 +875,8 @@ fn install_php(a: &Args, wrote: &mut Vec<Written>) -> Step {
         return skip("php", format!("PHP {} is older than 8.0, which Glint's PHP SDK needs; nothing changed", php.version));
     }
     let ini_dir = match a.php_ini_dir.clone().or_else(|| php.scan_dirs.first().cloned()) {
-        Some(d) => d,
+        Some(d) if d.is_absolute() => d,
+        Some(d) => return fail("php", format!("PHP's ini folder {} is not an absolute path; pass --php-ini-dir", d.display())),
         None => return skip("php", "PHP has no ini scan directory (php --ini); add auto_prepend_file by hand".into()),
     };
     let sdk = a.glint_dir().join("sdk/php");
@@ -1692,6 +1702,11 @@ mod tests {
         let ini = "Configuration File (php.ini) Path: /opt/homebrew/etc/php/8.3\nScan for additional .ini files in: /opt/homebrew/etc/php/8.3/conf.d:/tmp/x\n";
         assert_eq!(scan_dirs(ini), vec![PathBuf::from("/opt/homebrew/etc/php/8.3/conf.d"), PathBuf::from("/tmp/x")]);
         assert!(scan_dirs("Scan for additional .ini files in: (none)\n").is_empty());
+        // PHP 8.5 quotes the list, with curly quotes in a UTF-8 locale.
+        for quoted in ["\"/opt/homebrew/etc/php/8.5/conf.d\"", "\u{201c}/opt/homebrew/etc/php/8.5/conf.d\u{201d}"] {
+            assert_eq!(scan_dirs(&format!("Scan for additional .ini files in: {quoted}\n")), vec![PathBuf::from("/opt/homebrew/etc/php/8.5/conf.d")]);
+        }
+        assert!(scan_dirs("Scan for additional .ini files in: conf.d\n").is_empty(), "never a relative folder");
     }
 
     #[test]

@@ -322,7 +322,7 @@ if [ -n "${app_pid:-}" ]; then
   for _ in $(seq 1 15); do kill -0 "$app_pid" 2>/dev/null || break; sleep 1; done
   kill -0 "$app_pid" 2>/dev/null && fail "Glint.app still runs after glint uninstall" || pass "Glint.app quit after glint uninstall"
 fi
-ini_dir=$(in_shell "php --ini" | sed -n 's/^Scan for additional .ini files in: //p' | cut -d: -f1)
+ini_dir=$(in_shell "php --ini" | sed -n 's/^Scan for additional .ini files in: //p' | sed 's/["“”]//g' | cut -d: -f1)
 [ -n "$ini_dir" ] && [ ! -e "$ini_dir/99-glint.ini" ] && pass "PHP: no 99-glint.ini in $ini_dir" || fail "PHP: 99-glint.ini still in ${ini_dir:-?}"
 site=$(in_shell "python3 -c 'import site; print(site.getusersitepackages())'" | tail -1)
 [ ! -e "$site/glint.pth" ] && pass "Python: no glint.pth in $site" || fail "Python: glint.pth still in $site"
