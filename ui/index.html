@@ -3561,8 +3561,24 @@ async function sendSample() {
 }
 
 /* ---------------- render orchestration ---------------- */
-let raf = 0;
-function render() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); }); }
+/* One draw per frame, however many events arrive. A frame is not a promise, though: a webview
+   that is hidden, occluded or not yet on screen may hold animation frames back, or drop one it
+   was asked for, and then a pending frame would block every later render() and the window would
+   stop updating until it is reloaded. So a timer draws too, if the frame has not come in 250 ms. */
+let raf = 0, rafTimer = 0;
+function render() {
+  if (raf) return;
+  raf = requestAnimationFrame(flushRender);
+  rafTimer = setTimeout(flushRender, 250);
+}
+function flushRender() {
+  if (!raf) return;
+  cancelAnimationFrame(raf); clearTimeout(rafTimer);
+  raf = 0; rafTimer = 0;
+  draw();
+}
+// Back on screen: draw what arrived while it was hidden.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (raf) flushRender(); else render(); } });
 function draw() {
   projMenu();
   const empty = S.loaded && !S.runs.length && !S.offline && !S.switching && !S.problems?.length;
