@@ -20,6 +20,7 @@ mod agents;
 mod client;
 mod conformance;
 mod docker;
+mod docker_live;
 mod eval;
 mod expect;
 mod fragile;
@@ -161,8 +162,19 @@ enum Command {
     /// container folder (--app-dir) to this one, so files open in your editor.
     Docker {
         /// Print `docker run` flags.
-        #[arg(long, conflicts_with_all = ["devcontainer", "ssh"])]
+        #[arg(long, conflicts_with_all = ["devcontainer", "ssh", "live"])]
         run: bool,
+        /// Put Glint into this running container now, without recreating it (PHP: Apache
+        /// mod_php, php-fpm or CLI): copies the SDK in, adds an ini file, reloads the server.
+        #[arg(long, value_name = "CONTAINER", conflicts_with_all = ["devcontainer", "ssh"])]
+        live: Option<String>,
+        /// With --live: take Glint out of the container again.
+        #[arg(long, requires = "live")]
+        undo: bool,
+        /// With --live: `container path:path here`, comma-separated (default: the container's
+        /// bind mounts, so the web root and every mounted plugin or theme map).
+        #[arg(long, requires = "live")]
+        path_map: Option<String>,
         /// Print a devcontainer.json snippet.
         #[arg(long, conflicts_with = "ssh")]
         devcontainer: bool,
@@ -557,6 +569,19 @@ fn docker_cmd(
     docker::run(&docker::Args { format, langs, dir, app_dir, project, ssh_host: ssh, home, port })
 }
 
+fn docker_live_cmd(url: &str, container: String, undo: bool, path_map: Option<String>, dir: Option<std::path::PathBuf>, project: Option<String>, lang: &[docker::Lang]) -> Result<(), String> {
+    if lang.iter().any(|l| *l != docker::Lang::Php) {
+        return Err("--live sets up PHP only; for Python or Node use `glint docker` and recreate the container".into());
+    }
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).ok_or("HOME is not set")?;
+    let dir = match dir {
+        Some(d) => d,
+        None => std::env::current_dir().map_err(|e| format!("current directory: {e}"))?,
+    };
+    let port = url.rsplit(':').next().and_then(|p| p.trim_end_matches('/').parse().ok()).unwrap_or(23600);
+    docker_live::run(&docker_live::Args { container, undo, path_map, project, dir, home, port })
+}
+
 fn setup(steps: &[install::Step], dry_run: bool, then: &str, json: bool) -> Result<(), String> {
     if json {
         // One line, behind a marker: a login shell may print its own things around it.
@@ -636,7 +661,8 @@ fn main() -> ExitCode {
             let (dry, json) = (s.dry_run, s.json);
             s.args(&cli.url).and_then(|a| setup(&install::uninstall(&a), dry, "", json))
         }
-        Command::Docker { run, devcontainer, ssh, lang, app_dir, dir, project } => docker_cmd(&cli.url, run, devcontainer, ssh, lang, app_dir, dir, project),
+        Command::Docker { live: Some(container), undo, path_map, dir, project, lang, .. } => docker_live_cmd(&cli.url, container, undo, path_map, dir, project, &lang),
+        Command::Docker { run, devcontainer, ssh, lang, app_dir, dir, project, .. } => docker_cmd(&cli.url, run, devcontainer, ssh, lang, app_dir, dir, project),
         Command::Devices { action, port } => devices_cmd(&cli.url, &action, port),
         Command::SyncSdk => {
             let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();

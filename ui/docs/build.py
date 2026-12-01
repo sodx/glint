@@ -477,6 +477,8 @@ WordPress::queries();               // every query of this request as a table (n
 <p>That address only takes events: a program there can send and wait for its own pause, and cannot read events, settings or files. glintd retries every 10 seconds when Docker creates the bridge after it started. Do not use <code>0.0.0.0</code>: every network this machine is on could then write events.</p>
 <h3>Dev containers</h3>
 <p><code>glint docker --devcontainer</code> prints <code>mounts</code>, <code>runArgs</code> and <code>containerEnv</code> for <code>.devcontainer/devcontainer.json</code>. The path map there is <code>${{containerWorkspaceFolder}}:${{localWorkspaceFolder}}</code>, so it fits any checkout.</p>
+<h3>A container you cannot recreate</h3>
+<p><code>glint docker --live web</code> puts Glint into the running container <code>web</code> without recreating it (PHP with Apache, php-fpm or the CLI). It copies the SDK in, adds an ini file with <code>auto_prepend_file</code> and reloads the server gracefully. The path map comes from the container's bind mounts, so mounted plugins and themes open here too. <code>glint docker --live web --undo</code> takes it out again.</p>
 <h3>SSH</h3>
 <p>Keep glintd on the Mac and open a reverse tunnel, so 127.0.0.1:23600 on the remote machine reaches it:</p>
 {cmd("ssh -R 23600:127.0.0.1:23600 devbox")}
