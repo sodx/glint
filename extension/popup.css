@@ -1,0 +1,64 @@
+/* Colours from the Glint window's tokens (ui/index.html, DESIGN.md). */
+:root {
+  --bg: oklch(98.7% .003 265); --surface: oklch(100% 0 0); --hover: oklch(96.2% .005 265);
+  --line: oklch(92% .006 265); --line-strong: oklch(86.5% .008 265);
+  --text: oklch(21% .012 265); --muted: oklch(47% .014 265);
+  --red: oklch(54% .2 25); --red-soft: oklch(96% .028 25);
+  --amber: oklch(56% .13 65); --amber-soft: oklch(96.5% .035 75);
+  --green: oklch(52% .13 155); --accent: oklch(52% .15 128);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: oklch(16.5% .009 265); --surface: oklch(20% .01 265); --hover: oklch(22.5% .011 265);
+    --line: oklch(26.5% .011 265); --line-strong: oklch(32.5% .013 265);
+    --text: oklch(95.5% .005 265); --muted: oklch(73% .013 265);
+    --red: oklch(69% .19 25); --red-soft: oklch(25% .055 25);
+    --amber: oklch(81% .14 75); --amber-soft: oklch(26% .045 75);
+    --green: oklch(77% .14 155); --accent: oklch(88% .19 122);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; width: 320px; padding: 12px 14px; background: var(--bg); color: var(--text);
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+header strong { font-weight: 600; }
+.status { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); }
+.status.up .dot { background: var(--green); }
+.status.down .dot, .status.refused .dot { background: var(--red); }
+section { border-top: 1px solid var(--line); padding-top: 10px; }
+.label { display: block; font-weight: 500; }
+.origin { display: block; color: var(--muted); font-size: 12px; word-break: break-all; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; flex: none; }
+input[role="switch"] { width: 18px; height: 18px; }
+.field { display: block; margin: 12px 0 8px; }
+.field input, details input {
+  width: 100%; margin-top: 4px; padding: 5px 7px; border: 1px solid var(--line-strong); border-radius: 6px;
+  background: var(--surface); color: var(--text); font: inherit;
+}
+.check { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; cursor: pointer; }
+.hint { display: block; color: var(--muted); font-size: 12px; }
+code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.card { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.card.fail { border-color: color-mix(in oklch, var(--red) 45%, transparent); background: var(--red-soft); }
+.card-title { font-weight: 500; word-break: break-word; }
+.card-meta { color: var(--muted); font-size: 12px; margin: 2px 0 8px; word-break: break-all; }
+#quiet .card-meta { margin-top: 0; }
+button {
+  font: inherit; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--text); cursor: pointer;
+}
+button:hover { background: var(--hover); }
+button.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+button.link { border: 0; background: none; padding: 0; color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+.note.warn { color: var(--text); background: var(--amber-soft); padding: 8px; border-radius: 6px; margin: 0 0 10px; }
+footer { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; }
+details { text-align: right; color: var(--muted); }
+details[open] { flex: 1; }
+summary { cursor: pointer; }

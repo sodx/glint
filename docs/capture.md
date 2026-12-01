@@ -26,6 +26,17 @@ PHP, Python or Node request each call starts shows in the window as coming from 
 page lists its requests (PROTOCOL.md §7.4). For an API on another origin, list it:
 `data-trace-origins="https://api.shop.test"` (that API must then allow the header in CORS).
 
+### The Chrome extension
+
+In Chrome, `extension/` (load it unpacked, see its README) does the same with no tag and no
+`browser_origins` entry: turn a site on in its popup and every page of that site gets the script,
+its events go through the extension (`extension_origins`, which allows Glint's extension by
+default), and its fetch and XHR calls carry the page's `traceparent`, also to APIs on other
+origins and with no CORS change (one more switch in the popup asks Chrome for that access). The
+popup says whether glintd is running, shows the tab's last failure and opens the page's run.
+The tag is still the way for Safari, Firefox, Playwright and CI, and for teammates without the
+extension (ADR 0009).
+
 ### glint() in bundled code
 
 `window.glint` exists only where the browser script runs, so a bare `glint(...)` in a webpack or

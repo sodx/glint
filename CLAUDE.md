@@ -52,6 +52,11 @@ glintd's UI. `app/bundle-macos.sh` makes `target/release/Glint.app` without taur
 from `app/icons/make.py`. The CLI lives in `Contents/Resources/bin` because `glint` and `Glint`
 collide on case-insensitive file systems.
 
+Chrome extension in `extension/` (MV3, loaded unpacked, fixed ID from the manifest `key`; ADR 0009):
+per-site switch in the popup, content script adds `/v1/browser.js` with `data-transport="event"`,
+events go page → service worker → glintd (guard: `extension_origins`, POST /v1/events only), a
+declarativeNetRequest session rule per tab sets `traceparent` on the site's fetch/XHR calls.
+
 Agent activity log (`glint-core::agents`): every MCP tool call and hook action is recorded in the
 store next to events (same retention); `GET /v1/agents/stats`, `glint stats`, the Agents section (g)
 and "read by" marks in a run. `examples/agent-eval/` is an opt-in A/B experiment (costs money,

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Glint</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header>
+  <img src="icons/32.png" alt="" width="16" height="16">
+  <strong>Glint</strong>
+  <span id="status" class="status" role="status"><span class="dot"></span><span id="status-text">Checking glintd…</span></span>
+</header>
+
+<p id="refused" class="note warn" hidden></p>
+
+<section id="site" hidden>
+  <label class="switch-row">
+    <span>
+      <span class="label">Send this site to Glint</span>
+      <span id="origin" class="origin"></span>
+    </span>
+    <input id="enabled" type="checkbox" role="switch">
+  </label>
+  <p id="reload-note" class="note" hidden>The page reloads so the script starts with it.</p>
+
+  <div id="on" hidden>
+    <label class="field">
+      <span class="label">Project</span>
+      <input id="project" spellcheck="false" autocomplete="off">
+    </label>
+    <label class="check">
+      <input id="all-sites" type="checkbox">
+      <span>Link calls to other sites too<span class="hint">Chrome asks for access to all sites, to add <code>traceparent</code> to API calls on other origins.</span></span>
+    </label>
+
+    <div id="failure" class="card fail" hidden>
+      <div class="card-title" id="failure-title"></div>
+      <div class="card-meta" id="failure-meta"></div>
+      <button id="open-failure" class="primary">Open in Glint</button>
+    </div>
+    <div id="quiet" class="card" hidden>
+      <div class="card-meta" id="quiet-text">No failures on this page yet.</div>
+      <button id="open-run">Open this page's run</button>
+    </div>
+    <p id="not-yet" class="note" hidden>Reload the page to start sending it.</p>
+  </div>
+</section>
+
+<p id="no-site" class="note" hidden>Glint works on http and https pages.</p>
+
+<footer>
+  <button id="open-glint" class="link">Open Glint</button>
+  <details>
+    <summary>glintd address</summary>
+    <input id="base" spellcheck="false" autocomplete="off">
+  </details>
+</footer>
+<script src="popup.js" type="module"></script>
+</body>
+</html>

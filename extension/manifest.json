@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "Glint",
+  "version": "0.3.2",
+  "description": "Sends a dev site's errors, console output and failed requests to Glint, and links its API calls to the page.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAy0UslEON1PmiUb6dmSM0E0dWjT+/v25evclj2POtPXBHQtbsJQWRoSaD0Y1QfWTEQTXf00iohGjcDwizTnPpmb28hdc5d+e/0umQMMV8Irlvu3hr2OkvgUy8/1hQ//zXRjubhlEeFYtW7BlSw+mO5E88dDiwGKL47fmQirmW6a5VDpw+ZbU5WmT44EmDb3OhNch8PLxUBC43OOaeLOOJ3AmirNrxq+WVp5mqwbJ+rWzgzNp3kTVBliJ3dRAKAoz1vKGCzyuuig2QfNmkUTkMn3laEo8jgUiotVQQluhZQOKmd4iCXU2Ht3lN04zPRw9blwA87it4e3GIe+3+pgVDXQIDAQAB",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Glint",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "scripting",
+    "declarativeNetRequestWithHostAccess",
+    "webNavigation",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ]
+}

@@ -12,7 +12,11 @@
 
    In an Electron app in development the Node shim runs this file in every renderer by itself
    (sdks/js/src/electron.js) and hands it window.__glintElectron: events then go to the main
-   process over IPC instead of to glintd, under a run named after the page. */
+   process over IPC instead of to glintd, under a run named after the page.
+
+   Glint's Chrome extension (extension/, ADR 0009) adds this tag itself with data-transport="event"
+   and data-trace: events then go to the extension as a `glint:events` DOM event, not to glintd,
+   and the page's trace is the one the extension puts in its requests' traceparent. */
 (() => {
   "use strict";
   if (window.__glint) return;
@@ -20,6 +24,9 @@
   const src = new URL((me && me.src) || "http://127.0.0.1:23600/v1/browser.js");
   const base = src.origin;
   const electron = window.__glintElectron && typeof window.__glintElectron.send === "function" ? window.__glintElectron : null;
+  // The extension's content script listens on the document; the page's own origin never posts.
+  const viaEvent = !electron && me && me.dataset.transport === "event";
+  const bridge = electron || (viaEvent ? { send: (json) => document.dispatchEvent(new CustomEvent("glint:events", { detail: json })) } : null);
   const project = (me && me.dataset.project) || src.searchParams.get("project") || (electron && electron.project) || undefined;
   // One W3C trace per page: its fetch and XHR calls to its own origin carry it as `traceparent`,
   // so the server requests they cause are linked to this page's run (PROTOCOL.md §7.4).
@@ -29,7 +36,8 @@
     else for (let i = 0; i < bytes; i++) a[i] = Math.floor(Math.random() * 256);
     return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
   };
-  const trace = hex(16);
+  const given = String((me && me.dataset.trace) || "").toLowerCase();
+  const trace = /^[0-9a-f]{32}$/.test(given) && !/^0+$/.test(given) ? given : hex(16);
   const run = (electron && electron.run) || "browser-" + trace;
   // Other origins get the header only when named (`data-trace-origins`): an unknown header makes
   // a cross-origin call need a preflight the API may not allow.
@@ -156,9 +164,9 @@
   function flush() {
     timer = null;
     if (!queue.length) return;
-    if (electron) {
+    if (bridge) {
       try {
-        electron.send(JSON.stringify(queue.splice(0)));
+        bridge.send(JSON.stringify(queue.splice(0)));
       } catch {
         // the window is closing: drop
       }
