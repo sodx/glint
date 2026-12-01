@@ -336,7 +336,9 @@ runner itself. No reporter, plugin or config goes into your project:
 
 Each failing test becomes a `core.exception` labelled `test failed`, with `payload.test`: the test's
 name, the file and line of the assertion that failed, `expected` and `actual` when the runner
-compared two values, and the runner. The error and its stack are the exception's own, so the
+compared two values (for PHPUnit and Pest also read from the message when PHPUnit keeps no
+comparison: `assertSame` on numbers, `toBe()`, `false is true`, a diff, Mockery call counts), and
+the runner. The error and its stack are the exception's own, so the
 failure groups with the same error seen elsewhere, and `glint_last_error` and the Claude Code hook
 show it like any other. Passing tests are not sent one by one: the run ends with one root
 `core.measure` named like `pytest: 2 failed, 41 passed in 3.2 s`, with the counts in

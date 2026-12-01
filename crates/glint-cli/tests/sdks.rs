@@ -533,6 +533,18 @@ fn react_native_module_reports_what_an_app_does() {
     assert!(out.status.success(), "{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
 }
 
+/// PHPUnit keeps expected and actual only in the message for `assertSame` on numbers, Pest's
+/// `toBe()` and Mockery counts: the PHP SDK reads them from there (`sdks/php/tests/compared.php`).
+#[test]
+fn php_test_failures_carry_expected_and_actual_from_the_message() {
+    if !has("php") {
+        return eprintln!("skipping: php not installed");
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = Command::new("php").args(["-n", "sdks/php/tests/compared.php"]).current_dir(&root).output().unwrap();
+    assert!(out.status.success(), "{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+}
+
 /// A W3C `traceparent` header (sent by the browser script with a page's own calls) gives the
 /// server SDKs the trace id that links a request's run to its page (PROTOCOL.md §7.4).
 #[test]

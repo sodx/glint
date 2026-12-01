@@ -100,6 +100,51 @@ final class PHPUnit
         return $out;
     }
 
+    /**
+     * Expected and actual from an assertion message, when it says them: a PHPUnit diff
+     * (`--- Expected` / `+++ Actual`), "Failed asserting that 2 is identical to 3.", "… matches
+     * expected 3.", "… is equal to 3.", "false is true", or a Mockery count.
+     *
+     * @return array{expected?: string, actual?: string}
+     */
+    public static function compared(string $message): array
+    {
+        try {
+            $diff = strpos($message, "--- Expected");
+            if ($diff !== false && strpos($message, "+++ Actual", $diff) !== false) {
+                $exp = $act = [];
+                foreach (preg_split('/\R/', substr($message, $diff)) ?: [] as $l) {
+                    if (str_starts_with($l, '---') || str_starts_with($l, '+++') || str_starts_with($l, '@@')) {
+                        continue;
+                    }
+                    if (str_starts_with($l, '-')) {
+                        $exp[] = substr($l, 1);
+                    } elseif (str_starts_with($l, '+')) {
+                        $act[] = substr($l, 1);
+                    }
+                }
+                if ($exp !== [] || $act !== []) {
+                    return ['expected' => mb_substr(implode("\n", $exp), 0, 2000), 'actual' => mb_substr(implode("\n", $act), 0, 2000)];
+                }
+            }
+            $first = trim((string) strtok($message, "\n"));
+            $patterns = [
+                '/^Failed asserting that (.+) (?:is identical to|is equal to|matches expected|is identical to an object of class) (.+?)\.?$/s',
+                '/^Failed asserting that (.+) is (true|false|null)\.?$/s',
+            ];
+            foreach ($patterns as $re) {
+                if (preg_match($re, $first, $m) === 1) {
+                    return ['expected' => mb_substr($m[2], 0, 2000), 'actual' => mb_substr($m[1], 0, 2000)];
+                }
+            }
+            if (preg_match('/should be called\s+(.+?)\s+but called\s+(.+?)\.?$/s', $first, $m) === 1) {
+                return ['expected' => 'called ' . $m[1], 'actual' => 'called ' . $m[2]];
+            }
+        } catch (Throwable) {
+        }
+        return [];
+    }
+
     private static function failure(string $runner, object $event): void
     {
         try {
@@ -128,6 +173,10 @@ final class PHPUnit
             if ($cmp !== null) {
                 $info['expected'] = (string) $cmp->expected();
                 $info['actual'] = (string) $cmp->actual();
+            } else {
+                // assertSame on numbers, Pest's expect()->toBe(), Mockery expectations: PHPUnit
+                // keeps the two values only in the message.
+                $info += self::compared((string) $t->message());
             }
             $class = $t->className();
             $payload = [
