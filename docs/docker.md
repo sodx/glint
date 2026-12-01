@@ -23,8 +23,10 @@ editor point at the files here. `--run` prints `docker run` flags and `--devcont
 devcontainer.json snippet. Inside a container the SDKs try `http://host.docker.internal:23600`
 when `GLINT_URL` is not set.
 
-Docker Desktop on a Mac passes `host.docker.internal` to the Mac's 127.0.0.1. On Linux the
-container reaches the Docker bridge instead: set `remote_addr = "172.17.0.1:23600"` in
+Docker Desktop on a Mac or Windows passes `host.docker.internal` to this machine's 127.0.0.1, so
+nothing else is needed: leave `remote_addr` off. It is for Linux hosts and other machines. On Linux
+the container reaches the Docker bridge instead (the bridge address is not reachable from Docker
+Desktop's containers): set `remote_addr = "172.17.0.1:23600"` in
 `~/.glint/config.toml` and restart glintd. That listener only takes events; it cannot be used to
 read them.
 

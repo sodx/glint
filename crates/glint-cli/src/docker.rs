@@ -238,6 +238,10 @@ pub fn render(a: &Args, kit: &Path) -> String {
              # take events there: remote_addr = \"172.17.0.1:{}\" in ~/.glint/config.toml, then restart it.\n",
             a.port
         ));
+    } else if matches!(a.format, Format::Compose | Format::Run | Format::Devcontainer) {
+        o.push_str("# Docker Desktop: nothing else to set. Containers reach glintd at host.docker.internal;
+# leave remote_addr off (it is for Linux hosts and other machines).
+");
     }
     o
 }

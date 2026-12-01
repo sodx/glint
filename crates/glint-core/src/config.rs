@@ -341,8 +341,9 @@ impl Settings {
              # These take effect when glintd restarts (glint install --only service).\n\
              addr = \"{}\"            # GLINT_ADDR\n\
              otlp_addr = \"{}\"        # GLINT_OTLP_ADDR  (\"off\" to disable)\n\
-             # Containers on Linux and other machines: events in, nothing out. Use the Docker\n\
-             # bridge address (172.17.0.1:23600) rather than 0.0.0.0.             GLINT_REMOTE_ADDR\n\
+             # Linux hosts and other machines only: events in, nothing out. On Linux use the\n\
+             # Docker bridge address (172.17.0.1:23600), not 0.0.0.0. Docker Desktop (Mac,\n\
+             # Windows) needs nothing: containers reach host.docker.internal.  GLINT_REMOTE_ADDR\n\
              remote_addr = \"{}\"\n\
              db = \"{}\"         # GLINT_DB\n",
             self.keep_days, self.max_events, self.max_db_bytes, self.editor, self.agent_context, self.stop_guard, self.system_crashes, self.redact,

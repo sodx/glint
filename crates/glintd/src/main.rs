@@ -224,7 +224,7 @@ fn remote_listener(
     }
     let addr: SocketAddr = value.parse().context("remote_addr (GLINT_REMOTE_ADDR) must be host:port or `off`")?;
     if addr.ip().is_unspecified() {
-        tracing::warn!(%addr, "remote_addr takes events from every network this machine is on; prefer the Docker bridge address");
+        tracing::warn!(%addr, "remote_addr takes events from every network this machine is on; prefer the Docker bridge address (Linux; Docker Desktop needs no remote_addr)");
     }
     Ok(Some(tokio::spawn(async move {
         let mut shutdown = Box::pin(shutdown);
