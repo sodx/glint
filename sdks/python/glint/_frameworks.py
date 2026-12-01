@@ -415,6 +415,16 @@ def exception_component(frames: Any) -> Optional[str]:
 
 BODY_MAX = 65536
 _GLINT_ID = re.compile(r"^[A-Za-z0-9._:~-]{1,100}$")
+_TRACEPARENT = re.compile(r"^[0-9a-f]{2}-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$")
+
+
+def trace_of(header: Any) -> Optional[str]:
+    """`00-<trace id>-<span id>-01` (W3C traceparent) -> the trace id: a page with Glint's
+    browser script sends one with its own calls, which links this request's run to that page."""
+    if not isinstance(header, str):
+        return None
+    m = _TRACEPARENT.match(header.strip().lower())
+    return m.group(1) if m and m.group(1) != "0" * 32 else None
 
 
 def keep_headers(req: _Req, pairs: Any) -> None:
@@ -593,6 +603,9 @@ def end(req: Optional[_Req], status: Optional[int]) -> None:
         if mem:
             payload["memory_bytes"] = mem
         meta: Dict[str, Any] = {"label": req.framework}
+        trace = trace_of(next((v for k, v in req.headers.items() if k.lower() == "traceparent"), None))
+        if trace:
+            meta["trace"] = trace
         if status is not None and status >= 500:
             meta["level"] = "error"
         site = _func_site(req.func) if req.func is not None else {}

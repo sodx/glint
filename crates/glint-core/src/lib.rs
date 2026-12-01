@@ -173,12 +173,15 @@ pub struct RunFilter {
     pub projects: Vec<String>,
     /// `Some(false)`: program runs only; `Some(true)`: agent sessions only; `None`: both.
     pub agents: Option<bool>,
+    /// Only runs of this W3C trace (32 hex digits): a browser page and the requests it made
+    /// (`meta.trace`, PROTOCOL.md §7.4).
+    pub trace: Option<String>,
     pub limit: usize,
 }
 
 impl RunFilter {
     pub fn project(project: Option<&str>, limit: usize) -> Self {
-        Self { projects: project.map(|p| vec![p.to_owned()]).unwrap_or_default(), agents: None, limit }
+        Self { projects: project.map(|p| vec![p.to_owned()]).unwrap_or_default(), agents: None, trace: None, limit }
     }
 }
 
@@ -268,6 +271,10 @@ pub struct RunSummary {
     /// with one, e.g. `POST /checkout`), else the label of its first event.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// The W3C trace it belongs to (`meta.trace` of its first or root event): a browser page run
+    /// and the server requests that page made share one (PROTOCOL.md §7.4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace: Option<String>,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference

@@ -266,7 +266,7 @@ Each of these needs `X-Glint: 1` (§1).
 | Endpoint | Purpose |
 |----------|---------|
 | `GET /v1/info` | server version, process id (`pid`), supported `v`, known kinds, enabled adapters |
-| `GET /v1/runs?project=&limit=&agents=` | recent program runs, newest first by the time of their last event (`limit` up to 5000): `{run, project, kind, first, last, events, errors, last_id, file?, head?, name?}` (`kind`: `request`, `job`, `test` (named by a test summary such as `pytest: 2 failed, 41 passed in 3.2 s`), `script`, `browser` or `agent`; `errors`: program failures; `file`: the first event's calling file; `head`: its first log line; `name`: the name of the root `core.measure` it ended with, else its first event's label). A run every event of which came from a coding agent (`origin.lang = "agent"`) is an agent session: left out unless `agents=only` (sessions only) or `agents=all` |
+| `GET /v1/runs?project=&limit=&agents=&trace=` | recent program runs, newest first by the time of their last event (`limit` up to 5000): `{run, project, kind, first, last, events, errors, last_id, file?, head?, name?, trace?}` (`kind`: `request`, `job`, `test` (named by a test summary such as `pytest: 2 failed, 41 passed in 3.2 s`), `script`, `browser` or `agent`; `errors`: program failures; `file`: the first event's calling file; `head`: its first log line; `name`: the name of the root `core.measure` it ended with, else its first event's label). A run every event of which came from a coding agent (`origin.lang = "agent"`) is an agent session: left out unless `agents=only` (sessions only) or `agents=all`. `trace`: the W3C trace of the run (§7.4); `trace=<32 hex>` lists only that trace's runs, in every project |
 | `GET /v1/projects` | every project with stored events, most recently active first: `{project, kind, runs, failing, problems, sessions, last, includes?, pinned, hidden}`. `kind`: `repo` (a git repository), `named` (named by the client, no folder known), `elsewhere` (a folder outside any repository), `system` (every run's code is system code: events stored before system code stopped naming projects, or system tools' crashes recorded with `system_crashes` on) or `agent` (agent sessions only). `runs` and `failing` count program runs; `problems` is the open problems (§7.1); `includes` lists names shown as part of this project (a web server process that served both a folder and a subfolder of it, such as a WordPress site and its `wp-admin`) |
 | `POST /v1/projects/<name>` | `{pinned?, hidden?}`: pin or hide a project in the project menu; returns `{project, pinned, hidden}` |
 | `POST /v1/projects/<name>/clear` | deletes every event of the project and of the names it includes: `{removed}` |
@@ -405,6 +405,21 @@ returns every decided value: editor, runner, Agents window, docs language, each 
 `source`, `confidence` and `why`).
 
 Filter expression (shared by `/v1/stream`, `/v1/wait` and MCP): `kind:sql.* level>=warn project:shop-api "free text"`.
+
+### 7.4 A page and the requests it made
+
+The browser script makes one W3C trace id per page (32 lowercase hex digits), names its run
+`browser-<trace>` (Electron renderers keep their own run) and puts `meta.trace` on the page's first
+event. It adds `traceparent: 00-<trace>-<span>-01` to the page's fetch and XHR calls to its own
+origin, and to the origins listed in the script tag's `data-trace-origins` (a header on another
+origin makes the call need a CORS preflight that the API may refuse); a `traceparent` the page sets
+itself wins. Server SDKs (PHP, and the Python and Node framework hooks) read that header and put
+its trace id in `meta.trace` of the request run's first event (PHP) or root `core.measure`
+(Python, Node). Any client may do the same: `meta.trace` is an ordinary `meta` key.
+
+A run's `trace` (§7) is `meta.trace` of its first or last event. `GET /v1/runs?trace=` returns the
+page's run and every run with an event naming the trace, so the window shows a page's requests
+under the page and the page above each request (ADR 0008).
 
 ## 8. SDK requirements (conformance)
 

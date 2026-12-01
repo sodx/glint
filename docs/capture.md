@@ -21,6 +21,11 @@ browser_origins = ["*.ddev.site", "https://*.local.example.com"]
 
 Without it glintd answers `403` and the script says so once in the console.
 
+The script also sends a W3C `traceparent` header with the page's own fetch and XHR calls, so the
+PHP, Python or Node request each call starts shows in the window as coming from that page, and the
+page lists its requests (PROTOCOL.md §7.4). For an API on another origin, list it:
+`data-trace-origins="https://api.shop.test"` (that API must then allow the header in CORS).
+
 ### glint() in bundled code
 
 `window.glint` exists only where the browser script runs, so a bare `glint(...)` in a webpack or

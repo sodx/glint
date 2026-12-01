@@ -543,7 +543,16 @@ impl Store for SqliteStore {
         // Runs that end at the same instant keep ingest order. A run is an agent session when
         // every event in it came from a coding agent; its errors are program failures only.
         let mut args: Vec<Sql> = Vec::new();
-        let filter = in_projects("project", &f.projects, &mut args);
+        let mut filter = in_projects("project", &f.projects, &mut args);
+        // A trace's runs: the browser page (`browser-<trace>`) and every run with an event that
+        // names the trace. Only asked for one run's links, so a scan is fine.
+        if let Some(t) = f.trace.as_ref().filter(|t| t.len() == 32 && t.bytes().all(|b| b.is_ascii_hexdigit())) {
+            filter.push_str(" AND run IN (SELECT run FROM events WHERE json_extract(body, '$.meta.trace') = ? UNION SELECT ?)");
+            args.push(Sql::Text(t.to_ascii_lowercase()));
+            args.push(Sql::Text(format!("browser-{}", t.to_ascii_lowercase())));
+        } else if f.trace.is_some() {
+            return Ok(Vec::new());
+        }
         let having = match f.agents {
             Some(true) => " HAVING MIN(agent) = 1",
             Some(false) => " HAVING MIN(agent) = 0",
@@ -558,7 +567,8 @@ impl Store for SqliteStore {
                              json_extract(f.body, '$.meta.label')),
                     g.agent, json_extract(f.body, '$.origin.cwd'), json_extract(f.body, '$.origin.host'),
                     json_extract(f.body, '$.origin.pid'), json_extract(f.body, '$.origin.runtime'),
-                    json_extract(f.body, '$.origin.worktree'), g.expected
+                    json_extract(f.body, '$.origin.worktree'), g.expected,
+                    COALESCE(json_extract(f.body, '$.meta.trace'), json_extract(e.body, '$.meta.trace'))
              FROM (SELECT run, MAX(project) AS project, MIN(ts) AS first, MAX(ts) AS last,
                           COUNT(*) AS n, SUM(sig IS NOT NULL AND expected IS NULL) AS errors,
                           SUM(expected IS NOT NULL) AS expected, MAX(seq) AS last_seq,
@@ -596,6 +606,7 @@ impl Store for SqliteStore {
                         worktree: r.get(15)?,
                         expected: r.get::<_, Option<i64>>(16)?.unwrap_or(0).try_into().unwrap_or(0),
                         kind: String::new(),
+                        trace: r.get(17)?,
                     };
                     s.kind = grouping::run_kind(&s).to_owned();
                     Ok(s)
@@ -1373,6 +1384,28 @@ mod tests {
             names,
             [("req".into(), Some("POST /checkout".into())), ("labelled".into(), Some("cart".into())), ("plain".into(), None)]
         );
+    }
+
+    #[test]
+    fn a_page_and_the_requests_it_made_share_a_trace() {
+        let s = SqliteStore::open_in_memory().unwrap();
+        let t = "4bf92f3577b34da6a3ce929d0e0e4736";
+        s.insert(&events(&format!(
+            r#"[
+              {{"kind":"core.log","payload":{{"message":"/admin"}},"meta":{{"label":"page","trace":"{t}"}},"origin":{{"runtime":"browser"}},"run":"browser-{t}","ts":"2026-01-02T10:00:00Z"}},
+              {{"kind":"sql.query","payload":{{"sql":"select 1"}},"run":"php-1","parent":"m1","ts":"2026-01-02T10:00:01Z"}},
+              {{"id":"m1","kind":"core.measure","payload":{{"name":"GET /wp-json/x","duration_ms":3}},"meta":{{"trace":"{t}"}},"run":"php-1","ts":"2026-01-02T10:00:02Z"}},
+              {{"kind":"core.measure","payload":{{"name":"GET /other","duration_ms":3}},"run":"php-2","ts":"2026-01-02T10:00:03Z"}}
+            ]"#
+        )))
+        .unwrap();
+        let of = |trace: &str| s.runs(&RunFilter { trace: Some(trace.into()), limit: 10, ..Default::default() }).unwrap();
+        let linked = of(t);
+        assert_eq!(linked.iter().map(|r| r.run.as_str()).collect::<Vec<_>>(), ["php-1".to_owned(), format!("browser-{t}")]);
+        assert!(linked.iter().all(|r| r.trace.as_deref() == Some(t)), "the trace is on the summary, from the first or the root event");
+        assert!(of("nope").is_empty() && of(&"0".repeat(31)).is_empty());
+        let all = s.runs(&RunFilter::project(None, 10)).unwrap();
+        assert_eq!(all.iter().find(|r| r.run == "php-2").unwrap().trace, None);
     }
 
     #[test]

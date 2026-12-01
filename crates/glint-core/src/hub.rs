@@ -203,12 +203,17 @@ impl Hub {
     }
 
     pub async fn runs_of(&self, project: Option<String>, agents: Option<bool>, limit: usize) -> Result<Vec<RunSummary>, StoreError> {
+        self.runs_where(project, agents, None, limit).await
+    }
+
+    /// [`Hub::runs_of`], only runs of one trace when `trace` is given (a page and its requests).
+    pub async fn runs_where(&self, project: Option<String>, agents: Option<bool>, trace: Option<String>, limit: usize) -> Result<Vec<RunSummary>, StoreError> {
         let projects = match project {
             Some(p) => self.members(&p).await?,
             None => Vec::new(),
         };
         let store = self.inner.store.clone();
-        let f = RunFilter { projects, agents, limit };
+        let f = RunFilter { projects, agents, trace, limit };
         tokio::task::spawn_blocking(move || store.runs(&f))
             .await
             .map_err(|e| StoreError::Backend(e.to_string()))?
@@ -228,7 +233,7 @@ impl Hub {
         let store = self.inner.store.clone();
         let resolver = self.inner.resolver.clone();
         let c = tokio::task::spawn_blocking(move || -> Result<Catalog, StoreError> {
-            let runs = store.runs(&RunFilter { projects: Vec::new(), agents: None, limit: usize::MAX })?;
+            let runs = store.runs(&RunFilter { projects: Vec::new(), agents: None, trace: None, limit: usize::MAX })?;
             let since = Utc::now() - chrono::Duration::days(crate::grouping::OPEN_DAYS);
             let problems = store.problem_keys(since)?;
             let prefs = store.project_prefs()?;
@@ -276,7 +281,7 @@ impl Hub {
         };
         let projects = self.members(&project).await?;
         self.blocking(move |store| {
-            let runs = store.runs(&RunFilter { projects: projects.clone(), agents: Some(false), limit: 5000 })?;
+            let runs = store.runs(&RunFilter { projects: projects.clone(), agents: Some(false), trace: None, limit: 5000 })?;
             let Some(r) = runs.iter().find(|x| x.run == run) else { return Ok(None) };
             let events = |id: &str| {
                 let (first, rest) = projects.split_first().map_or((None, Vec::new()), |(f, r)| (Some(f.clone()), r.to_vec()));
@@ -322,7 +327,7 @@ impl Hub {
                 let since = Utc::now() - chrono::Duration::days(crate::findings::DAYS);
                 let cut = since.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
                 let runs: Vec<RunSummary> = store
-                    .runs(&RunFilter { projects: projects.clone(), agents: Some(false), limit: 3000 })?
+                    .runs(&RunFilter { projects: projects.clone(), agents: Some(false), trace: None, limit: 3000 })?
                     .into_iter()
                     .filter(|r| r.first >= cut)
                     .collect();

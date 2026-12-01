@@ -21,7 +21,28 @@
   const base = src.origin;
   const electron = window.__glintElectron && typeof window.__glintElectron.send === "function" ? window.__glintElectron : null;
   const project = (me && me.dataset.project) || src.searchParams.get("project") || (electron && electron.project) || undefined;
-  const run = (electron && electron.run) || "browser-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  // One W3C trace per page: its fetch and XHR calls to its own origin carry it as `traceparent`,
+  // so the server requests they cause are linked to this page's run (PROTOCOL.md §7.4).
+  const hex = (bytes) => {
+    const a = new Uint8Array(bytes);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(a);
+    else for (let i = 0; i < bytes; i++) a[i] = Math.floor(Math.random() * 256);
+    return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
+  };
+  const trace = hex(16);
+  const run = (electron && electron.run) || "browser-" + trace;
+  // Other origins get the header only when named (`data-trace-origins`): an unknown header makes
+  // a cross-origin call need a preflight the API may not allow.
+  const traceOrigins = String((me && me.dataset.traceOrigins) || "").split(/[\s,]+/).filter(Boolean);
+  const traced = (url) => {
+    try {
+      const o = new URL(url, location.href).origin;
+      return o !== base && (o === location.origin || traceOrigins.includes(o));
+    } catch {
+      return false;
+    }
+  };
+  const traceparent = () => `00-${trace}-${hex(8)}-01`;
   const SDK = "glint-browser/0.3.2";
   const realFetch = window.fetch ? window.fetch.bind(window) : null;
   // Before console.warn is wrapped below, so Glint's own warning is not sent as an event.
@@ -233,6 +254,17 @@
       const url = typeof input === "string" ? input : (input && input.url) || String(input);
       const t = performance.now();
       const at = site(true);
+      try {
+        if (traced(url)) {
+          const headers = new Headers((init && init.headers) || (input && typeof input === "object" && input.headers) || undefined);
+          if (!headers.has("traceparent")) {
+            headers.set("traceparent", traceparent());
+            init = { ...(init || {}), headers };
+          }
+        }
+      } catch {
+        // leave the call as it was
+      }
       return realFetch(input, init).then(
         (res) => {
           if (res.status >= 400) request(at, method, url, res.status, performance.now() - t);
@@ -248,13 +280,24 @@
   if (window.XMLHttpRequest) {
     const open = XMLHttpRequest.prototype.open;
     const sendX = XMLHttpRequest.prototype.send;
+    const setHeader = XMLHttpRequest.prototype.setRequestHeader;
     XMLHttpRequest.prototype.open = function (method, url, ...rest) {
       this.__glint = { method: String(method).toUpperCase(), url: String(url) };
       return open.call(this, method, url, ...rest);
     };
+    // The page's own traceparent wins.
+    XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
+      if (this.__glint && String(name).toLowerCase() === "traceparent") this.__glint.traced = true;
+      return setHeader.call(this, name, value);
+    };
     XMLHttpRequest.prototype.send = function (...args) {
       const info = this.__glint;
       if (info) {
+        try {
+          if (traced(info.url) && !info.traced) this.setRequestHeader("traceparent", traceparent());
+        } catch {
+          // already sent, or a header the call does not allow
+        }
         const t = performance.now();
         const at = site(true);
         this.addEventListener("loadend", () => {
@@ -325,7 +368,7 @@
     }
     return undefined;
   };
-  window.__glint = { run, project, flush, format };
+  window.__glint = { run, project, trace, flush, format };
   if (typeof window.glint === "undefined") window.glint = glint;
-  send("core.log", { message: `${location.pathname}${location.search}`, fields: { url: location.href, title: document.title } }, { label: (electron && electron.label) || "page" }, {});
+  send("core.log", { message: `${location.pathname}${location.search}`, fields: { url: location.href, title: document.title } }, { label: (electron && electron.label) || "page", trace }, {});
 })();

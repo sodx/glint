@@ -172,6 +172,14 @@ function framework() {
 // its body. glintd redacts secrets in both before storing them.
 const BODY_MAX = 65536;
 const GLINT_ID = /^[A-Za-z0-9._:~-]{1,100}$/;
+const TRACEPARENT = /^[0-9a-f]{2}-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/;
+
+/** `00-<trace id>-<span id>-01` (W3C traceparent) → the trace id: a page with Glint's browser
+    script sends one with its own calls, which links this request's run to that page. */
+export function traceOf(header) {
+  const m = typeof header === "string" ? TRACEPARENT.exec(header.trim().toLowerCase()) : null;
+  return m && m[1] !== "0".repeat(32) ? m[1] : null;
+}
 
 function keepRequest(req) {
   const kept = { headers: {}, chunks: [], size: 0, bytes: 0, run: null, replayOf: null };
@@ -286,6 +294,8 @@ function wrapRequest(server, req, res, handle) {
         replay_of: kept.replayOf || undefined,
       };
       const meta = { label };
+      const trace = traceOf(Object.entries(kept.headers).find(([k]) => k.toLowerCase() === "traceparent")?.[1]);
+      if (trace) meta.trace = trace;
       if (status >= 500) meta.level = "error";
       if (ctx.trace) emitPhases(ctx, root, end);
       withContext({ run: ctx.run }, () => emit("core.measure", payload, meta, root, {}));

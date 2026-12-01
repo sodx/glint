@@ -365,6 +365,8 @@ struct RunsParams {
     limit: Option<usize>,
     /// `only`: agent sessions; `all`: program runs and agent sessions; else program runs.
     agents: Option<String>,
+    /// Only runs of this W3C trace: a browser page and the requests it made.
+    trace: Option<String>,
 }
 
 /// Most recently active runs, newest first (`docs/PROTOCOL.md` §7). Program runs only, unless
@@ -375,7 +377,7 @@ async fn runs(State(hub): State<Hub>, QueryParams(p): QueryParams<RunsParams>) -
         Some("all") => None,
         _ => Some(false),
     };
-    match hub.runs_of(p.project.filter(|s| !s.is_empty()), agents, p.limit.unwrap_or(50).clamp(1, 5000)).await {
+    match hub.runs_where(p.project.filter(|s| !s.is_empty()), agents, p.trace.filter(|s| !s.is_empty()), p.limit.unwrap_or(50).clamp(1, 5000)).await {
         Ok(runs) => Json(json!({ "runs": runs })).into_response(),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }

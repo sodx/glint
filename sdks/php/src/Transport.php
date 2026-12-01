@@ -36,6 +36,8 @@ final class Transport
     /** GLINT_PATH_MAP: "container:host" pairs, comma separated; glintd rewrites file paths with it. */
     private static ?string $pathMap = null;
     private static ?string $run = null;
+    /** Whether this run's first event was sent (it carries the request's trace). */
+    private static bool $traced = false;
     /** @var array<int, array<string, mixed>> */
     private static array $queue = [];
     private static int $dropped = 0;
@@ -146,6 +148,7 @@ final class Transport
     {
         $previous = self::$run;
         self::$run = $run;
+        self::$traced = false;
         return $previous;
     }
 
@@ -288,6 +291,27 @@ final class Transport
         return is_string($v) && preg_match('/^[A-Za-z0-9._:~-]{1,100}$/', $v) === 1 ? $v : null;
     }
 
+    /**
+     * The W3C trace id of this request's `traceparent` header (a page with Glint's browser script
+     * sends one with its own calls), so the request's run is linked to that page (PROTOCOL.md §7.4).
+     */
+    public static function trace(): ?string
+    {
+        if (PHP_SAPI === 'cli') {
+            return null;
+        }
+        return self::traceOf($_SERVER['HTTP_TRACEPARENT'] ?? null);
+    }
+
+    /** `00-<trace id>-<span id>-01` → the trace id; null for anything else or the all-zero id. */
+    public static function traceOf(mixed $header): ?string
+    {
+        if (!is_string($header) || preg_match('/^[0-9a-f]{2}-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/', strtolower(trim($header)), $m) !== 1) {
+            return null;
+        }
+        return $m[1] === str_repeat('0', 32) ? null : $m[1];
+    }
+
     /** The run a test runner (or `glint run`) shares with the processes it starts. */
     private static function sharedRun(): ?string
     {
@@ -318,6 +342,14 @@ final class Transport
             $parent = self::$scopes === [] ? null : self::$scopes[count(self::$scopes) - 1];
             if ($parent !== null && $parent !== $id) {
                 $envelope['parent'] = $parent;
+            }
+            // The run's first event names the trace it belongs to.
+            if (!self::$traced) {
+                self::$traced = true;
+                $trace = self::trace();
+                if ($trace !== null && !isset($meta['trace'])) {
+                    $meta['trace'] = $trace;
+                }
             }
             if ($meta !== []) {
                 $envelope['meta'] = $meta;

@@ -548,6 +548,7 @@ svg.i.fi { width: var(--icon-sm); height: var(--icon-sm); stroke-width: 2; color
 .frag { color: var(--amber); }
 .prob-group[data-group="findings"] .r-title { font-family: var(--mono); font-size: var(--fs-3); font-weight: var(--fw-regular); }
 .tag-new { display: inline-block; margin-right: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); text-transform: uppercase; vertical-align: middle; }
+.run-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-2); color: var(--muted); font-size: var(--fs-3); }
 .tests-note { margin: 0 0 var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .tests-note[hidden] { display: none; }
 /* This Mac is not set up while events already arrive (a daemon started by hand, tests sending):
@@ -1265,6 +1266,7 @@ ol.gal-list { margin: 0; }
     <div class="menu runs" id="runMenu" role="menu" aria-label="Runs"></div>
   </div>
   <div class="run-actions" id="runActions" role="group" aria-label="Run actions" hidden></div>
+  <div class="run-links" id="runLinks" role="group" aria-label="Runs of the same page" hidden></div>
   <div class="tests-note" id="testNote" role="note" aria-label="Expected in tests" hidden></div>
   <div class="run-diff" id="runDiff" role="region" aria-label="Compared with the last passing run" hidden></div>
   <p class="cap" id="cap" role="status" hidden></p>
@@ -1877,7 +1879,7 @@ const S = {
   fail: null, fails: [], seen: null, ack: new Set(store.get("ack", [])), pauses: [], answered: [],
   answering: null, pauseEv: new Map(), pval: new Map(), moreOpen: false, cameFrom: null, obOpen: {},
   editor: null, editors: [], replay: new Map(), defaults: null,
-  testsFor: new Map(), expectedProblems: [], testRuns: [], groupOpen: {}, findings: [], fragile: [], diffPeek: new Map(), diff: null, upd: null, version: "",
+  testsFor: new Map(), linksFor: new Map(), expectedProblems: [], testRuns: [], groupOpen: {}, findings: [], fragile: [], diffPeek: new Map(), diff: null, upd: null, version: "",
   offline: false, offlineSince: null, offlineWhy: "", loaded: false,
   gen: 0, switching: null, switchSlow: false, scope: "run", hits: null,
   view: store.get("view", "runs"), problems: null, pmOpen: {}, extraRun: null,
@@ -2687,7 +2689,7 @@ function runHead() {
   const r = S.runs.find(x => x.run === S.run);
   $("runHead").hidden = !r;
   testNote(r);
-  if (!r) { $("runActions").hidden = true; return; }
+  if (!r) { $("runActions").hidden = true; drawLinks(null); return; }
   // Only part of a big run is loaded: the counts are the stored ones then.
   const loadedErrs = S.entries.filter(e => rowLevel(e) === "error" && !e.meta?.expected).length;
   const errs = S.moreEvents ? Math.max(r.errors, loadedErrs) : loadedErrs, n = S.moreEvents ? Math.max(r.events, S.entries.length) : S.entries.length;
@@ -2697,6 +2699,7 @@ function runHead() {
   const wt = wo ? `<span class="wt" title="Git worktree ${esc(wo.worktree || "")}">${esc(wo.branch || wo.worktree)}</span> · ` : "";
   $("runSibs").innerHTML = runSibs(r);
   drawRunActions(r);
+  drawLinks(r);
   drawDiff(r);
   $("runSwitch").innerHTML = `<span class="title">${mark(runMark(S.runInfo.get(r.run) || r))}${esc(runTitle(r.run))}</span><span class="meta">${wt}${n.toLocaleString()} event${n === 1 ? "" : "s"}${errs ? " · " + errs + " error" + (errs > 1 ? "s" : "") : ""}${exp} · ${rel(r.last)}</span><svg class="i"><use href="#i-down"/></svg>`;
   const rm = $("runMenu"); // an open menu keeps its order under the pointer
@@ -2804,6 +2807,33 @@ function drawDiff(r) {
 }
 /* A run whose failures a passing test command expected: which command, what failed inside, and
    which signatures no earlier passing run had (new). Asked of glintd once per run. */
+/* A browser page and the server requests it made share a W3C trace (meta.trace, PROTOCOL.md §7.4):
+   a page's run lists its requests, a request's run names its page. Asked again after 10 s, as a
+   page keeps calling. */
+function drawLinks(r) {
+  const el = $("runLinks");
+  const hide = () => { if (!el.hidden) { el.hidden = true; el.innerHTML = ""; el.dataset.html = ""; } };
+  if (!r?.trace) return hide();
+  const got = S.linksFor.get(r.trace);
+  if (!got || (got.runs && Date.now() - got.at > 10000 && !got.asking)) {
+    S.linksFor.set(r.trace, { ...(got || {}), asking: true });
+    api(`/v1/runs?trace=${encodeURIComponent(r.trace)}&limit=50`)
+      .then(x => { const runs = x.runs || []; runs.forEach(y => S.runInfo.has(y.run) || S.runInfo.set(y.run, y)); S.linksFor.set(r.trace, { runs, at: Date.now() }); if (S.run === r.run) render(); })
+      .catch(() => S.linksFor.set(r.trace, { runs: got?.runs || [], at: Date.now() }));
+    if (!got?.runs) return hide();
+  }
+  const others = (S.linksFor.get(r.trace).runs || []).filter(x => x.run !== r.run);
+  if (!others.length) return hide();
+  const link = x => { const [lv, glyph, said] = runOutcome(x);
+    return `<button class="sib lv-${lv}" data-act="link-open" data-run="${esc(x.run)}" data-project="${esc(x.project)}" title="${esc(clock(x.last))}: ${esc(said)}">${icon(glyph)}<span>${esc(clip(runTitle(x.run), 60))}</span></button>`; };
+  const page = others.find(x => x.kind === "browser"), reqs = others.filter(x => x.kind !== "browser");
+  const list = xs => xs.slice(0, 8).map(link).join("") + (xs.length > 8 ? `<span>and ${(xs.length - 8).toLocaleString()} more</span>` : "");
+  const html = r.kind === "browser" ? `<span>Requests from this page</span>${list(reqs)}`
+    : (page ? `<span>From the page</span>${link(page)}` : "") + (reqs.length ? `<span>${page ? "with" : "Same page as"}</span>${list(reqs)}` : "");
+  // Redrawn only when it changed, so focus and the pointer stay on a link.
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+  el.hidden = false;
+}
 function testNote(r) {
   const el = $("testNote");
   if (!r?.expected) { el.hidden = true; return; }
@@ -2822,7 +2852,8 @@ function testNote(r) {
   if (el.innerHTML !== html) el.innerHTML = html;
   el.hidden = false;
 }
-const RUN_KINDS = [["request", "Requests"], ["job", "Jobs and workers"], ["test", "Test runs"], ["script", "Scripts and tests"], ["browser", "Browser"], ["agent", "Agent sessions"]];
+// Browser pages next to the requests they make.
+const RUN_KINDS = [["request", "Requests"], ["browser", "Browser pages"], ["job", "Jobs and workers"], ["test", "Test runs"], ["script", "Scripts and tests"], ["agent", "Agent sessions"]];
 /* failed, waiting or fine: [level, glyph, words] */
 function runOutcome(x) {
   if (S.pauses.some(p => p.run === x.run)) return ["pause", "pause", "waiting"];
@@ -4029,6 +4060,7 @@ document.addEventListener("click", ev => {
   if (act === "replay-send") { ev.preventDefault(); return working(b, sendReplay(b.dataset.run)); }
   if (act === "replay-cancel") { ev.preventDefault(); const st = S.replay.get(b.dataset.run); if (st) S.replay.set(b.dataset.run, { ...st, form: null }); return redrawReq(b.dataset.run, '[data-act="replay"]'); }
   if (act === "replay-open") return goRun(b.dataset.run);
+  if (act === "link-open") return b.dataset.project && b.dataset.project !== S.project ? goProject(b.dataset.project, b.dataset.run, true) : goRun(b.dataset.run);
   if (act === "copytest") return working(b, copyTest(b));
   if (act === "open") { ev.stopPropagation(); return openInEditor(b.dataset.id, b.dataset.frame); }
   if (act === "twig") { const id = b.dataset.id; S.collapsed.has(id) ? S.collapsed.delete(id) : S.collapsed.add(id); return render(); }
@@ -4975,6 +5007,7 @@ function gallery() {
       ${cell("more menu · Settings current", (moreMenu(), `<div class="menu more-menu" role="menu" aria-label="Settings, docs and more, sample" style="width:100%">${$("moreMenu").innerHTML.replace('data-act="settings"', 'data-act="settings" aria-current="true"')}</div>`))}
       ${cell("more menu · in the app, an update found", (() => { const keep = [window.glintApp, S.upd, window.glintAppVersion]; window.glintApp = true; window.glintAppVersion = "0.2.1"; S.upd = { state: "available", version: "0.2.2" }; const h = updateItems(); [window.glintApp, S.upd, window.glintAppVersion] = keep; return `<div class="menu more-menu" role="menu" aria-label="Update, sample" style="width:100%">${h}</div>`; })())}
       ${cell("more menu · could not check", (() => { const keep = [window.glintApp, S.upd]; window.glintApp = true; S.upd = { state: "error", error: "error sending request for url (https://github.com/…/latest.json)" }; const h = updateItems(); [window.glintApp, S.upd] = keep; return `<div class="menu more-menu" role="menu" aria-label="Update error, sample" style="width:100%">${h}</div>`; })())}
+      ${cell("linked runs · a browser page and the requests it made (one trace)", `<div class="run-links" style="width:100%"><span>Requests from this page</span><button class="sib lv-ok">${icon("check")}<span>GET /wp-json/shop/v1/cart</span></button><button class="sib lv-error">${icon("x")}<span>POST /wp-json/shop/v1/order</span></button></div>`)}
       ${cell("test run note · failures expected in a passing run, one new", `<div class="tests-note" role="note" style="width:100%"><div class="say quiet">${icon("check")}<div class="text"><span class="line">Passed test run <code class="mono">npm test</code> 2 min ago: 3 failures inside, expected in tests</span><ul><li><span class="tag-new">new</span><span>TypeError: bad port</span><span class="m mono">check-ai.js:1019</span><button class="link">Show</button></li><li><span>Error: mock upstream answered 503</span><span class="m mono">mock.js:14</span><span class="m">2 times</span><button class="link">Show</button></li></ul></div></div></div>`)}
       ${cell("palette", `<div class="palette" style="width:100%"><div class="box"><input role="combobox" aria-expanded="true" aria-controls="galPl" aria-label="Jump to a run, or type an action" placeholder="Jump to a run, or type an action…"><ul id="galPl" role="listbox" aria-label="Runs and actions">
         <li class="grp" role="presentation">Runs</li>${row({ tag: "li", attrs: ' role="option" aria-selected="true"', lead: icon("x"), title: "POST /checkout", trail: `<span class="hint">failed · 2 min</span>` })}${row({ tag: "li", cls: "is-hover", attrs: ' role="option" aria-selected="false"', lead: icon("check"), title: "GET /orders", trail: `<span class="hint">14:07</span>` })}

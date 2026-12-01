@@ -533,6 +533,24 @@ fn react_native_module_reports_what_an_app_does() {
     assert!(out.status.success(), "{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
 }
 
+/// A W3C `traceparent` header (sent by the browser script with a page's own calls) gives the
+/// server SDKs the trace id that links a request's run to its page (PROTOCOL.md §7.4).
+#[test]
+fn server_sdks_read_the_trace_of_a_traceparent() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut ran = 0;
+    for (bin, args) in [("node", vec!["sdks/js/test/traceparent.mjs"]), ("php", vec!["-n", "sdks/php/tests/traceparent.php"]), ("python3", vec!["-s", "sdks/python/tests/test_traceparent.py"])] {
+        if !has(bin) {
+            eprintln!("skipping {bin}: not installed");
+            continue;
+        }
+        let out = Command::new(bin).args(&args).current_dir(&root).env_remove("NODE_OPTIONS").env_remove("PYTHONPATH").output().unwrap();
+        assert!(out.status.success(), "{bin}: {}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        ran += 1;
+    }
+    eprintln!("{ran} SDKs checked");
+}
+
 /// `glint-browser` (`sdks/browser/index.js`): silent without the browser script, forwarding with it,
 /// never throwing into the page (`sdks/browser/test/wrapper.mjs`).
 #[test]
