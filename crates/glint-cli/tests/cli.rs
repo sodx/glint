@@ -422,6 +422,15 @@ async fn failures_inside_a_passing_test_run_are_expected_and_only_new_ones_are_t
         let out = glint_home(&url, &home, &[], &["hook"], r#"{"hook_event_name":"Stop","session_id":"t9","cwd":"/a/shop"}"#);
         let reason = serde_json::from_slice::<Value>(&out.stdout).unwrap()["reason"].as_str().unwrap().to_owned();
         assert!(reason.contains("real bug") && !reason.contains("mock upstream"), "{reason}");
+
+        // A failed test whose command still looked green (`| tail` hides the exit code): the test
+        // runner's own failure and its summary say otherwise, so they stay open (issue #12).
+        hook("PreToolUse", "tu4", "vendor/bin/pest tests/CartTest.php | tail -5");
+        post(addr, serde_json::json!({"kind": "core.exception", "project": "shop", "run": "w4", "meta": {"level": "error", "label": "test failed"}, "payload": {"class": "AssertionError", "message": "Failed asserting that 2 is identical to 3.", "test": {"name": "CartTest::total", "runner": "pest"}}}));
+        post(addr, serde_json::json!({"kind": "core.measure", "project": "shop", "run": "w4", "payload": {"name": "pest: 1 failed in 0.2 s", "duration_ms": 200, "test": {"runner": "pest", "failed": 1, "errors": 0, "passed": 0, "skipped": 0}}}));
+        hook("PostToolUse", "tu4", "vendor/bin/pest tests/CartTest.php | tail -5");
+        let open = events(addr, "level=error&failures=true");
+        assert!(open.iter().any(|e| e["payload"]["message"] == "Failed asserting that 2 is identical to 3."), "{open:?}");
     })
     .await;
     let _ = std::fs::remove_dir_all(sandbox_home("green"));

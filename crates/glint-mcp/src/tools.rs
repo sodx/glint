@@ -125,7 +125,7 @@ pub fn definitions() -> Value {
         {
             "name": "glint_last_error",
             "title": "Last error",
-            "description": "Call this after a program you ran failed, crashed or answered an error, or when a Glint hook named a failure: the newest failure's stack, its frame's values and what ran before it. Not an agent's own failed tool call. action=test: a regression test to paste (id=, run=; the project's runner unless runner=).",
+            "description": "Call this after a program you ran failed, crashed or answered an error, or when a Glint hook named a failure: the newest failure's stack, its values, what ran before; failed tests too. Not an agent's own failed tool call. action=test: a regression test to paste (id=, run=; the project's runner unless runner=).",
             "inputSchema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": PROJECT_HELP },
                 "context": { "type": "integer", "minimum": 0, "maximum": 100, "default": 20, "description": "Earlier events of the run to include." },
@@ -511,6 +511,33 @@ async fn replay_run(hub: &Hub, a: Value, ctx: &Ctx) -> Result<String, String> {
     }
 }
 
+/// Where a failure the agent expects may be instead, when its project has no open one: a failure
+/// a passing test run counted as expected (a test command whose shell looked green), or a recent
+/// failure in another project (a container or tool that names its project differently).
+async fn none_here(hub: &Hub, s: &Scope) -> String {
+    let recent = |e: &glint_protocol::Envelope, mins: i64| chrono::Utc::now().signed_duration_since(e.ts) < chrono::Duration::minutes(mins);
+    let ago = |e: &glint_protocol::Envelope| (chrono::Utc::now().signed_duration_since(e.ts).num_seconds() / 60).max(0);
+    let mut out = String::new();
+    let q = Query { project: s.project(), failures: true, expected: Some(true), limit: Some(1), ..Query::default() };
+    if let Some(e) = hub.query(q).await.ok().and_then(|mut v| v.pop()).filter(|e| recent(e, 120)) {
+        out.push_str(&format!(
+            "\nA failure {} min ago was counted as expected because the test command around it passed: {} (id={}, run {}). glint_events id={} shows it.",
+            ago(&e),
+            glint_core::grouping::title(&e),
+            e.id,
+            e.run,
+            e.id
+        ));
+    }
+    if let Some(p) = s.project() {
+        let q = Query { failures: true, limit: Some(1), ..Query::default() };
+        if let Some(e) = hub.query(q).await.ok().and_then(|mut v| v.pop()).filter(|e| e.project != p && recent(e, 30)) {
+            out.push_str(&format!("\nNewest failure is in project {} ({} min ago): {}. Call again with project=\"{}\" if that is this code.", e.project, ago(&e), glint_core::grouping::title(&e), e.project));
+        }
+    }
+    out
+}
+
 async fn last_error(hub: &Hub, a: LastErrorArgs, ctx: &Ctx) -> Result<String, String> {
     let s = scope(hub, a.project, ctx).await?;
     if let Scope::Unknown(t) = s {
@@ -518,7 +545,7 @@ async fn last_error(hub: &Hub, a: LastErrorArgs, ctx: &Ctx) -> Result<String, St
     }
     let q = Query { project: s.project(), failures: true, limit: Some(1), ..Query::default() };
     let Some(e) = hub.query(q).await.map_err(store_err)?.pop() else {
-        return Ok(format!("{}No program failures recorded (coding agents' own tool errors are not counted).", s.head()));
+        return Ok(format!("{}No program failures recorded (coding agents' own tool errors are not counted).{}", s.head(), none_here(hub, &s).await));
     };
     let mut out = s.head();
     out.push_str(&format!(

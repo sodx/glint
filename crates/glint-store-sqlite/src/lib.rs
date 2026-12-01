@@ -1010,7 +1010,14 @@ impl Store for SqliteStore {
              WHERE seq IN (SELECT e.seq FROM events e
                            WHERE e.sig IS NOT NULL AND e.expected IS NULL AND e.agent = 0
                              AND e.ts >= ? AND e.ts <= ?{filter}
-                             AND NOT EXISTS (SELECT 1 FROM events o WHERE o.run = e.run AND o.ts < ?))"
+                             AND NOT EXISTS (SELECT 1 FROM events o WHERE o.run = e.run AND o.ts < ?)
+                             -- A failed test, or a run whose test summary counts failures, says the
+                             -- tests did not pass, whatever the agent's shell reported (`| tail`,
+                             -- `|| true`, no exit code): those stay open.
+                             AND json_extract(e.body, '$.meta.label') IS NOT 'test failed'
+                             AND NOT EXISTS (SELECT 1 FROM events t WHERE t.run = e.run AND t.kind = 'core.measure'
+                                             AND (COALESCE(json_extract(t.body, '$.payload.test.failed'), 0) > 0
+                                                  OR COALESCE(json_extract(t.body, '$.payload.test.errors'), 0) > 0)))"
         );
         let conn = self.writer.lock().unwrap_or_else(|p| p.into_inner());
         let tx = conn.unchecked_transaction().map_err(backend)?;

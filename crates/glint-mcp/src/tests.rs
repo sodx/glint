@@ -106,6 +106,26 @@ async fn events_runs_and_last_error() {
     assert!(err);
 }
 
+/// With no open failure in its project, `glint_last_error` says where the one the agent expects
+/// may be: counted as expected by a passing test run, or in another project (issue #12).
+#[tokio::test]
+async fn last_error_points_at_hidden_and_other_failures() {
+    let (s, hub) = server().await;
+    let started = chrono::Utc::now() - chrono::Duration::seconds(5);
+    put(&hub, r#"[
+        {"kind":"core.exception","payload":{"class":"Error","message":"mock upstream answered 500"},"run":"t-1","project":"shop"},
+        {"kind":"core.exception","payload":{"class":"TypeError","message":"bad"},"run":"web-1","project":"html"}
+    ]"#)
+    .await;
+    let at = |d: chrono::DateTime<chrono::Utc>| d.to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+    let t = glint_core::TestRun { id: "cc-t1".into(), project: "shop".into(), command: "npm test | tail".into(), started: at(started), ended: at(chrono::Utc::now() + chrono::Duration::seconds(1)), ..Default::default() };
+    assert_eq!(hub.passed_test(t).await.unwrap(), 1);
+    let (text, _) = call(&s, "glint_last_error", json!({"project": "shop"})).await;
+    assert!(text.contains("No program failures recorded"), "{text}");
+    assert!(text.contains("counted as expected") && text.contains("Error: mock upstream answered 500"), "{text}");
+    assert!(text.contains("project html") && text.contains("project=\"html\""), "{text}");
+}
+
 #[tokio::test]
 async fn problems_group_failures_and_agent_tool_errors_are_not_failures() {
     let (s, hub) = server().await;
