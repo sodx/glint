@@ -15,8 +15,10 @@ The key words MUST, SHOULD and MAY are used as defined in RFC 2119.
 - No auth on loopback. When the server binds beyond loopback, it requires
   `Authorization: Bearer <token>` (token from `GLINT_TOKEN`).
 - Requests with an `Origin` header that is not on the server allowlist are rejected with `403`.
-  Pages of local dev servers (`localhost`, `127.0.0.1`, `*.localhost`, `*.test`) may send events and
-  wait for their own pause, and nothing else.
+  Pages of local dev servers (`localhost`, `127.0.0.1`, `*.localhost`, `*.test`, and the names in
+  the `browser_origins` setting, such as `*.ddev.site`) may send events and wait for their own
+  pause, and nothing else. A refused `POST /v1/events` names that setting in its `403` body, and
+  the browser script says it once in the console.
 - Everything except sending events (`POST /v1/events`, and OTLP as below), waiting for one's own pause
   (`GET /v1/ctl/<id>`), the browser script, the window's page and `/mcp` needs the header
   `X-Glint: 1` (or the window's own `Origin`). A web page cannot add that header to a request to

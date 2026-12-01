@@ -11,6 +11,16 @@ markers sent with `window.glint()`:
 <script src="http://127.0.0.1:23600/v1/browser.js" data-project="shop"></script>
 ```
 
+Pages on `localhost`, `127.0.0.1`, `*.localhost` and `*.test` may send. A dev site with its own name
+(DDEV `*.ddev.site`, Lando `*.lndo.site`, `site.local`, a company's local domain) goes in
+`browser_origins`, in Settings or `~/.glint/config.toml`:
+
+```toml
+browser_origins = ["*.ddev.site", "https://*.local.example.com"]
+```
+
+Without it glintd answers `403` and the script says so once in the console.
+
 ## Frameworks
 
 Laravel, Symfony, Django, Flask, FastAPI, Express, Next.js and WordPress need no package,

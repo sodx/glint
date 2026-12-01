@@ -23,7 +23,7 @@ use glint_core::Hub;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
-pub use guard::Allowlist;
+pub use guard::{Allowlist, set_browser_origins};
 
 /// The UI bundled into the binary. M0 ships a single dependency-free page.
 pub const INDEX_HTML: &str = include_str!("../../../ui/index.html");

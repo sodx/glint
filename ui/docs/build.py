@@ -382,7 +382,7 @@ def sections():
 <tr><td>Browser</td><td>with one tag in the page you are developing: uncaught errors, unhandled rejections, <code>console.error</code> and <code>console.warn</code>, failed requests and resources that failed to load.</td></tr>
 </table>
 {cmd('<script src="http://127.0.0.1:23600/v1/browser.js" data-project="shop"></script>', "html")}
-<p>Only pages on <code>localhost</code>, <code>127.0.0.1</code>, <code>*.localhost</code> or <code>*.test</code> can send. Leave the tag out of production builds.</p>
+<p>Pages on <code>localhost</code>, <code>127.0.0.1</code>, <code>*.localhost</code> or <code>*.test</code> can send. For a dev site with its own name, such as <code>*.ddev.site</code> or <code>site.local</code>, add it under Browser pages in Settings (<code>browser_origins</code>). Leave the tag out of production builds.</p>
 <p>A wrapper around <code>fetch</code> or a logger that only passes its arguments on is skipped, so an event names the line that called it, and requests and logs keep the next five callers. Name a wrapper the SDK misses with <code>GLINT_ORIGIN_SKIP=ledgered,withRetry</code> (in the browser: <code>data-origin-skip</code> on the tag).</p>
 <p>A request to this machine that finds nothing listening (a script polling a server that is still starting) is recorded as a warning, not a failure.</p>
 <p class="aside">Frameworks catch exceptions to render an error page, so those are never uncaught. Glint hooks into WordPress, Laravel, Symfony, Django, Flask, FastAPI, Celery, RQ, Express and Next.js to report them anyway (see each one's page). For another framework, call <code>glint($e)</code> in its error handler.</p>

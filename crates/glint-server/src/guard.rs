@@ -89,10 +89,53 @@ fn lan_host(host: &str, port: u16) -> bool {
 /// `*.localhost` or `*.test`, any port. Only such pages may send events from a browser (the
 /// browser script, `/v1/browser.js`); a page on the internet can never have such an origin.
 pub fn dev_origin(origin: &str) -> bool {
-    let Some(rest) = origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://")) else { return false };
-    let host = if let Some(v6) = rest.strip_prefix('[') { v6.split(']').next().map(|h| format!("[{h}]")).unwrap_or_default() } else { rest.split(':').next().unwrap_or("").to_ascii_lowercase() };
-    matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]") || host.ends_with(".localhost") || host.ends_with(".test")
+    let Some((scheme, host)) = scheme_host(origin) else { return false };
+    if matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]") || host.ends_with(".localhost") || host.ends_with(".test") {
+        return true;
+    }
+    let extra = BROWSER_ORIGINS.read().unwrap_or_else(|p| p.into_inner());
+    extra.iter().any(|p| origin_pattern_matches(p, scheme, &host))
 }
+
+/// Origins of dev sites with their own names (`browser_origins` in the settings): `*.ddev.site`,
+/// `https://*.local.example.com`, `site.local`. They get what `localhost` pages get.
+static BROWSER_ORIGINS: std::sync::RwLock<Vec<String>> = std::sync::RwLock::new(Vec::new());
+
+/// Replaces the extra browser origins (at start, and when the Settings page changes them).
+pub fn set_browser_origins(patterns: Vec<String>) {
+    *BROWSER_ORIGINS.write().unwrap_or_else(|p| p.into_inner()) = patterns;
+}
+
+/// `https://Site.example:8443` → `("https", "site.example")`; `[::1]` keeps its brackets.
+fn scheme_host(origin: &str) -> Option<(&'static str, String)> {
+    let (scheme, rest) = if let Some(r) = origin.strip_prefix("http://") {
+        ("http", r)
+    } else {
+        ("https", origin.strip_prefix("https://")?)
+    };
+    let host = if let Some(v6) = rest.strip_prefix('[') { v6.split(']').next().map(|h| format!("[{h}]")).unwrap_or_default() } else { rest.split(':').next().unwrap_or("").to_ascii_lowercase() };
+    Some((scheme, host)).filter(|(_, h)| !h.is_empty())
+}
+
+/// One `browser_origins` entry: an optional `http://` or `https://`, then a host name or
+/// `*.` and a suffix (at least two labels, so `*.com` matches nothing); a port is ignored.
+pub fn origin_pattern_matches(pattern: &str, scheme: &str, host: &str) -> bool {
+    let p = pattern.trim().to_ascii_lowercase();
+    let (want, rest) = match (p.strip_prefix("http://"), p.strip_prefix("https://")) {
+        (Some(r), _) => (Some("http"), r.to_owned()),
+        (_, Some(r)) => (Some("https"), r.to_owned()),
+        _ => (None, p.clone()),
+    };
+    if want.is_some_and(|w| w != scheme) {
+        return false;
+    }
+    let name = rest.split(['/', ':']).next().unwrap_or("");
+    match name.strip_prefix("*.") {
+        Some(suffix) => suffix.contains('.') && !suffix.contains('*') && host.len() > suffix.len() + 1 && host.ends_with(&format!(".{suffix}")),
+        None => !name.is_empty() && !name.contains('*') && name == host,
+    }
+}
+
 
 /// Whether the listener for containers and other machines serves this request: sending events,
 /// waiting for the program's own pause (its id is known only to it), and the browser script.
@@ -237,11 +280,18 @@ pub async fn check(State(allow): State<Allowlist>, req: Request, next: Next) -> 
             h.insert(header::ACCESS_CONTROL_ALLOW_METHODS, header::HeaderValue::from_static("POST"));
             h.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, header::HeaderValue::from_static("content-type"));
             h.insert(header::ACCESS_CONTROL_MAX_AGE, header::HeaderValue::from_static("600"));
+            // Chrome's Private Network Access asks before a page posts to 127.0.0.1.
+            if req.headers().contains_key("access-control-request-private-network") {
+                h.insert("access-control-allow-private-network", header::HeaderValue::from_static("true"));
+            }
             return cors(r);
         }
         if req.method() == axum::http::Method::POST {
             return cors(next.run(req).await);
         }
+    }
+    if events {
+        return (StatusCode::FORBIDDEN, format!("glint: origin {origin} not allowed; add it to browser_origins in Settings or ~/.glint/config.toml")).into_response();
     }
     (StatusCode::FORBIDDEN, "glint: origin not allowed").into_response()
 }
@@ -389,5 +439,17 @@ mod tests {
         for no in ["https://evil.com", "http://localhost.evil.com", "http://127.0.0.1.nip.io", "null", "file://", "https://test"] {
             assert!(!dev_origin(no), "{no}");
         }
+    }
+
+    #[test]
+    fn browser_origin_patterns() {
+        let m = origin_pattern_matches;
+        assert!(m("https://*.local.example.com", "https", "site.local.example.com"));
+        assert!(!m("https://*.local.example.com", "http", "site.local.example.com"), "scheme given, scheme checked");
+        assert!(!m("*.local.example.com", "https", "local.example.com"), "the suffix itself is not a subdomain");
+        assert!(!m("*.local.example.com", "https", "evil-local.example.com"));
+        assert!(m("*.ddev.site", "http", "shop.ddev.site") && m("*.ddev.site:8443", "https", "shop.ddev.site"));
+        assert!(m("site.local", "https", "site.local") && !m("site.local", "https", "x.site.local"));
+        assert!(!m("*.com", "https", "evil.com") && !m("*", "https", "evil.com") && !m("", "https", ""));
     }
 }

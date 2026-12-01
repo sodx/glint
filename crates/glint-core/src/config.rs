@@ -40,6 +40,10 @@ pub struct Settings {
     /// A second listener for containers and other machines (`off`): it takes events and
     /// nothing else, so whoever reaches it can write events but not read them.
     pub remote_addr: String,
+    /// Dev sites with their own host names whose pages may send events from the browser script,
+    /// besides localhost, `*.localhost` and `*.test`: `*.ddev.site`, `https://*.local.example.com`.
+    #[serde(default)]
+    pub browser_origins: Vec<String>,
     pub db: String,
 }
 
@@ -60,6 +64,7 @@ impl Default for Settings {
             addr: "127.0.0.1:23600".into(),
             otlp_addr: "127.0.0.1:4318".into(),
             remote_addr: "off".into(),
+            browser_origins: Vec::new(),
             db: "~/.glint/glint.db".into(),
         }
     }
@@ -81,6 +86,7 @@ pub const KEYS: &[(&str, &str, bool)] = &[
     ("addr", "GLINT_ADDR", true),
     ("otlp_addr", "GLINT_OTLP_ADDR", true),
     ("remote_addr", "GLINT_REMOTE_ADDR", true),
+    ("browser_origins", "GLINT_BROWSER_ORIGINS", false),
     ("db", "GLINT_DB", true),
 ];
 
@@ -263,6 +269,7 @@ impl Settings {
             "addr" => self.addr = v.trim().to_owned(),
             "otlp_addr" => self.otlp_addr = v.trim().to_owned(),
             "remote_addr" => self.remote_addr = v.trim().to_owned(),
+            "browser_origins" => self.browser_origins = parse_list(v, ','),
             "db" => self.db = v.trim().to_owned(),
             _ => {}
         }
@@ -282,6 +289,9 @@ impl Settings {
             if !(k != "addr" && a == "off") && a.parse::<std::net::SocketAddr>().is_err() {
                 return Err(format!("{k}: expected host:port{}", if k == "addr" { "" } else { " or off" }));
             }
+        }
+        if let Some(e) = self.browser_origins.iter().find_map(|p| origin_pattern_error(p)) {
+            return Err(e);
         }
         crate::Redactor::new(&self.redaction())?;
         Ok(())
@@ -324,6 +334,10 @@ impl Settings {
              # Keys never redacted, e.g. [\"csrf_token\"].                                  GLINT_REDACT_ALLOW\n\
              redact_allow = {}\n\
              \n\
+             # Dev sites with their own names whose pages may send browser events, besides   GLINT_BROWSER_ORIGINS\n\
+             # localhost, *.localhost and *.test, e.g. [\"*.ddev.site\", \"https://*.local.example.com\"].\n\
+             browser_origins = {}\n\
+             \n\
              # These take effect when glintd restarts (glint install --only service).\n\
              addr = \"{}\"            # GLINT_ADDR\n\
              otlp_addr = \"{}\"        # GLINT_OTLP_ADDR  (\"off\" to disable)\n\
@@ -332,7 +346,7 @@ impl Settings {
              remote_addr = \"{}\"\n\
              db = \"{}\"         # GLINT_DB\n",
             self.keep_days, self.max_events, self.max_db_bytes, self.editor, self.agent_context, self.stop_guard, self.system_crashes, self.redact,
-            toml_list(&self.redact_keys), toml_list(&self.redact_patterns), toml_list(&self.redact_allow), self.addr, self.otlp_addr, self.remote_addr, self.db
+            toml_list(&self.redact_keys), toml_list(&self.redact_patterns), toml_list(&self.redact_allow), toml_list(&self.browser_origins), self.addr, self.otlp_addr, self.remote_addr, self.db
         )
     }
 
@@ -346,6 +360,21 @@ impl Settings {
         std::fs::write(&tmp, self.to_file()).and_then(|()| std::fs::rename(&tmp, &p)).map_err(|e| format!("writing {}: {e}", p.display()))?;
         Ok(p)
     }
+}
+
+/// Why a `browser_origins` entry is unusable (the matching itself is in glint-server's guard), if it is.
+pub fn origin_pattern_error(pattern: &str) -> Option<String> {
+    let p = pattern.trim().to_ascii_lowercase();
+    let rest = p.strip_prefix("http://").or_else(|| p.strip_prefix("https://")).unwrap_or(&p);
+    let name = rest.split(['/', ':']).next().unwrap_or("");
+    let bare = name.strip_prefix("*.").unwrap_or(name);
+    if bare.is_empty() || bare.contains('*') || rest.contains("://") {
+        return Some(format!("browser_origins: `{pattern}`: expected a host such as site.local or *.ddev.site, with https:// if you like"));
+    }
+    if name.starts_with("*.") && !bare.contains('.') {
+        return Some(format!("browser_origins: `{pattern}`: *. needs a name with a dot after it (*.ddev.site, not *.site)"));
+    }
+    None
 }
 
 #[cfg(test)]
@@ -362,6 +391,7 @@ mod tests {
             redact_keys: vec!["ssn".into(), "x-pin".into()],
             redact_patterns: vec![r"card (?P<s>\d{4})".into(), r#"it's "#.into(), r"a#b\\".into()],
             redact_allow: vec!["csrf_token".into()],
+            browser_origins: vec!["*.ddev.site".into(), "https://*.local.example.com".into()],
             ..Settings::default()
         };
         s.validate().unwrap();
@@ -374,6 +404,12 @@ mod tests {
         s.max_events = 10;
         assert!(s.validate().is_err());
         s.max_events = 0;
+        s.browser_origins = vec!["*.com".into()];
+        assert!(s.validate().is_err());
+        for bad in ["*", "https://", "a.*.b"] {
+            assert!(origin_pattern_error(bad).is_some(), "{bad}");
+        }
+        s.browser_origins = Vec::new();
         s.redact_patterns = vec!["(".into()];
         assert!(s.validate().is_err());
     }

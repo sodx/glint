@@ -24,6 +24,9 @@
   const run = (electron && electron.run) || "browser-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const SDK = "glint-browser/0.3.2";
   const realFetch = window.fetch ? window.fetch.bind(window) : null;
+  // Before console.warn is wrapped below, so Glint's own warning is not sent as an event.
+  const realWarn = console.warn.bind(console);
+  let refused = false;
   const queue = [];
   let timer = null;
   let sending = false; // our own requests are not reported
@@ -144,7 +147,15 @@
     const body = JSON.stringify(queue.splice(0));
     sending = true;
     try {
-      realFetch(base + "/v1/events", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: body.length < 60000 }).catch(() => {});
+      realFetch(base + "/v1/events", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: body.length < 60000 })
+        .then((res) => {
+          // glintd takes events only from dev origins it knows: say once how to add this one.
+          if (res.status === 403 && !refused) {
+            refused = true;
+            realWarn(`Glint: glintd refused events from ${location.origin}. Add it to browser_origins in Glint's Settings or ~/.glint/config.toml, e.g. browser_origins = ["${location.hostname.split(".").length > 2 ? location.hostname.replace(/^[^.]+\./, "*.") : location.hostname}"].`);
+          }
+        })
+        .catch(() => {});
     } catch {
       // glintd is down: drop
     } finally {
