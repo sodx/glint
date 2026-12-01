@@ -106,6 +106,20 @@ pub fn set_browser_origins(patterns: Vec<String>) {
     *BROWSER_ORIGINS.write().unwrap_or_else(|p| p.into_inner()) = patterns;
 }
 
+/// Browser extensions that carry the browser script to pages (`extension_origins` in the
+/// settings, ADR 0009): they may send events, and nothing else.
+static EXTENSION_ORIGINS: std::sync::RwLock<Vec<String>> = std::sync::RwLock::new(Vec::new());
+
+/// Replaces the accepted extension origins (at start, and when the Settings page changes them).
+pub fn set_extension_origins(origins: Vec<String>) {
+    *EXTENSION_ORIGINS.write().unwrap_or_else(|p| p.into_inner()) = origins;
+}
+
+/// One of the extensions in `extension_origins`: compared whole, ignoring case.
+pub fn extension_origin(origin: &str) -> bool {
+    EXTENSION_ORIGINS.read().unwrap_or_else(|p| p.into_inner()).iter().any(|o| o.trim().eq_ignore_ascii_case(origin))
+}
+
 /// `https://Site.example:8443` → `("https", "site.example")`; `[::1]` keeps its brackets.
 fn scheme_host(origin: &str) -> Option<(&'static str, String)> {
     let (scheme, rest) = if let Some(r) = origin.strip_prefix("http://") {
@@ -265,7 +279,7 @@ pub async fn check(State(allow): State<Allowlist>, req: Request, next: Next) -> 
         }
         return r;
     }
-    if events && dev_origin(&origin) {
+    if events && (dev_origin(&origin) || extension_origin(&origin)) {
         let cors = |mut r: Response| {
             let h = r.headers_mut();
             if let Ok(v) = header::HeaderValue::from_str(&origin) {
@@ -289,6 +303,9 @@ pub async fn check(State(allow): State<Allowlist>, req: Request, next: Next) -> 
         if req.method() == axum::http::Method::POST {
             return cors(next.run(req).await);
         }
+    }
+    if events && origin.contains("-extension://") {
+        return (StatusCode::FORBIDDEN, format!("glint: extension {origin} not allowed; add it to extension_origins in Settings or ~/.glint/config.toml")).into_response();
     }
     if events {
         return (StatusCode::FORBIDDEN, format!("glint: origin {origin} not allowed; add it to browser_origins in Settings or ~/.glint/config.toml")).into_response();

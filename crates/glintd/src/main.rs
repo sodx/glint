@@ -68,6 +68,7 @@ async fn main() -> Result<()> {
     hub.set_redactor(redactor(&settings));
     hub.set_system_crashes(settings.system_crashes);
     glint_server::set_browser_origins(settings.browser_origins.clone());
+    glint_server::set_extension_origins(settings.extension_origins.clone());
     if !settings.redact {
         tracing::warn!("secrets redaction is off: passwords and tokens in events are stored as sent");
     }
@@ -363,6 +364,7 @@ impl glint_server::Admin for Admin {
         self.hub.set_redactor(redactor(&next));
         self.hub.set_system_crashes(next.system_crashes);
         glint_server::set_browser_origins(next.browser_origins.clone());
+        glint_server::set_extension_origins(next.extension_origins.clone());
         *self.settings.write().unwrap_or_else(|p| p.into_inner()) = next;
         tracing::info!(?changes, "settings changed");
         Ok(glint_server::Admin::settings(self))

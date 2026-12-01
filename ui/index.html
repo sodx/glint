@@ -1325,6 +1325,7 @@ ol.gal-list { margin: 0; }
     <section class="set-group">
       <h2>Browser pages</h2>
       <div class="set-row"><label for="s-browser_origins">Also accept pages from</label><div class="set-ctl"><input id="s-browser_origins" data-key="browser_origins" data-list="," spellcheck="false" placeholder="*.ddev.site, https://*.local.example.com"></div><p class="set-help">Dev sites with their own names. Pages on <code>localhost</code>, <code>*.localhost</code> and <code>*.test</code> are always accepted.</p></div>
+      <div class="set-row"><label for="s-extension_origins">Accept browser extensions</label><div class="set-ctl"><input id="s-extension_origins" data-key="extension_origins" data-list="," spellcheck="false" placeholder="chrome-extension://…"></div><p class="set-help">They may only send events, for the sites you turn on in them. The default is Glint's Chrome extension (<code>extension/</code>); empty turns it off.</p></div>
     </section>
 
     <section class="set-group">
@@ -1443,6 +1444,7 @@ curl -s &quot;localhost:23600/v1/ctl/p-42?timeout_s=25&quot;</code></pre></div><
 </table>
 <pre class="code cmd"><code data-lang="html">&lt;script src=&quot;http://127.0.0.1:23600/v1/browser.js&quot; data-project=&quot;shop&quot;&gt;&lt;/script&gt;</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <p>Pages on <code>localhost</code>, <code>127.0.0.1</code>, <code>*.localhost</code> or <code>*.test</code> can send. For a dev site with its own name, such as <code>*.ddev.site</code> or <code>site.local</code>, add it under Browser pages in Settings (<code>browser_origins</code>). Leave the tag out of production builds.</p>
+<p>In Chrome, the Glint extension (<code>extension/</code> in the repository, loaded unpacked) does the same with no tag and no setting: turn a site on in its popup and it adds the script to that site's pages, sends their events through the extension, and links their API calls to the page, also on other origins. The tag is still what Safari, Firefox, Playwright and CI runs use.</p>
 <p>A wrapper around <code>fetch</code> or a logger that only passes its arguments on is skipped, so an event names the line that called it, and requests and logs keep the next five callers. Name a wrapper the SDK misses with <code>GLINT_ORIGIN_SKIP=ledgered,withRetry</code> (in the browser: <code>data-origin-skip</code> on the tag).</p>
 <p>A request to this machine that finds nothing listening (a script polling a server that is still starting) is recorded as a warning, not a failure.</p>
 <p class="aside">Frameworks catch exceptions to render an error page, so those are never uncaught. Glint hooks into WordPress, Laravel, Symfony, Django, Flask, FastAPI, Celery, RQ, Express and Next.js to report them anyway (see each one's page). For another framework, call <code>glint($e)</code> in its error handler.</p>

@@ -19,6 +19,9 @@ The key words MUST, SHOULD and MAY are used as defined in RFC 2119.
   the `browser_origins` setting, such as `*.ddev.site`) may send events and wait for their own
   pause, and nothing else. A refused `POST /v1/events` names that setting in its `403` body, and
   the browser script says it once in the console.
+- Browser extensions named in the `extension_origins` setting (`chrome-extension://<id>`; the
+  default is Glint's own, ADR 0009) may send events (`POST /v1/events` and its preflight) and
+  nothing else. Another extension's refused `POST /v1/events` names that setting.
 - Everything except sending events (`POST /v1/events`, and OTLP as below), waiting for one's own pause
   (`GET /v1/ctl/<id>`), the browser script, the window's page and `/mcp` needs the header
   `X-Glint: 1` (or the window's own `Origin`). A web page cannot add that header to a request to

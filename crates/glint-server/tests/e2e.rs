@@ -124,6 +124,32 @@ async fn bad_bodies_hosts_and_origins_are_refused() {
     assert_eq!(rebound.status(), 403);
 }
 
+/// An extension named in `extension_origins` may send events for the pages it carries the browser
+/// script to (ADR 0009), and do nothing else; other extensions may not.
+#[tokio::test]
+async fn listed_extensions_send_events_only() {
+    let addr = start().await;
+    let ours = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+    glint_server::set_extension_origins(vec![ours.to_owned()]);
+    let plain = reqwest::Client::new();
+    let events = format!("http://{addr}/v1/events");
+    let body = r#"{"kind":"core.value","payload":1}"#;
+
+    let sent = plain.post(&events).header("origin", ours).header("content-type", "application/json").body(body).send().await.unwrap();
+    assert_eq!(sent.status(), 202);
+    assert_eq!(sent.headers()["access-control-allow-origin"], ours);
+    let preflight = plain.request(reqwest::Method::OPTIONS, &events).header("origin", ours).header("access-control-request-method", "POST").send().await.unwrap();
+    assert_eq!(preflight.status(), 204);
+
+    let other = plain.post(&events).header("origin", "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba").body(body).send().await.unwrap();
+    assert_eq!(other.status(), 403);
+    assert!(other.text().await.unwrap().contains("extension_origins"));
+    for (m, p) in [(reqwest::Method::GET, "/v1/events"), (reqwest::Method::GET, "/v1/settings"), (reqwest::Method::POST, "/v1/open"), (reqwest::Method::GET, "/v1/runs")] {
+        let r = plain.request(m.clone(), format!("http://{addr}{p}")).header("origin", ours).header("x-glint", "1").send().await.unwrap();
+        assert_eq!(r.status(), 403, "{m} {p}");
+    }
+}
+
 #[tokio::test]
 async fn serves_ui_and_info() {
     let addr = start().await;

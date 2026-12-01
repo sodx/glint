@@ -44,6 +44,10 @@ pub struct Settings {
     /// besides localhost, `*.localhost` and `*.test`: `*.ddev.site`, `https://*.local.example.com`.
     #[serde(default)]
     pub browser_origins: Vec<String>,
+    /// Browser extensions that may send events (and nothing else) on behalf of the pages they
+    /// carry the browser script to: `chrome-extension://<id>`. Default: Glint's own (ADR 0009).
+    #[serde(default = "default_extension_origins")]
+    pub extension_origins: Vec<String>,
     pub db: String,
 }
 
@@ -65,6 +69,7 @@ impl Default for Settings {
             otlp_addr: "127.0.0.1:4318".into(),
             remote_addr: "off".into(),
             browser_origins: Vec::new(),
+            extension_origins: default_extension_origins(),
             db: "~/.glint/glint.db".into(),
         }
     }
@@ -87,10 +92,18 @@ pub const KEYS: &[(&str, &str, bool)] = &[
     ("otlp_addr", "GLINT_OTLP_ADDR", true),
     ("remote_addr", "GLINT_REMOTE_ADDR", true),
     ("browser_origins", "GLINT_BROWSER_ORIGINS", false),
+    ("extension_origins", "GLINT_EXTENSION_ORIGINS", false),
     ("db", "GLINT_DB", true),
 ];
 
 const MB: u64 = 1024 * 1024;
+
+/// The origin of Glint's Chrome extension (`extension/`): its manifest's `key` fixes the ID.
+pub const GLINT_EXTENSION_ORIGIN: &str = "chrome-extension://lnfjipcjcibfhooimndncmjjeebbdmfe";
+
+fn default_extension_origins() -> Vec<String> {
+    vec![GLINT_EXTENSION_ORIGIN.to_owned()]
+}
 
 /// A size: plain bytes, or with a unit (`500MB`, `2 GB`, `800k`; powers of 1024).
 fn parse_bytes(v: &str) -> Option<u64> {
@@ -270,6 +283,7 @@ impl Settings {
             "otlp_addr" => self.otlp_addr = v.trim().to_owned(),
             "remote_addr" => self.remote_addr = v.trim().to_owned(),
             "browser_origins" => self.browser_origins = parse_list(v, ','),
+            "extension_origins" => self.extension_origins = parse_list(v, ','),
             "db" => self.db = v.trim().to_owned(),
             _ => {}
         }
@@ -292,6 +306,9 @@ impl Settings {
         }
         if let Some(e) = self.browser_origins.iter().find_map(|p| origin_pattern_error(p)) {
             return Err(e);
+        }
+        if let Some(bad) = self.extension_origins.iter().find(|o| !extension_origin_ok(o)) {
+            return Err(format!("extension_origins: `{bad}`: expected an extension's origin such as {GLINT_EXTENSION_ORIGIN}"));
         }
         crate::Redactor::new(&self.redaction())?;
         Ok(())
@@ -337,6 +354,9 @@ impl Settings {
              # Dev sites with their own names whose pages may send browser events, besides   GLINT_BROWSER_ORIGINS\n\
              # localhost, *.localhost and *.test, e.g. [\"*.ddev.site\", \"https://*.local.example.com\"].\n\
              browser_origins = {}\n\
+             # Browser extensions that may send events for the pages they carry the script  GLINT_EXTENSION_ORIGINS\n\
+             # to; the default is Glint's own Chrome extension. [] turns that off.\n\
+             extension_origins = {}\n\
              \n\
              # These take effect when glintd restarts (glint install --only service).\n\
              addr = \"{}\"            # GLINT_ADDR\n\
@@ -347,7 +367,7 @@ impl Settings {
              remote_addr = \"{}\"\n\
              db = \"{}\"         # GLINT_DB\n",
             self.keep_days, self.max_events, self.max_db_bytes, self.editor, self.agent_context, self.stop_guard, self.system_crashes, self.redact,
-            toml_list(&self.redact_keys), toml_list(&self.redact_patterns), toml_list(&self.redact_allow), toml_list(&self.browser_origins), self.addr, self.otlp_addr, self.remote_addr, self.db
+            toml_list(&self.redact_keys), toml_list(&self.redact_patterns), toml_list(&self.redact_allow), toml_list(&self.browser_origins), toml_list(&self.extension_origins), self.addr, self.otlp_addr, self.remote_addr, self.db
         )
     }
 
@@ -361,6 +381,17 @@ impl Settings {
         std::fs::write(&tmp, self.to_file()).and_then(|()| std::fs::rename(&tmp, &p)).map_err(|e| format!("writing {}: {e}", p.display()))?;
         Ok(p)
     }
+}
+
+/// `chrome-extension://<id>` (or another browser's `*-extension://`): a scheme ending in
+/// `-extension` and an ID of letters, digits, `-` and `_`, with nothing after it.
+pub fn extension_origin_ok(origin: &str) -> bool {
+    let Some((scheme, id)) = origin.trim().split_once("://") else { return false };
+    scheme.len() > "-extension".len()
+        && scheme.ends_with("-extension")
+        && scheme.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
+        && !id.is_empty()
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 /// Why a `browser_origins` entry is unusable (the matching itself is in glint-server's guard), if it is.
@@ -393,6 +424,7 @@ mod tests {
             redact_patterns: vec![r"card (?P<s>\d{4})".into(), r#"it's "#.into(), r"a#b\\".into()],
             redact_allow: vec!["csrf_token".into()],
             browser_origins: vec!["*.ddev.site".into(), "https://*.local.example.com".into()],
+            extension_origins: vec![GLINT_EXTENSION_ORIGIN.into(), "chrome-extension://abcdefghijklmnopabcdefghijklmnop".into()],
             ..Settings::default()
         };
         s.validate().unwrap();
@@ -411,6 +443,13 @@ mod tests {
             assert!(origin_pattern_error(bad).is_some(), "{bad}");
         }
         s.browser_origins = Vec::new();
+        s.extension_origins = vec!["https://evil.example".into()];
+        assert!(s.validate().is_err());
+        for bad in ["chrome-extension://", "chrome-extension://abc/x", "-extension://abc", "chrome://abc"] {
+            assert!(!extension_origin_ok(bad), "{bad}");
+        }
+        assert!(extension_origin_ok(GLINT_EXTENSION_ORIGIN) && extension_origin_ok("moz-extension://0b1c-22_d"));
+        s.extension_origins = Vec::new();
         s.redact_patterns = vec!["(".into()];
         assert!(s.validate().is_err());
     }
