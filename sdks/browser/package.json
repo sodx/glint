@@ -1,0 +1,23 @@
+{
+  "name": "glint-browser",
+  "version": "0.3.2",
+  "description": "glint() for bundled browser code: forwards to Glint's browser script when the page loads it, does nothing otherwise",
+  "private": true,
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "glint.js"
+  ],
+  "license": "MIT"
+}

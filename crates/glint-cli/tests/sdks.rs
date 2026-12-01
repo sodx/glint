@@ -533,6 +533,18 @@ fn react_native_module_reports_what_an_app_does() {
     assert!(out.status.success(), "{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
 }
 
+/// `glint-browser` (`sdks/browser/index.js`): silent without the browser script, forwarding with it,
+/// never throwing into the page (`sdks/browser/test/wrapper.mjs`).
+#[test]
+fn browser_wrapper_is_safe_without_the_script() {
+    if !has("node") {
+        return eprintln!("skipping: node not installed");
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = Command::new("node").arg("sdks/browser/test/wrapper.mjs").current_dir(&root).env_remove("NODE_OPTIONS").output().unwrap();
+    assert!(out.status.success(), "{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+}
+
 /// Every SDK is off by default in production by the same rule (spec/conformance/README.md, rule
 /// 7): `production`, `prod` or `live` in `APP_ENV`, `ENV` or `ENVIRONMENT`, any case, plus the
 /// ecosystem's own variables; `GLINT_ENABLED` wins either way.
@@ -621,6 +633,7 @@ fn every_sdk_has_this_version_and_the_same_secret_keys() {
     let v = env!("CARGO_PKG_VERSION");
     for (file, want) in [
         ("sdks/js/package.json", format!("\"version\": \"{v}\"")),
+        ("sdks/browser/package.json", format!("\"version\": \"{v}\"")),
         ("sdks/js/src/index.js", format!("export const VERSION = \"{v}\"")),
         ("sdks/python/glint/__init__.py", format!("__version__ = \"{v}\"")),
         ("sdks/python/pyproject.toml", format!("version = \"{v}\"")),

@@ -21,6 +21,37 @@ browser_origins = ["*.ddev.site", "https://*.local.example.com"]
 
 Without it glintd answers `403` and the script says so once in the console.
 
+### glint() in bundled code
+
+`window.glint` exists only where the browser script runs, so a bare `glint(...)` in a webpack or
+Vite bundle throws `ReferenceError` in staging and production. `sdks/browser` (package
+`glint-browser`, not on npm yet: `npm i -D /path/to/glint/sdks/browser`, or copy its `index.js`
+and `index.d.ts`) forwards each call to the script when the page has it and does nothing
+otherwise, with TypeScript types for `glint`, `glint.log`, `glint.measure` and the rest:
+
+```ts
+import { glint } from "glint-browser";
+glint(order).label("order");
+const rows = await glint.measure("load rows", () => api.rows());
+```
+
+To use it as a global with no imports, let the bundler add the import where `glint` is used:
+
+```js
+// webpack.config.js
+new webpack.ProvidePlugin({ glint: ["glint-browser", "glint"] });
+```
+
+```js
+// vite.config.js, with unplugin-auto-import
+AutoImport({ imports: [{ "glint-browser": ["glint"] }] });
+```
+
+```ts
+// global.d.ts, for TypeScript
+declare const glint: import("glint-browser").Glint;
+```
+
 ## Frameworks
 
 Laravel, Symfony, Django, Flask, FastAPI, Express, Next.js and WordPress need no package,
