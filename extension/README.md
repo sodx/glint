@@ -21,13 +21,14 @@ Open your dev site, click the Glint icon, turn on **Send this site to Glint**. C
 access to that site, and the page reloads. From then on every page of that site (scheme, host and
 port) sends to glintd.
 
+The popup leads with one line: the tab's last failure with **Open in Glint**, "No failures on this
+page", or "Glint is not running". The badge counts the tab's failures. Under **Settings**:
+
 - **Project**: the name the page's events go under; by default the host's first label
   (`shop.ddev.site` → `shop`).
 - **Link calls to other sites too**: Chrome asks for access to all sites, so the extension may add
   `traceparent` to the page's calls to an API on another origin. Calls to the site's own origin
   are linked without it.
-- The popup shows whether glintd answers, the tab's last failure (the badge counts them) and opens
-  the page's run in Glint, where its linked server requests are listed.
 - **glintd address** (footer): for a glintd on another port of this machine.
 
 ## Limits
@@ -46,4 +47,4 @@ port) sends to glintd.
   events to glintd, the tab's last failure and badge.
 - `content.js`: added to turned-on sites at `document_start`; adds `/v1/browser.js` with
   `data-transport="event"` and passes its `glint:events` batches on.
-- `popup.html`, `popup.css`, `popup.js`: the popup.
+- `popup.html`, `popup.css`, `popup.js`: the popup; `popup.css` copies the Glint window's tokens.

@@ -3,57 +3,66 @@
 <head>
 <meta charset="utf-8">
 <title>Glint</title>
+<!-- The Glint window's fonts (ui/index.html); without a network the system stack in popup.css stands in. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,300..800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="popup.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></symbol>
+  <symbol id="i-off" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12h7"/></symbol>
+</svg>
+
 <header>
-  <img src="icons/32.png" alt="" width="16" height="16">
+  <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg>
   <strong>Glint</strong>
-  <span id="status" class="status" role="status"><span class="dot"></span><span id="status-text">Checking glintd…</span></span>
+  <span id="origin" class="origin mono" hidden></span>
 </header>
 
-<p id="refused" class="note warn" hidden></p>
+<!-- The answer first (PRODUCT.md principle 0): one line, glyph and sentence, and its one action. -->
+<div id="say" class="say quiet" role="status" aria-live="polite">
+  <svg class="i glyph"><use id="say-glyph" href="#i-off"/></svg>
+  <div class="text">
+    <span id="say-line">Checking Glint…</span>
+    <span id="say-sub" class="sub" hidden></span>
+    <div id="say-actions" class="actions" hidden></div>
+  </div>
+</div>
 
 <section id="site" hidden>
-  <label class="switch-row">
-    <span>
+  <div class="set-row toggle">
+    <label for="enabled">
       <span class="label">Send this site to Glint</span>
-      <span id="origin" class="origin"></span>
-    </span>
+      <span class="help">Turning it on or off reloads the page.</span>
+    </label>
     <input id="enabled" type="checkbox" role="switch">
-  </label>
-  <p id="reload-note" class="note" hidden>The page reloads so the script starts with it.</p>
+  </div>
 
-  <div id="on" hidden>
+  <details id="settings" hidden>
+    <summary>Settings</summary>
     <label class="field">
       <span class="label">Project</span>
-      <input id="project" spellcheck="false" autocomplete="off">
+      <input id="project" class="mono" spellcheck="false" autocomplete="off">
+      <span class="help">Applies from the next page load.</span>
     </label>
-    <label class="check">
-      <input id="all-sites" type="checkbox">
-      <span>Link calls to other sites too<span class="hint">Chrome asks for access to all sites, to add <code>traceparent</code> to API calls on other origins.</span></span>
-    </label>
-
-    <div id="failure" class="card fail" hidden>
-      <div class="card-title" id="failure-title"></div>
-      <div class="card-meta" id="failure-meta"></div>
-      <button id="open-failure" class="primary">Open in Glint</button>
+    <div class="set-row toggle">
+      <label for="all-sites">
+        <span class="label">Link calls to other sites too</span>
+        <span class="help">Chrome asks for access to all sites, to add <code class="mono">traceparent</code> to API calls on other origins.</span>
+      </label>
+      <input id="all-sites" type="checkbox" role="switch">
     </div>
-    <div id="quiet" class="card" hidden>
-      <div class="card-meta" id="quiet-text">No failures on this page yet.</div>
-      <button id="open-run">Open this page's run</button>
-    </div>
-    <p id="not-yet" class="note" hidden>Reload the page to start sending it.</p>
-  </div>
+  </details>
 </section>
 
-<p id="no-site" class="note" hidden>Glint works on http and https pages.</p>
-
 <footer>
-  <button id="open-glint" class="link">Open Glint</button>
-  <details>
+  <button id="open-glint" class="link" hidden>Open Glint</button>
+  <details id="address">
     <summary>glintd address</summary>
-    <input id="base" spellcheck="false" autocomplete="off">
+    <input id="base" class="mono" spellcheck="false" autocomplete="off" aria-label="glintd address">
   </details>
 </footer>
 <script src="popup.js" type="module"></script>
