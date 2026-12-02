@@ -1,6 +1,6 @@
-// Glint's service worker (ADR 0009). It keeps which sites are turned on, gives each page of those
-// sites a W3C trace, puts that trace in the tab's requests (declarativeNetRequest), forwards the
-// page's events to glintd and remembers the tab's last failure for the popup.
+// Glint's service worker (ADR 0009, 0010). It keeps which sites are turned on and runs the browser
+// script in their pages, puts each page's W3C trace in the tab's requests (declarativeNetRequest),
+// forwards the page's events to glintd and remembers the tab's last failure for the popup.
 //
 // Storage: chrome.storage.local {base, sites: {origin: {project}}}; chrome.storage.session
 // {"tab:<id>": {documentId, origin, trace, project, run, failures, last}, status: {...}}.
@@ -30,15 +30,19 @@ export const defaultProject = (origin) => {
   return /^[\d.]+$|^\[/.test(host) ? host : host.split(".")[0];
 };
 
-const contentScriptId = (origin) => "site:" + origin;
-
-// ---- sites
+// Two content scripts per site, both at document_start: content.js in the extension's own world
+// passes events on, and the browser script (main.js, then glint.js, the copy that ships with this
+// Glint release) runs in the page's world before the page's own scripts (ADR 0010).
+const scriptIds = (origin) => ["site:" + origin, "main:" + origin];
 
 async function registerSite(origin) {
-  const id = contentScriptId(origin);
-  const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [id] });
-  if (existing.length) return;
-  await chrome.scripting.registerContentScripts([{ id, matches: [origin + "/*"], js: ["content.js"], runAt: "document_start", allFrames: false, persistAcrossSessions: true }]);
+  const [isolated, main] = scriptIds(origin);
+  const have = new Set((await chrome.scripting.getRegisteredContentScripts({ ids: [isolated, main] })).map((s) => s.id));
+  const base = { matches: [origin + "/*"], runAt: "document_start", allFrames: false, persistAcrossSessions: true };
+  const add = [];
+  if (!have.has(isolated)) add.push({ ...base, id: isolated, js: ["content.js"] });
+  if (!have.has(main)) add.push({ ...base, id: main, js: ["main.js", "glint.js"], world: "MAIN" });
+  if (add.length) await chrome.scripting.registerContentScripts(add);
 }
 
 async function enableSite(origin, project) {
@@ -52,7 +56,7 @@ async function disableSite(origin) {
   const s = await settings();
   delete s.sites[origin];
   await chrome.storage.local.set({ sites: s.sites });
-  await chrome.scripting.unregisterContentScripts({ ids: [contentScriptId(origin)] }).catch(() => {});
+  for (const id of scriptIds(origin)) await chrome.scripting.unregisterContentScripts({ ids: [id] }).catch(() => {});
   const tabs = await chrome.storage.session.get(null);
   for (const [k, v] of Object.entries(tabs)) {
     if (k.startsWith("tab:") && v.origin === origin) await forgetTab(+k.slice(4));
@@ -95,8 +99,8 @@ async function forgetTab(tabId) {
   chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
 }
 
-// The page's trace: made once per document, by whichever comes first, the navigation or the
-// content script. Serialised per tab so both never make one.
+// The page's trace is the browser script's own (it runs before any page script), told by the
+// content script's first message. Serialised per tab.
 const locks = new Map();
 function perTab(tabId, fn) {
   const prev = locks.get(tabId) || Promise.resolve();
@@ -105,7 +109,7 @@ function perTab(tabId, fn) {
   return next;
 }
 
-function pageFor(tabId, documentId, url) {
+function pageFor(tabId, documentId, url, trace) {
   return perTab(tabId, async () => {
     const origin = originOf(url);
     const { sites } = await settings();
@@ -116,7 +120,7 @@ function pageFor(tabId, documentId, url) {
     const key = "tab:" + tabId;
     const had = (await chrome.storage.session.get(key))[key];
     if (had && had.documentId === documentId && had.origin === origin) return had;
-    const trace = hex(16);
+    if (!/^[0-9a-f]{32}$/.test(String(trace))) return null;
     const page = { documentId, origin, trace, project: sites[origin].project, run: "browser-" + trace, url, failures: 0, last: null };
     await setRule(tabId, origin, trace);
     await chrome.storage.session.set({ [key]: page });
@@ -132,7 +136,12 @@ chrome.webNavigation.onBeforeNavigate.addListener((d) => {
 });
 chrome.webNavigation.onCommitted.addListener((d) => {
   if (d.frameId !== 0) return;
-  pageFor(d.tabId, d.documentId, d.url).catch(() => {});
+  // A page of a site that is not turned on: nothing of the last one is kept for this tab.
+  perTab(d.tabId, async () => {
+    const origin = originOf(d.url);
+    const { sites } = await settings();
+    if (!origin || !sites[origin]) await forgetTab(d.tabId);
+  }).catch(() => {});
 });
 chrome.tabs.onRemoved.addListener((tabId) => forgetTab(tabId));
 
@@ -152,7 +161,7 @@ const title = (e) => {
   return String(e.payload?.message || e.kind).slice(0, 300);
 };
 
-async function forward(tabId, body) {
+async function forward(tabId, url, body) {
   if (typeof body !== "string" || body.length > MAX_BODY) return;
   let events;
   try {
@@ -161,7 +170,13 @@ async function forward(tabId, body) {
     return;
   }
   if (!Array.isArray(events) || !events.length) return;
-  const { base } = await settings();
+  const { base, sites } = await settings();
+  // The site's project name, which the script in the page does not know.
+  const project = sites[originOf(url)]?.project;
+  if (project) {
+    for (const e of events) if (e && typeof e === "object" && !e.project) e.project = project;
+    body = JSON.stringify(events);
+  }
   try {
     const res = await fetch(base + "/v1/events", { method: "POST", headers: { "content-type": "application/json" }, body });
     if (res.ok) await setStatus({ state: "up" });
@@ -193,13 +208,14 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     switch (msg && msg.type) {
       case "hello": {
         if (!fromTab) return null;
-        const page = await pageFor(sender.tab.id, sender.documentId, sender.url || sender.tab.url);
+        const page = await pageFor(sender.tab.id, sender.documentId, sender.url || sender.tab.url, msg.trace);
         if (!page) return null;
-        const { base } = await settings();
-        return { base, trace: page.trace, project: page.project };
+        const { sites } = await settings();
+        // Every console message and request, unless turned off for this site in the popup.
+        return { capture: sites[page.origin]?.capture === false ? "failures" : "all" };
       }
       case "events":
-        if (fromTab) await forward(sender.tab.id, msg.body);
+        if (fromTab) await forward(sender.tab.id, sender.url || sender.tab.url, msg.body);
         return null;
       // From the popup.
       case "enable":
@@ -215,6 +231,15 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         const s = await settings();
         if (s.sites[msg.origin]) {
           s.sites[msg.origin].project = String(msg.project || "").trim() || defaultProject(msg.origin);
+          await chrome.storage.local.set({ sites: s.sites });
+        }
+        return { ok: true };
+      }
+      case "capture": {
+        if (!fromPopup) return null;
+        const s = await settings();
+        if (s.sites[msg.origin]) {
+          s.sites[msg.origin].capture = !!msg.all;
           await chrome.storage.local.set({ sites: s.sites });
         }
         return { ok: true };

@@ -36,6 +36,9 @@ page", or "Glint is not running". The badge counts the tab's failures. Under **S
 
 - **Project**: the name the page's events go under; by default the host's first label
   (`shop.ddev.site` → `shop`).
+- **Every console message and request** (on by default): console.log, info and debug, and
+  requests that worked, besides errors, warnings and failed requests; at most 100 of those quiet
+  ones per 5 s, and one line says how many were left out.
 - **Link calls to other sites too**: Chrome asks for access to all sites, so the extension may add
   `traceparent` to the page's calls to an API on another origin. Calls to the site's own origin
   are linked without it.
@@ -43,9 +46,8 @@ page", or "Glint is not running". The badge counts the tab's failures. Under **S
 
 ## Limits
 
-- A page whose Content-Security-Policy `script-src` leaves out `http://127.0.0.1:23600` blocks
-  the script; the page's console says so.
-- Errors thrown before the script loads (the page's first inline script) can be missed.
+- A request made by the page's very first script can go out before the tab's `traceparent` rule
+  is set; it is still seen, only not linked to its server run.
 - `glint.pause()` works only on origins glintd accepts directly (localhost, `*.test`,
   `browser_origins`).
 - While the extension is on, it replaces a `traceparent` the page sets itself.
@@ -55,6 +57,9 @@ page", or "Glint is not running". The badge counts the tab's failures. Under **S
 - `manifest.json`: MV3; the `key` fixes the ID.
 - `background.js`: sites, per-page traces, the `declarativeNetRequest` rule per tab, forwarding
   events to glintd, the tab's last failure and badge.
-- `content.js`: added to turned-on sites at `document_start`; adds `/v1/browser.js` with
-  `data-transport="event"` and passes its `glint:events` batches on.
+- `main.js`, `glint.js`: run in the page's world at `document_start`, before the page's own
+  scripts and past its CSP (ADR 0010). `glint.js` is `sdks/browser/glint.js`; after editing that,
+  `cp sdks/browser/glint.js extension/glint.js` (a test checks they match).
+- `content.js`: in the extension's world; passes the script's `glint:events` batches on and tells
+  the service worker the page's trace.
 - `popup.html`, `popup.css`, `popup.js`: the popup; `popup.css` copies the Glint window's tokens.

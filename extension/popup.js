@@ -118,6 +118,8 @@ if (up && origin) {
   $("settings").hidden = !site;
   $("project").value = site?.project || "";
   $("all-sites").checked = await chrome.permissions.contains(ALL);
+  $("capture-all").checked = site?.capture !== false;
+  $("capture-all").addEventListener("change", (ev) => chrome.runtime.sendMessage({ type: "capture", origin, all: ev.target.checked }));
 
   $("enabled").addEventListener("change", async (ev) => {
     if (ev.target.checked) {

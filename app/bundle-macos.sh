@@ -31,6 +31,7 @@ cp "$bins/glint" "$out/Contents/Resources/bin/glint"
 # Glint's Chrome extension, for people who look inside the app. The copy Chrome loads lives in
 # ~/.glint/extension, written by the CLI (`glint sync-sdk` at every app start, `glint extension`).
 cp -R extension "$out/Contents/Resources/extension"
+cp sdks/browser/glint.js "$out/Contents/Resources/extension/glint.js"
 cp app/icons/icon.icns "$out/Contents/Resources/Glint.icns"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml | head -1)
 cat > "$out/Contents/Info.plist" <<EOF

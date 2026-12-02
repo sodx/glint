@@ -10,13 +10,23 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-macro_rules! ext_files {
-    ($($path:literal),* $(,)?) => { &[$(($path, include_bytes!(concat!("../../../extension/", $path)) as &[u8])),*] };
-}
-/// Every file of the extension, by its path inside the extension folder.
-pub const FILES: &[(&str, &[u8])] = ext_files![
-    "manifest.json", "background.js", "content.js", "popup.html", "popup.css", "popup.js", "README.md",
-    "icons/16.png", "icons/32.png", "icons/48.png", "icons/128.png",
+/// Every file of the extension, by its path inside the extension folder. glint.js is the browser
+/// script itself, taken from the SDK (`extension/glint.js` is the repository's copy of it, for
+/// loading `extension/` unpacked while working on it; a test keeps the two equal).
+pub const FILES: &[(&str, &[u8])] = &[
+    ("manifest.json", include_bytes!("../../../extension/manifest.json")),
+    ("background.js", include_bytes!("../../../extension/background.js")),
+    ("content.js", include_bytes!("../../../extension/content.js")),
+    ("main.js", include_bytes!("../../../extension/main.js")),
+    ("glint.js", include_bytes!("../../../sdks/browser/glint.js")),
+    ("popup.html", include_bytes!("../../../extension/popup.html")),
+    ("popup.css", include_bytes!("../../../extension/popup.css")),
+    ("popup.js", include_bytes!("../../../extension/popup.js")),
+    ("README.md", include_bytes!("../../../extension/README.md")),
+    ("icons/16.png", include_bytes!("../../../extension/icons/16.png")),
+    ("icons/32.png", include_bytes!("../../../extension/icons/32.png")),
+    ("icons/48.png", include_bytes!("../../../extension/icons/48.png")),
+    ("icons/128.png", include_bytes!("../../../extension/icons/128.png")),
 ];
 
 /// The extension's ID, which the manifest's `key` fixes; glintd's `extension_origins` default.
@@ -143,10 +153,21 @@ mod tests {
         let names: Vec<&str> = FILES.iter().map(|(p, _)| *p).collect();
         let text = |p: &str| String::from_utf8_lossy(FILES.iter().find(|(n, _)| *n == p).unwrap().1).into_owned();
         let manifest = text("manifest.json") + &text("popup.html") + &text("background.js");
-        for referenced in ["background.js", "popup.html", "popup.css", "popup.js", "content.js", "icons/16.png", "icons/32.png", "icons/48.png", "icons/128.png"] {
+        for referenced in ["background.js", "popup.html", "popup.css", "popup.js", "content.js", "main.js", "glint.js", "icons/16.png", "icons/32.png", "icons/48.png", "icons/128.png"] {
             assert!(manifest.contains(referenced), "{referenced} is not used any more: drop it from FILES");
             assert!(names.contains(&referenced), "{referenced} is used but not embedded");
         }
+    }
+
+    /// The extension runs the browser script from its own folder (ADR 0010): the repository's copy
+    /// must be the SDK's, or loading `extension/` unpacked tests something that never ships.
+    /// After editing sdks/browser/glint.js: cp sdks/browser/glint.js extension/glint.js
+    #[test]
+    fn the_extension_runs_this_release_of_the_browser_script() {
+        assert!(
+            include_bytes!("../../../extension/glint.js") == include_bytes!("../../../sdks/browser/glint.js"),
+            "extension/glint.js differs from sdks/browser/glint.js: cp sdks/browser/glint.js extension/glint.js"
+        );
     }
 
     #[test]

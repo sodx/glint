@@ -34,6 +34,10 @@ its events go through the extension (`extension_origins`, which allows Glint's e
 default), and its fetch and XHR calls carry the page's `traceparent`, also to APIs on other
 origins and with no CORS change (one more switch in the popup asks Chrome for that access). The
 popup says whether glintd is running, shows the tab's last failure and opens the page's run.
+Pages the extension carries also send console.log, info and debug and every request that worked
+(`data-capture="all"`, at most 100 per 5 s; a switch in the popup's Settings turns it off per site),
+so a page's run reads like the browser's console and network panel; the tag sends only warnings,
+errors and failed requests unless it carries `data-capture="all"` too.
 The tag is still the way for Safari, Firefox, Playwright and CI, and for teammates without the
 extension (ADR 0009).
 

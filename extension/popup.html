@@ -49,6 +49,13 @@
       <span class="help">Applies from the next page load.</span>
     </label>
     <div class="set-row toggle">
+      <label for="capture-all">
+        <span class="label">Every console message and request</span>
+        <span class="help">console.log, info and debug, and requests that worked, besides errors, warnings and failed requests. Applies from the next page load.</span>
+      </label>
+      <input id="capture-all" type="checkbox" role="switch">
+    </div>
+    <div class="set-row toggle">
       <label for="all-sites">
         <span class="label">Link calls to other sites too</span>
         <span class="help">Chrome asks for access to all sites, to add <code class="mono">traceparent</code> to API calls on other origins.</span>

@@ -162,6 +162,7 @@ sed -i '' -E "1,5 s#\"version\": \"$v\"#\"version\": \"$version\"#" sdks/js/pack
 sed -i '' -E "s#^version = \"$v\"#version = \"$version\"#" sdks/python/pyproject.toml
 # The Chrome extension's copy in ~/.glint/extension is replaced when its manifest names an older version.
 sed -i '' -E "1,5 s#\"version\": \"$v\"#\"version\": \"$version\"#" extension/manifest.json
+cp sdks/browser/glint.js extension/glint.js   # the extension runs this copy of the browser script
 grep -q "^version = \"$version\"" Cargo.toml && grep -q "^version = \"$version\"" app/Cargo.toml \
   && grep -q "\"version\": \"$version\"" app/tauri.conf.json && grep -q "\"version\": \"$version\"" extension/manifest.json || { echo "could not set the version" >&2; exit 1; }
 echo "version $version"

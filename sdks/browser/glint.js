@@ -14,9 +14,13 @@
    (sdks/js/src/electron.js) and hands it window.__glintElectron: events then go to the main
    process over IPC instead of to glintd, under a run named after the page.
 
-   Glint's Chrome extension (extension/, ADR 0009) adds this tag itself with data-transport="event"
-   and data-trace: events then go to the extension as a `glint:events` DOM event, not to glintd,
-   and the page's trace is the one the extension puts in its requests' traceparent. */
+   Glint's Chrome extension (extension/, ADR 0009 and 0010) runs this file itself in the page's
+   world at document_start, after setting window.__glintExtension: events then go to the extension
+   as `glint:events` DOM events, not to glintd, the page's trace is announced (`glint:trace`, again
+   on `glint:ask`) for the traceparent the extension adds to its requests, and
+   console.log, info and debug and every fetch and XHR are sent too, not only warnings, errors and
+   failed requests (at most 100 of those per 5 s; `glint:capture` "failures" turns that off). A tag
+   with data-transport="event" and data-capture="all" does the same. */
 (() => {
   "use strict";
   if (window.__glint) return;
@@ -25,7 +29,8 @@
   const base = src.origin;
   const electron = window.__glintElectron && typeof window.__glintElectron.send === "function" ? window.__glintElectron : null;
   // The extension's content script listens on the document; the page's own origin never posts.
-  const viaEvent = !electron && me && me.dataset.transport === "event";
+  const ext = !me && window.__glintExtension && typeof window.__glintExtension === "object" ? window.__glintExtension : null;
+  const viaEvent = !electron && (!!ext || (!!me && me.dataset.transport === "event"));
   const bridge = electron || (viaEvent ? { send: (json) => document.dispatchEvent(new CustomEvent("glint:events", { detail: json })) } : null);
   const project = (me && me.dataset.project) || src.searchParams.get("project") || (electron && electron.project) || undefined;
   // One W3C trace per page: its fetch and XHR calls to its own origin carry it as `traceparent`,
@@ -38,6 +43,12 @@
   };
   const given = String((me && me.dataset.trace) || "").toLowerCase();
   const trace = /^[0-9a-f]{32}$/.test(given) && !/^0+$/.test(given) ? given : hex(16);
+  if (ext) {
+    // Whichever of this and the extension's content script runs first, the trace gets across.
+    const tell = () => document.dispatchEvent(new CustomEvent("glint:trace", { detail: trace }));
+    document.addEventListener("glint:ask", tell);
+    tell();
+  }
   const run = (electron && electron.run) || "browser-" + trace;
   // Other origins get the header only when named (`data-trace-origins`): an unknown header makes
   // a cross-origin call need a preflight the API may not allow.
@@ -51,6 +62,28 @@
     }
   };
   const traceparent = () => `00-${trace}-${hex(8)}-01`;
+  // data-capture="all": the quiet things too (console.log/info/debug, requests that worked), capped
+  // so a chatty page cannot flood Glint; what the cap leaves out is counted in one line.
+  let captureAll = !!ext || (!!me && me.dataset.capture === "all");
+  const quietWrapped = captureAll;
+  if (ext) document.addEventListener("glint:capture", (ev) => (captureAll = ev.detail !== "failures"));
+  const CAP = 100, CAP_MS = 5000;
+  let capStart = 0, capUsed = 0, capDropped = 0;
+  const roomForQuiet = () => {
+    const now = Date.now();
+    if (now - capStart > CAP_MS) {
+      if (capDropped) send("core.log", { message: `Glint left out ${capDropped} console messages and requests (more than ${CAP} in ${CAP_MS / 1000} s)` }, { level: "info", label: "glint" }, {});
+      capStart = now;
+      capUsed = 0;
+      capDropped = 0;
+    }
+    if (capUsed >= CAP) {
+      capDropped++;
+      return false;
+    }
+    capUsed++;
+    return true;
+  };
   const SDK = "glint-browser/0.4.0";
   const realFetch = window.fetch ? window.fetch.bind(window) : null;
   // Before console.warn is wrapped below, so Glint's own warning is not sent as an event.
@@ -235,12 +268,15 @@
     return [head, ...args.slice(i).map(short)].join(" ");
   }
 
-  for (const level of ["error", "warn"]) {
-    const orig = console[level];
-    console[level] = function (...args) {
+  const quietConsole = { log: "info", info: "info", debug: "debug" };
+  for (const method of ["error", "warn", ...(quietWrapped ? Object.keys(quietConsole) : [])]) {
+    const orig = console[method];
+    const level = quietConsole[method] || method;
+    console[method] = function (...args) {
       try {
+        if (quietConsole[method] && (!captureAll || !roomForQuiet())) return orig.apply(this, args);
         const msg = format(args);
-        send("core.log", { message: msg.slice(0, 4000) }, { level, label: `console.${level}` }, site(true));
+        send("core.log", { message: msg.slice(0, 4000) }, { level, label: `console.${method}` }, site(true));
       } catch {
         // ignore
       }
@@ -250,7 +286,8 @@
 
   // `at` is taken when the request starts: once it settles, the caller is gone from the stack.
   function request(at, method, url, status, ms, error) {
-    const level = error || status >= 500 ? "error" : "warn";
+    const level = error || status >= 500 ? "error" : status >= 400 ? "warn" : "info";
+    if (level === "info" && !roomForQuiet()) return;
     const what = error ? `failed: ${error}` : `→ ${status}`;
     send("core.log", { message: `${method} ${url} ${what}`, fields: { method, url, status: status || null, duration_ms: Math.round(ms) } }, { level, label: "request" }, at);
   }
@@ -275,7 +312,7 @@
       }
       return realFetch(input, init).then(
         (res) => {
-          if (res.status >= 400) request(at, method, url, res.status, performance.now() - t);
+          if (res.status >= 400 || captureAll) request(at, method, url, res.status, performance.now() - t);
           return res;
         },
         (err) => {
@@ -310,7 +347,7 @@
         const at = site(true);
         this.addEventListener("loadend", () => {
           if (this.status === 0) request(at, info.method, info.url, 0, performance.now() - t, "network error");
-          else if (this.status >= 400) request(at, info.method, info.url, this.status, performance.now() - t);
+          else if (this.status >= 400 || captureAll) request(at, info.method, info.url, this.status, performance.now() - t);
         });
       }
       return sendX.apply(this, args);
