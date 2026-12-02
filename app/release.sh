@@ -119,7 +119,14 @@ full_checks() {
   run "build glintd" cargo build --release -p glintd -p glint-cli
   sb=$(mktemp -d); port=23891
   GLINT_ADDR="127.0.0.1:$port" GLINT_DB="$sb/glint.db" "$CARGO_TARGET_DIR/release/glintd" >> "$log" 2>&1 &
-  pid=$!; sleep 1
+  pid=$!
+  # Wait until it answers (up to 30 s): a fresh build or a busy machine can take longer than a second,
+  # and a run against a glintd that is not listening yet fails for no reason in the code.
+  for _ in $(seq 1 120); do
+    nc -z 127.0.0.1 "$port" 2>/dev/null && break
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.25
+  done
   run "end-to-end" env GLINT_URL="http://127.0.0.1:$port" python3 examples/e2e/run.py
   kill "$pid" 2>/dev/null; rm -rf "$sb"
 }
