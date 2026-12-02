@@ -84,7 +84,7 @@
     capUsed++;
     return true;
   };
-  const SDK = "glint-browser/0.4.0";
+  const SDK = "glint-browser/0.4.1";
   const realFetch = window.fetch ? window.fetch.bind(window) : null;
   // Before console.warn is wrapped below, so Glint's own warning is not sent as an event.
   const realWarn = console.warn.bind(console);

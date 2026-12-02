@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from . import _config
 
-SDK = "glint-python/0.4.0"
+SDK = "glint-python/0.4.1"
 
 _PKG_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
 # The standard library's folders, as sysconfig names them and as they were loaded (in a venv,

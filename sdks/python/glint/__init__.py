@@ -22,7 +22,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from . import _config, _encode, _ids, _origin, _transport
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 __all__ = ["glint", "Entry", "GlintStop", "__version__"]
 
 
