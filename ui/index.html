@@ -75,6 +75,12 @@
   --ease-std: cubic-bezier(.2, 0, 0, 1);
   --ease-io: cubic-bezier(.45, 0, .55, 1);
   --press: scale(.97);
+
+  /* frame: the window header, and the Classic layout's sidebar, facts rail and duration bar */
+  --head-h: 56px;
+  --side-w: 236px;
+  --rail-w: 280px;
+  --bar-w: 48px;
 }
 :root, :root[data-theme="light"] {
   --bg: oklch(98.7% .003 265); --surface: oklch(100% 0 0); --hover: oklch(96.2% .005 265); --code: oklch(97.4% .004 265);
@@ -134,6 +140,11 @@
   --ring-inset: inset 0 0 0 2px var(--accent);
   --ring-inset-thin: inset 0 0 0 1px var(--accent);
   --gap-bg: 0 0 0 var(--sp-2) var(--bg);  /* a sticky bar clears what scrolls under it */
+  /* table text at rest (Classic): a step softer than --text so a full table reads quieter, above
+     10:1 in both themes; the row under the pointer, in focus or selected goes back to --text */
+  --ink-2: color-mix(in oklch, var(--text) 68%, var(--muted));
+  /* amber as text on its own wash or on --code: a step toward ink keeps it at 5:1 in light */
+  --amber-ink: color-mix(in oklch, var(--amber) 82%, var(--text));
 }
 @media (prefers-reduced-motion: reduce) {
   :root { --d-press: 0ms; --d-fast: 0ms; --d-base: 0ms; --d-slow: 0ms; --press: none; }
@@ -180,7 +191,7 @@ svg.ti { width: var(--icon-mark); height: var(--icon-mark); flex: none; fill: cu
 
 /* ===================== layout and header ===================== */
 .wrap { --gutter: var(--sp-6); max-width: 760px; margin: 0 auto; padding: 0 var(--gutter); position: relative; }
-header { display: flex; align-items: center; gap: var(--sp-1); height: 56px; }
+header { display: flex; align-items: center; gap: var(--sp-1); height: var(--head-h); }
 .brand { display: flex; align-items: center; gap: var(--sp-2); font-variation-settings: "wdth" 125; font-weight: var(--fw-brand); letter-spacing: var(--tr-display); margin-right: var(--sp-1); }
 .mark { width: 18px; height: 18px; flex: none; }
 .mark path { fill: currentColor; }
@@ -1109,6 +1120,7 @@ details.ob-card[open] > summary { margin-bottom: var(--sp-2); }
 .gal-sec > p { color: var(--muted); font-size: var(--fs-4); margin: 0 0 var(--sp-4); max-width: 62ch; }
 .gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
 .gal-cell { display: grid; gap: var(--sp-2); align-content: start; justify-items: start; padding: var(--sp-3); border: 1px dashed var(--line); border-radius: var(--r-md); min-width: 0; }
+.gal-cell.wide { grid-column: 1 / -1; justify-items: stretch; }
 .gal-cell > small, .gal-tok small { font: var(--fs-1) var(--mono); color: var(--faint); }
 .gal-wide { grid-column: 1 / -1; justify-items: stretch; }
 .gal-tok { display: grid; gap: var(--sp-1); }
@@ -1150,6 +1162,280 @@ ol.gal-list { margin: 0; }
   .set-row .set-help, .set-row .locked { grid-column: 1; }
 }
 @media (min-width: 1200px) { .wrap { max-width: 840px; } }
+/* ===================== Classic layout (Settings: Window layout; docs/design/classic-view.md) =====================
+   An optional second frame for people used to Telescope and Sentry: a sidebar of entry types, a
+   table per type and a page per entry. Same tokens, rows, panes and keys as Answer first; every
+   class here starts with cl- so nothing leaks into the default window. */
+body.classic .wrap { max-width: none; padding: 0; }
+body.classic header { position: sticky; top: 0; z-index: 10; padding: 0 var(--sp-4); background: var(--bg); border-bottom: 1px solid var(--line); }
+body.classic main#main, body.classic footer.keys { display: none; }
+body.classic.on-page main#main { display: block; max-width: 760px; margin: 0 auto; padding: 0 var(--sp-6); }
+body.classic.on-page .cl { display: none; }
+body.classic, body.classic .wrap { overflow-x: clip; }
+.cl { display: grid; align-content: start; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: calc(100vh - var(--head-h)); }
+.cl[hidden] { display: none; }
+.cl-side { border-right: 1px solid var(--line); padding: var(--sp-3) var(--sp-2) var(--sp-8); position: sticky; top: var(--head-h); height: calc(100vh - var(--head-h)); overflow-y: auto; background: var(--bg); }
+.cl-cap { margin: var(--sp-4) var(--sp-3) var(--sp-1); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--faint); }
+.cl-g:first-child .cl-cap { margin-top: var(--sp-1); }
+.cl-nav { display: flex; align-items: center; gap: var(--sp-3); width: 100%; height: var(--ctl-lg); padding: 0 var(--sp-3); border-radius: var(--r-md); color: var(--muted); text-decoration: none; text-align: left; font-size: var(--fs-4); font-weight: var(--fw-medium); transition: background var(--d-fast) var(--ease-std), color var(--d-fast) var(--ease-std); }
+.cl-nav:hover { background: var(--hover); color: var(--text); }
+.cl-nav[aria-current="page"] { background: var(--hover); color: var(--text); font-weight: var(--fw-semibold); }
+.cl-nav:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.cl-nav > svg.i { color: var(--faint); }
+.cl-nav[aria-current="page"] > svg.i { color: var(--text); }
+.cl-nav .lbl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-nav .cnt { color: var(--faint); font-size: var(--fs-2); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
+.cl-nav .bad { display: inline-flex; align-items: center; gap: var(--sp-0); color: var(--red); font-size: var(--fs-2); font-weight: var(--fw-medium); }
+.cl-nav .bad.warn { color: var(--amber-ink); }
+.cl-nav .bad svg.i { width: var(--icon-sm); height: var(--icon-sm); }
+.cl-nav kbd { color: inherit; }
+.cl-main { min-width: 0; padding: var(--sp-4) var(--sp-6) var(--sp-16); }
+
+/* the answer stays: one line over every Classic page */
+.cl-needs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); margin-bottom: var(--sp-3); }
+.cl-need { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--ctl-lg); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border: 1px solid var(--red-line); background: var(--red-soft); border-radius: var(--r-lg); font-size: var(--fs-4); }
+.cl-need > svg.i { color: var(--red); }
+.cl-need .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-need b { font-weight: var(--fw-semibold); }
+.cl-need .verb { color: var(--red); }
+.cl-need .m { color: var(--muted); }
+.cl-need .link { color: var(--muted); }
+.cl-need .btn { height: var(--ctl-sm); font-size: var(--fs-3); }
+.cl-need .btn kbd, .cl-acts .btn kbd { opacity: 1; border-color: color-mix(in oklch, currentColor 40%, transparent); color: inherit; }
+.cl-need .icon-btn { width: var(--ctl-sm); height: var(--ctl-sm); }
+.cl-need.pause, .cl-need.down { border-color: var(--amber-line); background: var(--amber-soft); }
+.cl-need.pause > svg.i, .cl-need.pause .verb, .cl-need.down > svg.i, .cl-need.down .verb { color: var(--amber-ink); }
+.cl-need.inline { margin: var(--sp-4) 0 0; }
+
+/* list page */
+.cl-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-3); }
+.cl-head h1 { margin: 0; font-size: var(--fs-6); font-weight: var(--fw-semibold); letter-spacing: var(--tr-display); font-variation-settings: "wdth" 106; }
+.cl-head .spacer, .cl-foot .spacer, .cl-crumbs .spacer, .cl-blk > h3 .spacer, .cl-ans .spacer { flex: 1; }
+.cl-follow .mark { width: 11px; height: 11px; color: var(--live); filter: var(--glow-spark); }
+.cl-follow[aria-pressed="false"] .mark { color: var(--faint); filter: none; }
+.cl-tool { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-3); }
+.cl-search { flex: 1 1 280px; display: flex; align-items: center; gap: var(--sp-2); height: var(--ctl-md); padding: 0 var(--sp-2) 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); transition: border-color var(--d-fast) var(--ease-std), box-shadow var(--d-fast) var(--ease-std); }
+.cl-search:hover { border-color: var(--faint); }
+.cl-search:focus-within { border-color: var(--accent); box-shadow: var(--halo-focus); }
+.cl-search > svg { color: var(--faint); }
+.cl-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: var(--fs-4); color: var(--text); }
+.cl-search input::placeholder { color: var(--faint); }
+.cl-tool .seg { flex-wrap: wrap; }
+.cl .vbtn .c { color: var(--faint); font-weight: var(--fw-regular); }
+.cl .vbtn[aria-pressed="true"] .c { color: var(--muted); }
+.cl .vbtn svg.i { width: var(--icon-sm); height: var(--icon-sm); }
+.cl-range select { height: var(--ctl-md); border: 1px solid var(--line-strong); border-radius: var(--r-md); color: var(--text); }
+.cl-finding { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-3); }
+.cl-finding svg.i { color: var(--amber-ink); }
+.cl-sum { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-5); margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-3); }
+.cl-sum b { color: var(--text); font-weight: var(--fw-semibold); }
+
+.cl-wrap { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); overflow: clip; }
+table.cl-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; font: var(--fs-4)/var(--lh-ui) var(--sans); }
+.cl-tbl td, .cl-tbl th, .cl-kvt td, .cl-kvt th { border-bottom: 0; }
+.cl-tbl thead th { position: sticky; top: var(--head-h); z-index: 2; background: var(--surface); text-align: left; font-weight: var(--fw-medium); color: var(--faint); font-size: var(--fs-2); height: var(--ctl-lg); padding: 0 var(--sp-3); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.cl-tbl th.num, .cl-tbl td.num { text-align: right; }
+.cl-tbl th button { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--ctl-sm); padding: 0 var(--sp-1); margin: 0 calc(-1 * var(--sp-1)); border-radius: var(--r-sm); color: inherit; font-weight: inherit; }
+.cl-tbl th button:hover { color: var(--text); }
+.cl-tbl th button svg.i { width: var(--icon-sm); height: var(--icon-sm); opacity: 0; transition: transform var(--d-base) var(--ease-out), opacity var(--d-fast) var(--ease-std); }
+.cl-tbl th button:hover svg.i { opacity: .6; }
+.cl-tbl th[aria-sort] button { color: var(--text); }
+.cl-tbl th[aria-sort] button svg.i { opacity: 1; }
+.cl-tbl th[aria-sort="ascending"] button svg.i { transform: rotate(180deg); }
+.cl-tbl tbody tr { height: var(--row-h); cursor: pointer; transition: background var(--d-fast) var(--ease-std); }
+.cl-tbl tbody tr + tr td { border-top: 1px solid var(--line); }
+.cl-tbl tbody tr:hover, .cl-tbl tbody tr[aria-selected="true"] { background: var(--hover); }
+.cl-tbl tbody tr:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.cl-tbl td { padding: 0 var(--sp-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.cl-tbl tbody tr:hover td, .cl-tbl tbody tr:focus-visible td, .cl-tbl tbody tr[aria-selected="true"] td { color: var(--text); }
+.cl-tbl td b { font-weight: var(--fw-medium); color: inherit; }
+.cl-tbl td.time, .cl-tbl td .dim, .cl-tbl td.dim { color: var(--muted); }
+.cl-tbl td.time { font-size: var(--fs-3); font-variant-numeric: tabular-nums; }
+.cl-tbl td .mono, .cl-tbl td.mono { font-size: var(--fs-3); }
+.cl-tbl td.sql { font-family: var(--mono); font-size: var(--fs-3); color: var(--muted); }
+.cl-tbl td.sql b, .cl-sql b { color: var(--kw); font-weight: var(--fw-regular); }
+.cl-tbl td.lead { padding-right: 0; }
+.cl-tbl td.two-line { white-space: normal; padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
+.cl-tbl .l1 { display: block; color: var(--text); font-weight: var(--fw-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-tbl .l2 { display: block; color: var(--muted); font-size: var(--fs-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-tbl tr.grp { background: var(--code); }
+.cl-tbl tr.grp td { border-top: 1px solid var(--line-strong); color: var(--text); }
+.cl-tbl tr.grp:hover { background: var(--hover); }
+.cl-tbl tr.in-grp td:first-child { padding-left: var(--sp-6); }
+.cl-grp { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.cl-grp .cl-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cl-grp .cl-loc { margin-left: var(--sp-2); white-space: nowrap; }
+.cl-grp-t { width: var(--ctl-sm); height: var(--ctl-sm); display: grid; place-items: center; border-radius: var(--r-md); color: var(--muted); flex: none; margin-left: calc(-1 * var(--sp-2)); }
+.cl-grp-t:hover { background: var(--line); color: var(--text); }
+.cl-grp-t svg.i { transition: transform var(--d-base) var(--ease-out); }
+tr.grp[aria-expanded="true"] .cl-grp-t svg.i { transform: rotate(90deg); }
+.cl-lead { display: inline-grid; vertical-align: middle; }
+.cl-lead .node { border: 1px solid var(--line-strong); color: var(--muted); }
+.cl-st { font-variant-numeric: tabular-nums; font-size: var(--fs-3); font-weight: var(--fw-semibold); color: var(--muted); }
+.cl-st.s5 { color: var(--red); } .cl-st.s4 { color: var(--amber-ink); }
+.cl-lvl { font-size: var(--fs-3); font-weight: var(--fw-medium); color: var(--muted); }
+.cl-lvl.error, .cl-lvl.failed { color: var(--red); } .cl-lvl.warn, .cl-lvl.slow, .cl-lvl.waiting { color: var(--amber-ink); } .cl-lvl.passed, .cl-lvl.ok { color: var(--green); }
+.cl-meth { font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); color: var(--muted); }
+.cl-path { font-family: var(--mono); font-size: var(--fs-3); }
+.cl-path .q { color: var(--faint); }
+.cl-loc { font-family: var(--mono); font-size: var(--fs-2); color: var(--faint); }
+.cl-dur { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); font-size: var(--fs-3); color: var(--muted); font-variant-numeric: tabular-nums; }
+.cl-dur i { display: inline-block; width: var(--bar-w); height: 4px; border-radius: var(--r-full); background: var(--line); position: relative; overflow: hidden; }
+.cl-dur i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--w); background: var(--line-strong); border-radius: inherit; }
+.cl-dur.slow { color: var(--amber-ink); }
+.cl-dur.slow i::after { background: var(--amber-line); }
+.cl-side-tag { font-size: var(--fs-2); color: var(--muted); }
+.cl-hit { background: var(--mark-bg); color: var(--text); border-radius: var(--r-sm); }
+.cl-narrow { display: none; }
+.cl-pill { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--ctl-xs); padding: 0 var(--sp-2); border-radius: var(--r-full); border: 1px solid var(--line-strong); color: var(--muted); font-size: var(--fs-2); font-weight: var(--fw-medium); white-space: nowrap; }
+.cl-pill.fail { color: var(--red); border-color: var(--red-line); background: var(--red-soft); }
+.cl-pill.warn { color: var(--amber-ink); border-color: var(--amber-line); background: var(--amber-soft); }
+.cl-pill.ok { color: var(--green); border-color: var(--green-line); background: var(--green-soft); }
+.cl-pill svg.i { width: var(--icon-sm); height: var(--icon-sm); }
+.cl-tag { display: inline-flex; align-items: center; height: var(--ctl-xs); padding: 0 var(--sp-2); border-radius: var(--r-sm); background: var(--hover); color: var(--muted); font-size: var(--fs-2); font-weight: var(--fw-medium); white-space: nowrap; }
+.cl-foot { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-1) 0; color: var(--faint); font-size: var(--fs-2); }
+.cl-foot kbd { margin: 0 var(--sp-0); }
+.cl-keys { display: none; }
+@media (min-width: 900px) { .cl-keys { display: inline; } }
+.cl-empty { padding: var(--sp-12) var(--sp-6); text-align: center; color: var(--muted); white-space: normal; }
+.cl-empty b { display: block; color: var(--text); font-weight: var(--fw-semibold); margin-bottom: var(--sp-1); }
+.cl-skel { height: var(--row-h); margin: 0 var(--sp-3); border-bottom: 1px solid var(--line); background: linear-gradient(90deg, transparent var(--sp-3), var(--hover) var(--sp-3) 18%, transparent 18% 24%, var(--hover) 24% 70%, transparent 70% 84%, var(--hover) 84% calc(100% - var(--sp-3)), transparent 0) center / 100% var(--sp-3) no-repeat; animation: blink var(--d-pulse) var(--ease-io) infinite; }
+.cl-skel:last-child { border-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { .cl-skel { animation: none; } }
+body.stale .cl-wrap, body.stale .cl-grid, body.stale .cl-tabs ~ [role=tabpanel] { opacity: .6; }
+
+/* entry page */
+.cl-crumbs { display: flex; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-3) calc(-1 * var(--sp-2)); color: var(--faint); font-size: var(--fs-3); }
+.cl-crumbs .sep { color: var(--line-strong); }
+.cl-crumbs .cl-here { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-crumbs .sib kbd { margin: 0 var(--sp-1); }
+.cl-dhead { display: flex; align-items: flex-start; gap: var(--sp-4); flex-wrap: wrap; padding-bottom: var(--sp-4); border-bottom: 1px solid var(--line); }
+.cl-dhead .t { flex: 1 1 0; min-width: min(420px, 100%); }
+.cl-title { margin: 0; display: flex; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap; font-size: var(--fs-7); line-height: var(--lh-tight); font-weight: var(--fw-semibold); letter-spacing: var(--tr-display); font-variation-settings: "wdth" 106; overflow-wrap: anywhere; }
+.cl-title.small { font-size: var(--fs-6); }
+.cl-title .cl-path { font-size: var(--fs-6); font-weight: var(--fw-medium); letter-spacing: var(--tr-none); overflow-wrap: anywhere; }
+.cl-title .cl-st { font-size: var(--fs-6); }
+.cl-title svg.ti { width: var(--icon); height: var(--icon); align-self: center; }
+.cl-msg { margin: var(--sp-2) 0 0; font-size: var(--fs-6); line-height: var(--lh-snug); color: var(--text); max-width: 80ch; overflow-wrap: anywhere; }
+.cl-msg.cl-loc { font-size: var(--fs-3); margin-top: var(--sp-1); }
+.cl-meta { display: flex; align-items: center; gap: var(--sp-2) var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-3); color: var(--muted); font-size: var(--fs-3); }
+.cl-meta .dot { color: var(--line-strong); }
+.cl-acts { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.cl-grid { display: grid; grid-template-columns: minmax(0, 1fr) var(--rail-w); gap: var(--sp-8); margin-top: var(--sp-5); }
+.cl-grid > div { min-width: 0; }
+.cl-blk { margin-bottom: var(--sp-8); }
+.cl-blk > h3 { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); font-size: var(--fs-5); font-weight: var(--fw-semibold); letter-spacing: var(--tr-tight); }
+.cl-blk > h3 .m { color: var(--faint); font-weight: var(--fw-regular); font-size: var(--fs-3); }
+.cl-blk .cl-note { margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-3); max-width: 72ch; }
+.cl-blk .frames { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); padding: var(--sp-2) var(--sp-3); margin-top: var(--sp-3); }
+.cl-blk .tree, .cl-blk > .code { background: var(--code); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); overflow-x: auto; }
+.cl-pane { display: grid; gap: var(--sp-3); }
+.cl-pane > * { min-width: 0; }
+.cl-caller { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); font-size: var(--fs-4); }
+.cl-caller > svg.i { color: var(--faint); margin-top: var(--sp-0); }
+.cl-caller > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cl-caller .m { color: var(--muted); display: block; margin-top: var(--sp-1); font-size: var(--fs-3); }
+.cl-trail { list-style: none; margin: 0; padding: 0; position: relative; }
+.cl-trail::before { content: ""; position: absolute; left: calc(var(--sp-3) + var(--node) / 2); top: var(--sp-3); bottom: var(--sp-3); border-left: 1px solid var(--line); }
+.cl-trail li { position: relative; display: flex; align-items: center; gap: var(--sp-3); min-height: var(--row-h); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-md); }
+.cl-trail li .node { background: var(--bg); }
+.cl-trail li .what { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-trail li .when { color: var(--faint); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+.cl-trail li.last .what { color: var(--red); font-weight: var(--fw-medium); }
+.cl-rail { align-self: start; position: sticky; top: calc(var(--head-h) + var(--sp-4)); }
+.cl-facts { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: var(--sp-1) var(--sp-4); margin-bottom: var(--sp-4); }
+.cl-facts h4 { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--faint); }
+.cl-facts dl { margin: 0 0 var(--sp-2); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--sp-3); font-size: var(--fs-3); }
+.cl-facts dt { color: var(--faint); padding: var(--sp-1) 0; }
+.cl-facts dd { margin: 0; padding: var(--sp-1) 0; text-align: right; color: var(--text); overflow-wrap: anywhere; }
+.cl-facts dd .mono { font-size: var(--fs-2); }
+.cl-lnk { display: flex; align-items: center; gap: var(--sp-2); width: calc(100% + 2 * var(--sp-2)); height: var(--ctl-lg); margin: 0 calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); border-radius: var(--r-md); color: var(--muted); text-decoration: none; text-align: left; font-size: var(--fs-3); }
+.cl-lnk:hover { background: var(--hover); color: var(--text); }
+.cl-lnk .spacer { flex: 1; }
+.cl-lnk:last-child { margin-bottom: var(--sp-2); }
+.cl-tabs { display: flex; gap: var(--sp-1); border-bottom: 1px solid var(--line); margin: var(--sp-4) 0 var(--sp-5); overflow-x: auto; scrollbar-width: none; }
+.cl-tab { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--ctl-lg); padding: 0 var(--sp-3); margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-4); white-space: nowrap; }
+.cl-tab:hover { color: var(--text); border-bottom-color: var(--line-strong); }
+.cl-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
+.cl-tab .n { color: var(--faint); font-weight: var(--fw-regular); }
+.cl-tab .n.bad { color: var(--red); font-weight: var(--fw-medium); }
+.cl-tab:focus-visible { outline-offset: -2px; border-radius: var(--r-md) var(--r-md) 0 0; }
+.cl-tabs ~ [role=tabpanel]:focus-visible { outline: none; }
+.cl-kvt { width: 100%; border-collapse: collapse; font: var(--fs-3)/var(--lh-ui) var(--sans); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
+.cl-kvt th, .cl-kvt td { text-align: left; padding: var(--sp-1) var(--sp-3); vertical-align: top; }
+.cl-kvt tr + tr th, .cl-kvt tr + tr td { border-top: 1px solid var(--line); }
+.cl-kvt th { width: 200px; color: var(--muted); font-weight: var(--fw-regular); font-family: var(--mono); font-size: var(--fs-2); padding-top: var(--sp-2); }
+.cl-two .cl-kvt th { width: 112px; }
+.cl-kvt td { font-family: var(--mono); font-size: var(--fs-3); overflow-wrap: anywhere; line-height: var(--lh-code); color: var(--ink-2); }
+.cl-kvt td.red { color: var(--faint); font-style: italic; font-family: var(--sans); }
+.cl-wf { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); padding: var(--sp-2) 0; }
+.cl-wf-row { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr) 64px; align-items: center; gap: var(--sp-3); height: var(--ctl-sm); padding: 0 var(--sp-3); font-size: var(--fs-3); }
+.cl-wf-row:hover { background: var(--hover); }
+.cl-wf-row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-wf-row .track { position: relative; height: 8px; }
+.cl-wf-row .track i { position: absolute; top: 0; bottom: 0; left: var(--l); width: max(var(--w), 2px); border-radius: var(--r-sm); background: var(--line-strong); }
+.cl-wf-row.sql .track i { background: var(--num-line); }
+.cl-wf-row.err .track i { background: var(--red); }
+.cl-wf-row .ms { text-align: right; color: var(--muted); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+.cl-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+.cl-two > * { min-width: 0; }
+.cl-links { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.cl-links li { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-lg); padding: 0 var(--sp-3); font-size: var(--fs-3); color: var(--faint); min-width: 0; }
+.cl-links li + li { border-top: 1px solid var(--line); }
+.cl-links code { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-links li:has(.cl-in) { padding: 0; }
+.cl-in { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--ctl-lg); padding: 0 var(--sp-3); color: var(--faint); text-decoration: none; min-width: 0; }
+.cl-in:hover { background: var(--hover); color: var(--text); }
+.cl-in:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.cl-in svg.i:last-child { margin-left: auto; }
+.cl-sub { margin: 0 0 var(--sp-2); font-size: var(--fs-3); font-weight: var(--fw-semibold); color: var(--muted); }
+.cl-sub .m { color: var(--faint); font-weight: var(--fw-regular); }
+.cl-ans { padding: var(--sp-4) var(--sp-5); border: 1px solid var(--amber-line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--e-1); }
+.cl-ans label { display: block; font-size: var(--fs-3); font-weight: var(--fw-medium); color: var(--muted); margin-bottom: var(--sp-2); }
+.cl-ans-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.cl-ans input { height: var(--ctl-md); width: 220px; max-width: 100%; padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--field); color: var(--text); font: var(--fs-3) var(--mono); }
+.cl-ans input:focus { outline: none; border-color: var(--accent); box-shadow: var(--halo-focus); }
+.cl-ans p { margin: var(--sp-3) 0 0; color: var(--muted); font-size: var(--fs-3); }
+.cl-map { padding: var(--sp-1); }
+.cl-mdir, .cl-mfile { display: flex; align-items: center; gap: var(--sp-2); width: 100%; height: var(--ctl-sm); padding: 0 var(--sp-2); border-radius: var(--r-md); font-size: var(--fs-3); color: var(--muted); text-decoration: none; text-align: left; cursor: pointer; }
+.cl-mfile { padding-left: var(--sp-8); color: var(--ink-2); }
+.cl-mdir:hover, .cl-mfile:hover { background: var(--hover); color: var(--text); }
+.cl-mdir:focus-visible, .cl-mfile:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.cl-mdir > svg.i:first-child { color: var(--faint); transition: transform var(--d-base) var(--ease-out); }
+.cl-mdir[aria-expanded="true"] > svg.i:first-child { transform: rotate(90deg); }
+.cl-mdir .spacer, .cl-mfile .spacer { flex: 1; }
+.cl-mdir .bad, .cl-mfile .bad { display: inline-flex; align-items: center; gap: var(--sp-0); color: var(--red); font-size: var(--fs-2); font-weight: var(--fw-medium); }
+.cl-mfile .bad.warn { color: var(--amber-ink); }
+.cl-mdir .bad svg.i, .cl-mfile .bad svg.i { width: var(--icon-sm); height: var(--icon-sm); }
+.cl-mdir .cnt, .cl-mfile .cnt { color: var(--faint); font-size: var(--fs-2); min-width: 72px; text-align: right; }
+.cl .run-diff { margin-top: var(--sp-4); }
+
+@media (max-width: 1100px) {
+  .cl-grid { grid-template-columns: minmax(0, 1fr); }
+  .cl-rail { position: static; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+  .cl-rail .cl-facts { margin: 0; }
+}
+@media (max-width: 860px) {
+  .cl { grid-template-columns: minmax(0, 1fr); }
+  .cl-side { position: sticky; top: var(--head-h); z-index: 5; height: auto; display: flex; gap: var(--sp-1); overflow-x: auto; scrollbar-width: none; padding: var(--sp-2) var(--sp-4); border-right: 0; border-bottom: 1px solid var(--line); }
+  .cl-cap { display: none; }
+  .cl-g { display: contents; }
+  .cl-nav { flex: none; width: auto; height: var(--ctl-md); }
+  .cl-tbl thead th { top: calc(var(--head-h) + var(--ctl-md) + var(--sp-4) + 1px); }
+  .cl-main { padding: var(--sp-4) var(--sp-4) var(--sp-12); }
+  .cl-tbl .opt { display: none; }
+  .cl-crumbs .sib { font-size: 0; gap: 0; } .cl-crumbs .sib kbd { font-size: var(--fs-1); }
+  .cl-two { grid-template-columns: 1fr; }
+  .cl-rail { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .cl-tbl .opt2 { display: none; }
+  .cl-narrow { display: inline; margin-right: var(--sp-2); }
+  .cl-dur i { display: none; }
+  .cl-wf-row { grid-template-columns: minmax(0, 1fr) 64px; } .cl-wf-row .track { display: none; }
+  .cl-kvt th { width: 120px; }
+  body.classic header .live span { display: none; }
+}
 </style>
 </head>
 <body>
@@ -1193,6 +1479,14 @@ ol.gal-list { margin: 0; }
   <symbol id="i-compare" viewBox="0 0 24 24"><path d="M6 8h12l-3-3M18 16H6l3 3"/></symbol>
   <symbol id="i-finding" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M17 7l-2 2M9 15l-2 2"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.6 3.5 5.5 3.5 8.5s-1.1 5.9-3.5 8.5c-2.4-2.6-3.5-5.5-3.5-8.5S9.6 6.1 12 3.5z"/></symbol>
+  <symbol id="i-outgoing" viewBox="0 0 24 24"><path d="M4 12h12M12 7l5 5-5 5M20 5v14"/></symbol>
+  <symbol id="i-window" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 9.5h17"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9.5 3.5h5M10.5 3.5v5L5.2 18.2a1.6 1.6 0 0 0 1.4 2.3h10.8a1.6 1.6 0 0 0 1.4-2.3L13.5 8.5v-5M7.6 14h8.8"/></symbol>
+  <symbol id="i-issue" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="4" rx="1.5"/><rect x="4" y="10.5" width="16" height="4" rx="1.5"/><path d="M6 17.5h7"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M14 7l-5 5 5 5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M10 7l5 5-5 5"/></symbol>
+  <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 4.5v15M12 9h5M12 12.5h5"/></symbol>
   <!-- tech:start (ui/tech_icons.py, Simple Icons 13.21.0 (CC0 1.0, https://simpleicons.org). The marks are trademarks of their owners, used only to name what Glint works with.) -->
   <symbol id="t-chrome" viewBox="0 0 24 24"><path d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364zM12 16.364a4.364 4.364 0 1 1 0-8.728 4.364 4.364 0 0 1 0 8.728Z"/></symbol>
   <symbol id="t-django" viewBox="0 0 24 24"><path d="M11.146 0h3.924v18.166c-2.013.382-3.491.535-5.096.535-4.791 0-7.288-2.166-7.288-6.32 0-4.002 2.65-6.6 6.753-6.6.637 0 1.121.05 1.707.203zm0 9.143a3.894 3.894 0 00-1.325-.204c-1.988 0-3.134 1.223-3.134 3.365 0 2.09 1.096 3.236 3.109 3.236.433 0 .79-.025 1.35-.102V9.142zM21.314 6.06v9.098c0 3.134-.229 4.638-.917 5.937-.637 1.249-1.478 2.039-3.211 2.905l-3.644-1.733c1.733-.815 2.574-1.53 3.109-2.625.561-1.121.739-2.421.739-5.835V6.059h3.924zM17.39.021h3.924v4.026H17.39z"/></symbol>
@@ -1289,6 +1583,10 @@ ol.gal-list { margin: 0; }
     <div class="set-body">
     <p class="set-help" id="setLoading" role="status">Loading settings…</p>
     <section class="set-group">
+      <h2>Window</h2>
+      <div class="set-row"><label for="s-ui-layout">Layout</label><div class="set-ctl"><span class="sel"><select id="s-ui-layout" data-key="ui.layout"><option value="answer">Answer first: what needs you, then the run</option><option value="classic">Classic: a table per entry type, a page per entry</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></div><p class="set-help">Both read the same events. Switch any time from ⋯ or ⌘K.</p></div>
+    </section>
+    <section class="set-group">
       <h2>Editor</h2>
       <div class="set-row"><label for="s-editor">Open files in</label><div class="set-ctl decided"><span id="s-editor-is" aria-live="polite"></span><button class="link" data-act="ed-change" aria-controls="s-editor">Change</button><span class="sel" hidden><select id="s-editor" data-key="editor"><option>Loading…</option></select><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></div></div>
     </section>
@@ -1331,6 +1629,7 @@ ol.gal-list { margin: 0; }
     </div>
   </section>
   </main>
+  <div class="cl" id="classic" hidden></div>
 </div>
 
 <footer class="keys" aria-label="Keyboard shortcuts"><span><kbd>⌘K</kbd>jump</span><span><kbd>a</kbd>copy failure for agent</span><span><kbd>p</kbd><kbd>r</kbd><kbd>f</kbd><kbd>g</kbd>sections</span><span><kbd>/</kbd>search</span><span><kbd>j</kbd><kbd>k</kbd>move</span><span><kbd>o</kbd>open in editor</span><span><kbd>m</kbd>mute</span><span><kbd>[</kbd><kbd>]</kbd>runs</span><span><kbd>,</kbd>settings</span><span><kbd>?</kbd>docs</span><span><kbd>esc</kbd>back</span></footer>
@@ -2769,6 +3068,12 @@ const DIFF_AREA = { value: "Value", sql: "SQL", http: "HTTP", log: "Log", timing
 function drawDiff(r) {
   const el = $("runDiff"), d = S.diff;
   if (!r || !d || d.run !== r.run) { if (!el.hidden) { el.hidden = true; el.innerHTML = ""; } return; }
+  const html = diffHtml(d);
+  if (el.innerHTML !== html) el.innerHTML = html;
+  el.hidden = false;
+}
+/* A run against its last passing run (S.diff), for the run view and Classic's pages. */
+function diffHtml(d) {
   const close = `<button class="icon-btn" data-act="diff-close" aria-label="Close the comparison"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>`;
   let html;
   if (d.data === undefined) html = `<div class="diff-head"><span class="t">Comparing with the last passing run…</span>${close}</div>`;
@@ -2792,8 +3097,7 @@ function drawDiff(r) {
         + (foot ? `<p class="dg-foot">${foot}</p>` : "");
     }
   }
-  if (el.innerHTML !== html) el.innerHTML = html;
-  el.hidden = false;
+  return html;
 }
 /* A run whose failures a passing test command expected: which command, what failed inside, and
    which signatures no earlier passing run had (new). Asked of glintd once per run. */
@@ -2953,11 +3257,13 @@ const safeDecode = x => { try { return decodeURIComponent(x); } catch { return x
 function routeOf() {
   if (S.page) return `#/${S.page}${S.pageArg ? "/" + S.pageArg : ""}`;
   if (!S.project) return "#/";
+  if (S.layout === "classic") return clHref(S.cl.type, S.cl.id);
   const sub = S.view === "runs" && S.run ? "/" + encodeURIComponent(S.run) : S.view === "code" && frView === "map" ? "/map" : "";
   return `#/project/${encodeURIComponent(S.project)}/${S.view}${sub}`;
 }
 function parseRoute(h) {
   let m = /^#\/project\/([^/]+)(?:\/([a-z]+))?(?:\/(.+))?$/.exec(h || "");
+  if (m && m[2] === "classic") return clParse(safeDecode(m[1]), m[3]);
   if (m) return { project: safeDecode(m[1]), section: SECTIONS.includes(m[2]) ? m[2] : null, arg: m[3] ? safeDecode(m[3]) : "" };
   m = /^#\/(settings|docs)(?:\/([\w-]+))?$/.exec(h || "");
   return m ? { page: m[1], arg: m[2] || "" } : null;
@@ -3008,6 +3314,14 @@ function applyRoute() {
     return;
   }
   const closing = S.page; S.page = null; S.pageArg = "";
+  // An address of the other layout opens the same place in this one (an old link, back past a switch).
+  if (S.layout === "classic") {
+    S.cl = r.classic ? { type: r.classic, id: r.id } : clFromSection(r.section, r.arg);
+    if (canon(r.project) !== S.project) return goProject(canon(r.project), null, false, true);
+    draw(); if (closing) requestAnimationFrame(() => restoreFocus(closing, "projBtn"));
+    return;
+  }
+  if (r.classic) Object.assign(r, clSectionOf(r.classic, r.id));
   if (r.section) { S.view = r.section; store.set("view", r.section); }
   if (r.section === "code") frView = r.arg === "map" ? "map" : "rank";
   const run = r.section === "runs" && r.arg ? r.arg : null;
@@ -3067,7 +3381,8 @@ $("sections").addEventListener("click", ev => {
 /* The menu at the top right: the app's pages and the things you do once in a while. */
 function moreMenu() {
   const it = (act, ico, label, key, cur) => row({ attrs: ` role="menuitem" tabindex="-1" data-act="${act}"${cur ? ' aria-current="true"' : ""}`, lead: `<svg class="i"><use href="#${ico}"/></svg>`, title: label, trail: key ? `<kbd aria-hidden="true">${key}</kbd>` : "" });
-  $("moreMenu").innerHTML = it("settings", "i-gear", "Settings", ",", S.page === "settings") + it("docs", "i-help", "Docs", "?", S.page === "docs")
+  $("moreMenu").innerHTML = it("layout", "i-layout", S.layout === "classic" ? "Switch to Answer first" : "Switch to Classic")
+    + it("settings", "i-gear", "Settings", ",", S.page === "settings") + it("docs", "i-help", "Docs", "?", S.page === "docs")
     + `<div class="sep" role="separator"></div>` + it("setup", "i-spark", "Set up this Mac") + it("bug", "i-open", "Report a problem") + it("sample", "i-run", "Show me an example run")
     + updateItems();
 }
@@ -3581,6 +3896,7 @@ function flushRender() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (raf) flushRender(); else render(); } });
 function draw() {
   projMenu();
+  if (clDraw()) return; // the Classic layout draws its own frame
   const empty = S.loaded && !S.runs.length && !S.offline && !S.switching && !S.problems?.length;
   sections(empty);
   setupNote(empty);
@@ -3757,6 +4073,7 @@ function connect() {
 }
 function onEvent(e) {
   const inProject = canon(e.project) === S.project || !S.project;
+  clOnEvent(e);
   if (!S.project) { loadAll(); return; }
   if (inProject && e.run === S.run && !S.switching) { S.raw.push(e); fold(e, true); trimBuffer(); S.liveExtra = (S.liveExtra || 0) >= LIVE_SLACK ? 0 : (S.liveExtra || 0) + 1; }
   // A project not in the menu yet: list projects again (at most every few seconds).
@@ -3962,6 +4279,8 @@ function stepRun(d) { const o = S.runs.map(r => r.run), i = o.indexOf(S.run); if
 /* `away`: opened from the status line (a failure or a pause in another project). The status line
    then offers the way back to where you were. */
 async function goProject(p, run, away, fromRoute) {
+  // Classic keeps the list you were on; an entry belongs to the project you left.
+  if (!fromRoute) { if (S.cl.keep) delete S.cl.keep; else S.cl = { type: CLT[S.cl.type] ? S.cl.type : "problems", id: "" }; }
   S.cameFrom = away && S.project && S.project !== p ? { project: S.project, run: S.run, to: p } : null;
   const left = S.page;
   if (!fromRoute) S.page = null;
@@ -4034,6 +4353,7 @@ document.addEventListener("click", ev => {
   if (act === "setup-check") { S.setup = null; render(); return loadSetup().then(drawSetMac); }
   if (act === "sample") return working(b, sendSample());
   if (act === "settings") return openSettings();
+  if (act === "layout") return clSetLayout(S.layout === "classic" ? "answer" : "classic");
   if (act === "page-close") return closePage();
   if (act === "newest-run") return S.runs[0] && goRun(S.runs[0].run);
   if (act === "data-prune") return working(b, api("/v1/data/prune", { method: "POST" }).then(r => { toast(r.removed ? `Removed ${r.removed} old events` : "Nothing old enough to remove"); return openSettings(); }).catch(e => toast(e.message)));
@@ -4587,6 +4907,7 @@ async function saveSetting(el) {
     setInfo = await api("/v1/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ [k]: v }) });
     saved.textContent = i18nSaved(k); drawSettings();
     if (k === "editor") { S.editor = setInfo.settings.editor || S.editor; loadDefaults(); }
+    if (k === "ui.layout") clSetLayout(setInfo.settings["ui.layout"], false);
   } catch (err) { saved.textContent = err.message; saved.classList.add("err"); drawSettings(); } // back to what is saved
   clearTimeout(setTimer); setTimer = setTimeout(() => { if (!saved.classList.contains("err")) saved.textContent = ""; }, 2500);
 }
@@ -4680,18 +5001,20 @@ let pSel = 0, pItems = [];
 function commands() {
   const c = [];
   const uf = unseenFail(); // the status line's failure: never one from a folder elsewhere
-  if (uf) c.push({ g: "Needs you", label: `Show the failure in ${runTitle(uf.run)}`, key: "e", word: "show", ico: "x", run: () => showFailure(uf) });
+  if (uf) c.push({ g: "Needs you", label: `Show the failure in ${runTitle(uf.run)}`, key: "e", word: "show", ico: "x", run: () => classicOn() ? clShow(uf) : showFailure(uf) });
   if (uf) c.push({ g: "Needs you", label: "Copy the failure on top for your coding agent", key: "a", word: "copy for agent", ico: "copy", run: () => copyTopFailure() });
   S.pauses.forEach((p, i) => {
     c.push({ g: "Needs you", label: `Continue ${runTitle(p.run)}`, ...(i === 0 ? { key: "c", word: "continue" } : {}), ico: "play", run: () => answer(p.id, "continue") });
     c.push({ g: "Needs you", label: `Stop ${runTitle(p.run)}`, ico: "pause", run: () => answer(p.id, "stop") });
   });
-  S.runs.slice(0, 30).forEach(r => c.push({ g: "Runs", label: runTitle(r.run) + (runTitle(r.run) !== r.run ? ` (${r.run})` : ""), hint: rel(r.last), ico: "run", run: () => { toRuns(); goRun(r.run); } }));
+  S.runs.slice(0, 30).forEach(r => c.push({ g: "Runs", label: runTitle(r.run) + (runTitle(r.run) !== r.run ? ` (${r.run})` : ""), hint: rel(r.last), ico: "run", run: () => { if (classicOn()) return clGo(r.kind === "request" ? "requests" : "runs", r.run); toRuns(); goRun(r.run); } }));
   S.projects.filter(p => p !== S.project).forEach(p => c.push({ g: "Projects", label: `Switch to ${p}`, ico: "run", run: () => goProject(p) }));
-  c.push({ g: "Actions", label: "Search this run", key: "/", word: "search", ico: "search", run: () => openSearch("run") });
+  if (classicOn()) c.push({ g: "Actions", label: "Search this list", key: "/", word: "search", ico: "search", run: () => $("clQ")?.focus() });
+  else c.push({ g: "Actions", label: "Search this run", key: "/", word: "search", ico: "search", run: () => openSearch("run") });
   if (S.project) c.push({ g: "Actions", label: `Search all of ${S.project}`, ico: "search", run: () => openSearch("project") });
   c.push({ g: "Actions", label: "Search every project", ico: "search", run: () => openSearch("all") });
-  if (S.project) {
+  if (S.project && classicOn()) CL_TYPES.filter(t => t.nav !== false).forEach(t => c.push({ g: "Go to", label: `${t.label} in ${S.project}`, ...(t.key ? { key: t.key, word: t.label.toLowerCase() } : {}), ico: t.icon, run: () => clGo(t.id) }));
+  else if (S.project) {
     c.push({ g: "Go to", label: `Problems in ${S.project}`, key: "p", word: "problems", ico: "x", run: () => goSection("problems") });
     c.push({ g: "Go to", label: `Runs in ${S.project}`, key: "r", word: "runs", ico: "run", run: () => goSection("runs") });
     c.push({ g: "Go to", label: "Code: fragile files, where this project is likely to break next", key: "f", word: "code", ico: "crack", run: () => openFragile("rank") });
@@ -4700,6 +5023,7 @@ function commands() {
   }
   c.push({ g: "Go to", label: "Settings: editor, stored events, agents", key: ",", word: "settings", ico: "gear", run: () => openSettings() });
   c.push({ g: "Go to", label: "Docs: how Glint works, commands, languages", key: "?", word: "docs", ico: "help", run: () => openDocs() });
+  c.push({ g: "Window", label: S.layout === "classic" ? "Switch to Answer first: what needs you, then the run" : "Switch to Classic: a table per entry type, a page per entry", ico: "layout", run: () => clSetLayout(S.layout === "classic" ? "answer" : "classic") });
   c.push({ g: "Actions", label: "Save diagnostics report", ico: "copy", run: () => sendReport() });
   c.push({ g: "Actions", label: "Set up this Mac: glint() in PHP, Python, Node and coding agents", ico: "run", run: () => runSetup() });
   c.push({ g: "Actions", label: "Show me an example run", ico: "run", run: () => sendSample() });
@@ -4731,7 +5055,7 @@ function drawPalette() {
     if (c.g !== g) { g = c.g; html += `<li class="grp" role="presentation">${esc(g)}</li>`; }
     // A shortcut reads like the key strip: the key, then what it does.
     const hint = c.key ? `<span class="hint" aria-hidden="true"><kbd>${esc(c.key)}</kbd>${esc(c.word)}</span>` : c.hint ? `<span class="hint">${esc(c.hint)}</span>` : "";
-    html += row({ tag: "li", attrs: ` role="option" id="po${i}" data-i="${i}" aria-selected="${i === pSel}"${c.key ? ` aria-keyshortcuts="${c.key === "/" ? "Slash" : esc(c.key)}"` : ""}`, lead: `<svg class="i"><use href="#i-${c.ico}"/></svg>`, title: esc(c.label), trail: hint });
+    html += row({ tag: "li", attrs: ` role="option" id="po${i}" data-i="${i}" aria-selected="${i === pSel}"${c.key ? ` aria-keyshortcuts="${c.key === "/" ? "Slash" : esc(c.key)}"` : ""}`, lead: `<svg class="i"><use href="#${/^[ikt]-/.test(c.ico) ? c.ico : "i-" + c.ico}"/></svg>`, title: esc(c.label), trail: hint });
   });
   $("plist").innerHTML = html || `<li class="none">No run, action or event matches.</li>`;
   $("pq").setAttribute("aria-activedescendant", "po" + pSel);
@@ -4813,6 +5137,768 @@ function moveRow(d) {
 setInterval(() => { if (!document.hidden && S.run) loadReads(); }, 4000);
 setInterval(() => document.querySelectorAll(".ago").forEach(a => (a.textContent = rel(a.dataset.t))), 1000);
 setInterval(() => { if (S.seen && Date.now() - S.seenAt > SEEN_MS && !S.offline && S.runs.length) { S.seen = null; status(); } }, 15000);
+/* ---------------- Classic layout ----------------
+   An optional second frame (Settings → Window layout, ⋯, ⌘K; `ui.layout` in /v1/settings): a
+   sidebar of entry types, a sortable table per type and a page per entry, for people used to
+   Telescope and Sentry. Answer first stays the default. It reads the same endpoints (/v1/runs,
+   /v1/events, /v1/problems, /v1/findings, /v1/fragile, /v1/graph, /v1/ctl, /v1/agents/sessions),
+   counts and filters what it loaded on the client, and reuses the window's panes (pane, tree,
+   frames, snippets, replay, diff). Addresses: #/project/<p>/classic/<type>[/<id>].
+   docs/design/classic-view.md has the design and the audit. */
+S.layout = store.get("layout", "answer") === "classic" ? "classic" : "answer";
+S.cl = { type: "problems", id: "" };
+const CL = { proj: null, d: {}, loading: new Set(), dirty: new Set(), ver: 0, timer: 0, page: null, key: "",
+  q: {}, filter: {}, sort: {}, sel: {}, group: {}, closed: new Set(), follow: true, frozen: {}, range: "all", fview: "rank", moreNeed: false };
+const classicOn = () => S.layout === "classic" && !S.page && !!S.project;
+const clEnc = encodeURIComponent;
+const clHref = (type, id, p = S.project) => `#/project/${clEnc(p || "")}/classic/${type}${id ? "/" + clEnc(id) : ""}`;
+const clIco = (id, cls = "") => `<svg class="i${cls ? " " + cls : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const clMs = v => v == null || isNaN(v) ? "" : v >= 1000 ? `${(v / 1000).toFixed(2)} s` : v >= 10 ? `${Math.round(v)} ms` : `${+v.toFixed(1)} ms`;
+const clDur = (v, max, slow) => v == null ? `<span class="dim">–</span>` : `<span class="cl-dur${slow ? " slow" : ""}"><span>${clMs(v)}</span><i style="--w:${Math.min(100, Math.max(2, Math.round(v / (max || v || 1) * 100)))}%"></i></span>`;
+const clSt = s => s == null ? `<span class="dim">–</span>` : `<span class="cl-st s${String(s)[0]}">${esc(s)}</span>`;
+const clPathOf = url => { const s = String(url || ""); const m = s.match(/^[a-z]+:\/\/[^/]+(\/.*)?$/i); return m ? m[1] || "/" : s; };
+const clPathCell = url => { const [a, q] = clPathOf(url).split("?"); return `<span class="cl-path">${esc(a)}${q ? `<span class="q">?${esc(q)}</span>` : ""}</span>`; };
+const clSql = s => esc(s).replace(/\b(SELECT|FROM|WHERE|AND|OR|IN|LIMIT|ORDER BY|GROUP BY|INNER JOIN|LEFT JOIN|JOIN|ON|AS|UPDATE|SET|INSERT|INTO|VALUES|DELETE|select|from|where|and|or|in|limit|order by|group by|join|on|update|set|insert|into|values|delete)\b/g, "<b>$1</b>");
+const clNode = (icon, lv = "") => `<span class="cl-lead${lv ? " " + lv : ""}"><span class="node">${clIco(icon)}</span></span>`;
+const clTs = e => Date.parse(e.ts || e.last || e.since || 0) || 0;
+const clLoc = e => e.origin?.file ? `${base(e.origin.file)}${e.origin.line ? ":" + e.origin.line : ""}` : "";
+const clSide = e => { const o = e.origin || {}, k = langMark(o.lang, o.runtime, o.sdk); const name = { chrome: "Browser", node: "Node", python: "Python", php: "PHP", go: "Go", rust: "Rust", ruby: "Ruby", java: "Java", dotnet: ".NET", react: "React Native", electron: "Electron" }[k] || o.lang || ""; return name ? `<span class="cl-side-tag">${mark(k)}${esc(name)}</span>` : ""; };
+const clKindIcon = e => "k-" + (KIND_ICON[e.kind] || "value");
+const clLv = e => { const l = levelOf(e); return l >= 4 ? "lv-error" : l === 3 ? "lv-warn" : ""; };
+
+/* ---- data: one fetch per bucket, counted on the client ---- */
+const clEv = (p, kind, n) => api(`/v1/events?project=${clEnc(p)}&kind=${clEnc(kind)}&limit=${n}`).then(r => r.events.filter(e => e.origin?.lang !== "agent"));
+const CL_FETCH = {
+  runs: p => api(`/v1/runs?project=${clEnc(p)}&limit=500`).then(r => r.runs.filter(x => x.kind !== "agent" && !x.agent)),
+  measure: p => clEv(p, "core.measure", 1000).then(l => l.filter(e => !e.parent)),
+  exc: p => clEv(p, "core.exception", 500),
+  logs: p => clEv(p, "core.log", 500),
+  sql: p => clEv(p, "sql.*", 500),
+  http: p => Promise.all([clEv(p, "http.request", 300), clEv(p, "x-wp.http", 300)]).then(([a, b]) => a.concat(b)),
+  values: p => clEv(p, "core.value", 500),
+  llm: p => clEv(p, "llm.call", 300),
+  pauses: p => clEv(p, "ctl.pause", 200),
+  agents: p => api(`/v1/agents/sessions?project=${clEnc(p)}&days=30&limit=200`).then(r => r.sessions || []),
+  fragile: p => api(`/v1/fragile?project=${clEnc(p)}&limit=300${CL.d.fragileFull ? "" : "&cached=1"}`).then(r => { if (r.pending) setTimeout(() => clLoad(["fragile"]), 2500); return r.spots || []; }),
+};
+function clLoad(keys) {
+  const p = S.project; if (!p) return;
+  keys.forEach(k => {
+    if (CL.loading.has(k)) { CL.dirty.add(k); return; }
+    CL.loading.add(k);
+    CL_FETCH[k](p).then(v => { if (p === CL.proj) { CL.d[k] = v; CL.ver++; clRows.cache = null; } })
+      .catch(() => { if (p === CL.proj && !CL.d[k]) CL.d[k] = []; })
+      .finally(() => { CL.loading.delete(k); if (CL.dirty.delete(k)) clLoad([k]); render(); });
+  });
+}
+function clEnsure() {
+  if (CL.proj === S.project) return;
+  CL.proj = S.project; CL.d = {}; CL.ver++; CL.page = null; clRows.cache = null;
+  clLoad(Object.keys(CL_FETCH));
+}
+/* The stream says what changed; the buckets it touches are asked again, at most every 1.5 s. */
+const CL_BUCKET = { "core.measure": ["measure"], "core.exception": ["exc"], "core.log": ["logs"], "sql.query": ["sql"], "http.request": ["http"], "x-wp.http": ["http"], "core.value": ["values"], "llm.call": ["llm"], "ctl.pause": ["pauses"], "ctl.resume": ["pauses"] };
+function clOnEvent(e) {
+  if (S.layout !== "classic" || canon(e.project) !== S.project) return;
+  const ks = e.origin?.lang === "agent" ? ["agents"] : ["runs", ...(CL_BUCKET[e.kind] || (e.kind.startsWith("sql.") ? ["sql"] : []))];
+  ks.forEach(k => CL.dirty.add(k));
+  if (!CL.timer) CL.timer = setTimeout(() => { CL.timer = 0; const ks = [...CL.dirty]; CL.dirty.clear(); clLoad(ks); }, 1500);
+}
+
+/* ---- rows per type ---- */
+const clRunsById = () => clRows.cache?._runs || new Map((CL.d.runs || []).map(r => [r.run, r]));
+const clRoot = run => (clRows.cache?._roots || new Map()).get(run);
+const clTitleSplit = t => { const s = String(t || ""), i = s.indexOf(": "); return i > 0 && i < 80 ? [s.slice(0, i), s.slice(i + 2)] : [s, ""]; };
+function clRows(id) {
+  const stamp = [CL.ver, S.problems, S.expectedProblems, S.findings, S.pauses];
+  if (clRows.cache && clRows.cache.stamp.some((x, i) => x !== stamp[i])) clRows.cache = null;
+  if (!clRows.cache) {
+    const roots = new Map(); (CL.d.measure || []).forEach(e => { if (!roots.has(e.run) || clTs(e) > clTs(roots.get(e.run))) roots.set(e.run, e); });
+    clRows.cache = { stamp, _runs: new Map((CL.d.runs || []).map(r => [r.run, r])), _roots: roots };
+  }
+  const c = clRows.cache;
+  if (!c[id]) c[id] = (CL_ROWS[id] || (() => []))();
+  return c[id];
+}
+const clProbHref = p => clHref("problems", p.last_id);
+const clStateRank = { new: 0, ongoing: 1, test: 2, handled: 3, finding: 4 };
+const CL_FINDING = { n_plus_one: "N+1", slow_sql: "Slow SQL", slower: "Slower than usual", flaky: "Flaky" };
+const CL_ROWS = {
+  problems: () => {
+    const now = Date.now(), out = [];
+    const add = (p, state) => { const [cls, msg] = clTitleSplit(p.title); out.push({ id: "p" + p.signature + state, ts: Date.parse(p.last), state, cls, msg, where: p.file ? base(p.file) + (p.line ? ":" + p.line : "") : "", events: p.count, runs: p.runs, last: Date.parse(p.last), href: clProbHref(p), kind: p.kind, lv: state === "new" || state === "ongoing" ? "lv-error" : "" }); };
+    (S.problems || []).forEach(p => add(p, p.handled ? "handled" : now - Date.parse(p.first) < 864e5 ? "new" : "ongoing"));
+    (S.expectedProblems || []).forEach(p => add(p, "test"));
+    (S.findings || []).forEach((f, i) => out.push({ id: "f" + (f.id || i), ts: Date.parse(f.last), state: "finding", cls: CL_FINDING[f.kind] || f.kind || "Finding", msg: [f.title, f.detail].filter(Boolean).join(" · "), where: "", events: f.runs || 1, runs: f.runs || 1, last: Date.parse(f.last), href: f.id ? clHref("problems", f.id) : f.run ? clHref("runs", f.run) : "", kind: "finding", lv: "" }));
+    out.forEach(r => { r.rank = clStateRank[r.state] * 1e14 - r.last / 1e3; });
+    return out;
+  },
+  pauses: () => {
+    const wait = S.pauses.filter(p => canon(p.project) === S.project), ids = new Set(wait.map(p => p.id));
+    const rows = wait.map(p => ({ id: p.id, ts: Date.parse(p.since), run: p.run, reason: p.reason || "", state: "waiting", lv: "lv-warn" }));
+    (CL.d.pauses || []).filter(e => !ids.has(e.id)).forEach(e => rows.push({ id: e.id, ts: clTs(e), run: e.run, reason: e.payload?.reason || "", state: "answered", lv: "" }));
+    rows.forEach(r => { r.prog = runTitle(r.run); r.mark = runMark(S.runInfo.get(r.run) || { run: r.run }); r.href = clHref("pauses", r.id); });
+    return rows;
+  },
+  runs: () => (CL.d.runs || []).map(r => {
+    S.runInfo.set(r.run, S.runInfo.get(r.run) || r);
+    const root = clRoot(r.run), p = root?.payload || {}, waiting = S.pauses.some(x => x.run === r.run);
+    const counts = String(r.name || "").match(/(\d+) failed/), passed = String(r.name || "").match(/(\d+) passed/);
+    const failed = counts ? +counts[1] : r.errors ? r.errors : 0, line = r.name || r.head || "", hm = line.match(/^([A-Z]{3,7}) (\S+)/);
+    return { id: r.run, run: r.run, ts: Date.parse(r.last), title: runTitle(r.run), mark: runMark(r), kind: r.kind || "script", events: r.events, errors: r.errors,
+      outcome: waiting ? "waiting" : r.errors ? "failed" : "ok", lv: waiting ? "lv-warn" : r.errors ? "lv-error" : "",
+      dur: p.duration_ms ?? Math.max(0, Date.parse(r.last) - Date.parse(r.first)), status: p.status ?? (+(line.match(/→ (\d{3})\b/) || [])[1] || null), method: p.method || hm?.[1] || "", path: p.url ? clPathOf(p.url) : hm ? hm[2] : line,
+      queries: p.queries ?? null, failed, tests: failed + (passed ? +passed[1] : 0), page: r.head || r.name || "", href: clHref(r.kind === "request" ? "requests" : "runs", r.run) };
+  }),
+  exceptions: () => (CL.d.exc || []).map(e => { const p = e.payload || {}; return { id: e.id, ts: clTs(e), run: e.run, cls: shortClass(p.class) || "Exception", msg: oneLine(p.message, 300), handled: !!e.meta?.handled || !!e.meta?.expected, loc: clLoc(e), side: clSide(e), e, href: clHref("exceptions", e.id) }; }),
+  logs: () => (CL.d.logs || []).map(e => { const p = e.payload || {}, lv = e.meta?.level === "warning" ? "warn" : e.meta?.level || "info"; return { id: e.id, ts: clTs(e), run: e.run, level: lv, msg: oneLine(p.message, 300), ch: e.meta?.label || p.channel || p.logger || "", loc: clLoc(e), e, href: clHref("logs", e.id) }; }),
+  queries: () => (CL.d.sql || []).map(e => { const p = e.payload || {}; return { id: e.id, ts: clTs(e), run: e.run, sql: oneLine(p.sql, 400), rows: p.rows ?? null, loc: clLoc(e), dur: p.duration_ms ?? null, slow: (p.duration_ms || 0) >= 100, e, href: clHref("queries", e.id) }; }),
+  http: () => (CL.d.http || []).map(e => { const p = e.payload || {}; return { id: e.id, ts: clTs(e), run: e.run, status: p.status ?? (p.error ? "ERR" : null), err: p.error || "", method: p.method || "GET", url: p.url || "", loc: clLoc(e), dur: p.duration_ms ?? null, e, href: clHref("http", e.id) }; }),
+  values: () => (CL.d.values || []).map(e => { const p = e.payload || {}; return { id: e.id, ts: clTs(e), run: e.run, label: e.meta?.label || "", val: oneLine(compact(p.value !== undefined ? p.value : p), 300), loc: clLoc(e), e, href: clHref("values", e.id) }; }),
+  llm: () => (CL.d.llm || []).map(e => { const p = e.payload || {}, u = p.usage || {}; return { id: e.id, ts: clTs(e), run: e.run, model: p.model || "", label: e.meta?.label || oneLine(msgText((p.messages || []).at(-1) || {}), 200), tin: u.input ?? null, tout: u.output ?? null, dur: p.latency_ms ?? p.duration_ms ?? null, err: !!p.error, e, href: clHref("llm", e.id) }; }),
+  files: () => (CL.d.fragile || []).map(s => { const i = s.path.lastIndexOf("/"); return { id: s.path, ts: s.last_failure ? Date.parse(s.last_failure) : 0, path: s.path, name: s.path.slice(i + 1), dir: i > 0 ? s.path.slice(0, i) : ".", fails: s.failures || 0, slow: s.slow_queries || 0, churn: s.commits || 0, fanin: s.fan_in || 0, last: s.last_failure ? Date.parse(s.last_failure) : 0, score: s.score || 0, mark: fileMark(s.path), s, href: clHref("files", s.path) }; }),
+  agents: () => (CL.d.agents || []).map(s => ({ id: s.run, ts: Date.parse(s.first), agent: agentName(s.run.split(":")[0]), task: s.name && s.name !== "session start" ? s.name : "Session " + (s.run.split(":")[1] || s.run).slice(0, 8), tools: s.events, reads: s.read_count || 0, errors: s.errors || 0, dur: Math.max(0, Date.parse(s.last) - Date.parse(s.first)), href: clHref("agents", s.run) })),
+};
+const clTimeCell = r => `<span title="${esc(rel(r.ts))}">${esc(r.ts ? clock(r.ts) : "")}</span>`;
+const clRel = t => t ? `<span class="dim">${esc(rel(t))}</span>` : `<span class="dim">–</span>`;
+const clMax = (rows, k) => Math.max(1, ...rows.map(r => +r[k] || 0));
+/* Every type: where it sits in the sidebar, its columns, filters and what counts as failed. */
+const CL_TYPES = [
+  { id: "problems", g: "Needs you", label: "Problems", icon: "i-issue", key: "p", sortKey: "rank", asc: true, mixed: true, nofollow: false,
+    bad: r => r.state === "new" || r.state === "ongoing", search: "Search problems, files…", sum: "Failures grouped by signature, failures expected in tests, handled errors and findings",
+    filters: [["all", "All"], ["new", "New"], ["ongoing", "Ongoing"], ["handled", "Handled"], ["test", "In tests"], ["finding", "Findings"]], filt: (r, f) => r.state === f,
+    lead: r => r.state === "finding" ? ["i-finding", ""] : r.state === "test" ? ["i-flask", ""] : r.state === "handled" ? ["k-exc", ""] : ["i-x", "lv-error"],
+    cols: [
+      { k: "rank", label: "Problem", cls: "two-line", f: r => `<span class="l1">${esc(r.cls)}</span><span class="l2">${esc(r.msg)}</span>` },
+      { k: "where", label: "Where", w: "180px", cls: "opt", f: r => `<span class="cl-loc">${esc(r.where)}</span>` },
+      { k: "state", label: "State", w: "104px", f: r => r.state === "new" ? `<span class="cl-pill fail">new</span>` : r.state === "ongoing" ? `<span class="cl-pill warn">ongoing</span>` : r.state === "handled" ? `<span class="cl-pill">handled</span>` : r.state === "test" ? `<span class="cl-pill">in tests</span>` : `<span class="cl-tag">finding</span>` },
+      { k: "events", label: "Events", w: "76px", num: 1, f: r => esc(r.events) },
+      { k: "runs", label: "Runs", w: "64px", num: 1, cls: "opt2", f: r => esc(r.runs) },
+      { k: "last", label: "Last seen", w: "100px", num: 1, f: r => clRel(r.last) },
+    ] },
+  { id: "pauses", g: "Needs you", label: "Pauses", icon: "i-pause", sortKey: "ts", bad: r => r.state === "waiting", badIcon: "i-pause", badCls: "warn", search: "Search pauses…", sum: "Programs that stopped to ask you",
+    cols: [
+      { k: "ts", label: "Since", w: "92px", cls: "time", f: clTimeCell },
+      { k: "prog", label: "Program", w: "280px", f: r => `${mark(r.mark)}<span class="mono">${esc(r.prog)}</span>` },
+      { k: "reason", label: "Question", f: r => esc(r.reason) },
+      { k: "state", label: "State", w: "120px", f: r => r.state === "waiting" ? `<span class="cl-pill warn">waiting</span>` : `<span class="cl-pill">answered</span>` },
+    ] },
+  { id: "runs", g: "Activity", label: "Runs", icon: "i-run", key: "r", sortKey: "ts", mixed: true, bad: r => r.outcome === "failed", search: "Search runs…", sum: "Every request, job, script, test command and browser page",
+    filters: [["all", "All"], ["request", "Requests"], ["script", "Scripts"], ["job", "Jobs"], ["test", "Tests"], ["browser", "Browser"]], filt: (r, f) => r.kind === f,
+    lead: r => r.outcome === "failed" ? ["i-x", "lv-error"] : r.outcome === "waiting" ? ["i-pause", "lv-warn"] : ["i-check", ""],
+    cols: [
+      { k: "ts", label: "Time", w: "92px", cls: "time", f: clTimeCell },
+      { k: "title", label: "Run", f: r => `${mark(r.mark)}<span class="${r.kind === "request" || r.kind === "browser" ? "cl-path" : "mono"}">${esc(r.title)}</span>` },
+      { k: "outcome", label: "Outcome", w: "96px", cls: "opt2", f: r => `<span class="cl-lvl ${r.outcome === "failed" ? "failed" : r.outcome}">${r.outcome === "ok" ? "done" : r.outcome}</span>` },
+      { k: "kind", label: "Kind", w: "84px", cls: "opt", f: r => `<span class="dim">${esc(r.kind)}</span>` },
+      { k: "events", label: "Events", w: "76px", num: 1, cls: "opt2", f: r => `<span class="dim">${esc(r.events)}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: (r, rows) => clDur(r.dur, clMax(rows, "dur"), false) },
+    ] },
+  /* Kinds of run: one place (Runs) in the sidebar; picking a kind shows its own columns. */
+  { id: "requests", nav: false, kindOf: "request", label: "Requests", icon: "i-globe", sortKey: "ts", bad: r => r.outcome === "failed", search: "Search path, method, status…",
+    filters2: [["all", "All"], ["2", "2xx"], ["3", "3xx"], ["4", "4xx"], ["5", "5xx"]], filt2: (r, f) => String(r.status ?? "")[0] === f,
+    cols: [
+      { k: "ts", label: "Time", w: "92px", cls: "time", f: clTimeCell },
+      { k: "status", label: "Status", w: "72px", f: r => r.status == null && r.outcome === "failed" ? `<span class="cl-st s5">failed</span>` : clSt(r.status) },
+      { k: "method", label: "Method", w: "76px", cls: "opt2", f: r => `<span class="cl-meth">${esc(r.method)}</span>` },
+      { k: "path", label: "Path", f: r => `<span class="cl-meth cl-narrow">${esc(r.method)}</span>${clPathCell(r.path)}` },
+      { k: "queries", label: "Queries", w: "84px", num: 1, cls: "opt", f: r => `<span class="dim">${r.queries ?? "–"}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: (r, rows) => clDur(r.dur, clMax(rows, "dur"), r.dur > 1000) },
+    ] },
+  { id: "jobs", nav: false, kindOf: "job", label: "Jobs", icon: "k-job", sortKey: "ts", bad: r => r.outcome === "failed", search: "Search jobs…",
+    cols: [
+      { k: "ts", label: "Time", w: "92px", cls: "time", f: clTimeCell },
+      { k: "outcome", label: "Status", w: "84px", f: r => `<span class="cl-lvl ${r.outcome === "failed" ? "failed" : ""}">${r.outcome === "failed" ? "failed" : "done"}</span>` },
+      { k: "title", label: "Job", f: r => `${mark(r.mark)}<span class="mono">${esc(r.title)}</span>` },
+      { k: "events", label: "Events", w: "84px", num: 1, cls: "opt", f: r => `<span class="dim">${esc(r.events)}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: (r, rows) => clDur(r.dur, clMax(rows, "dur"), false) },
+    ] },
+  { id: "tests", nav: false, kindOf: "test", label: "Test runs", icon: "i-flask", sortKey: "ts", bad: r => r.outcome === "failed", search: "Search commands…",
+    cols: [
+      { k: "ts", label: "Time", w: "92px", cls: "time", f: clTimeCell },
+      { k: "outcome", label: "Result", w: "84px", f: r => `<span class="cl-lvl ${r.outcome === "failed" ? "failed" : "passed"}">${r.outcome === "failed" ? "failed" : "passed"}</span>` },
+      { k: "title", label: "Command", f: r => `${mark(r.mark)}<span class="mono">${esc(r.title)}</span>` },
+      { k: "failed", label: "Failed", w: "80px", num: 1, f: r => r.tests ? `${r.failed} / ${r.tests}` : esc(r.failed) },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: (r, rows) => clDur(r.dur, clMax(rows, "dur"), false) },
+    ] },
+  { id: "browser", nav: false, kindOf: "browser", label: "Browser pages", icon: "i-window", sortKey: "ts", mixed: true, bad: r => r.outcome === "failed", search: "Search pages…",
+    lead: r => [r.outcome === "failed" ? "k-exc" : "i-window", r.outcome === "failed" ? "lv-error" : ""],
+    cols: [
+      { k: "ts", label: "Time", w: "92px", cls: "time", f: clTimeCell },
+      { k: "page", label: "Page", f: r => `${mark("chrome")}<span class="cl-path">${esc(r.page || r.title)}</span>` },
+      { k: "errors", label: "Errors", w: "80px", num: 1, f: r => r.errors ? `<span class="cl-lvl failed">${r.errors}</span>` : `<span class="dim">0</span>` },
+      { k: "events", label: "Events", w: "76px", num: 1, cls: "opt", f: r => `<span class="dim">${esc(r.events)}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, cls: "opt2", f: (r, rows) => clDur(r.dur, clMax(rows, "dur"), false) },
+    ] },
+  { id: "exceptions", g: "Activity", label: "Exceptions", icon: "k-exc", sortKey: "ts", groupable: true, bad: r => !r.handled, search: "Search class, message, file…",
+    filters: [["all", "All"], ["unhandled", "Not handled"], ["handled", "Handled"]], filt: (r, f) => f === "handled" ? r.handled : !r.handled,
+    cols: [
+      { k: "ts", label: "Time", w: "92px", cls: "time", f: clTimeCell },
+      { k: "cls", label: "Class", w: "170px", f: r => `<b>${esc(r.cls)}</b>` },
+      { k: "msg", label: "Message", f: r => `<span class="dim">${esc(r.msg)}</span>${r.handled ? ` <span class="cl-tag">handled</span>` : ""}` },
+      { k: "loc", label: "Location", w: "200px", cls: "opt", f: r => `<span class="cl-loc">${esc(r.loc)}</span>` },
+      { k: "side", label: "Side", w: "110px", cls: "opt2", nosort: 1, f: r => r.side },
+    ] },
+  { id: "logs", g: "Activity", label: "Logs", icon: "k-log", sortKey: "ts", groupable: true, bad: r => r.level === "error" || r.level === "fatal", search: "Search messages…",
+    filters: [["all", "All"], ["error", "Error"], ["warn", "Warning"], ["info", "Info"], ["debug", "Debug"]], filt: (r, f) => f === "error" ? r.level === "error" || r.level === "fatal" : f === "debug" ? r.level === "debug" || r.level === "trace" : r.level === f,
+    cols: [
+      { k: "ts", label: "Time", w: "92px", cls: "time", f: clTimeCell },
+      { k: "level", label: "Level", w: "84px", f: r => `<span class="cl-lvl ${esc(r.level)}">${r.level === "warn" ? "warning" : esc(r.level)}</span>` },
+      { k: "msg", label: "Message", f: r => esc(r.msg) },
+      { k: "ch", label: "Channel", w: "120px", cls: "opt", f: r => `<span class="dim">${esc(r.ch)}</span>` },
+      { k: "loc", label: "Location", w: "190px", cls: "opt2", f: r => `<span class="cl-loc">${esc(r.loc)}</span>` },
+    ] },
+  { id: "queries", g: "Activity", label: "Queries", icon: "k-sql", sortKey: "ts", groupable: true, bad: () => false, warn: r => r.slow, search: "Search SQL, table, file…",
+    filters: [["all", "All"], ["slow", "Slow"], ["select", "SELECT"], ["write", "Writes"]], filt: (r, f) => f === "slow" ? r.slow : f === "select" ? /^\s*select/i.test(r.sql) : !/^\s*select/i.test(r.sql),
+    cols: [
+      { k: "ts", label: "Time", w: "92px", cls: "time", f: clTimeCell },
+      { k: "sql", label: "Query", cls: "sql", f: r => clSql(r.sql) },
+      { k: "rows", label: "Rows", w: "64px", num: 1, cls: "opt", f: r => `<span class="dim">${r.rows ?? "–"}</span>` },
+      { k: "loc", label: "Caller", w: "200px", cls: "opt2", f: r => `<span class="cl-loc">${esc(r.loc)}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: (r, rows) => clDur(r.dur, clMax(rows, "dur"), r.slow) },
+    ] },
+  { id: "http", g: "Activity", label: "Outgoing HTTP", icon: "i-outgoing", sortKey: "ts", groupable: true, bad: r => r.err || +r.status >= 500, warn: r => +r.status >= 400 && +r.status < 500, search: "Search URL, host…",
+    filters: [["all", "All"], ["2", "2xx"], ["4", "4xx"], ["5", "5xx"], ["ERR", "Errors"]], filt: (r, f) => f === "ERR" ? !!r.err : String(r.status ?? "")[0] === f,
+    cols: [
+      { k: "ts", label: "Time", w: "92px", cls: "time", f: clTimeCell },
+      { k: "status", label: "Status", w: "72px", f: r => r.err && r.status === "ERR" ? `<span class="cl-st s5" title="${esc(r.err)}">error</span>` : clSt(r.status) },
+      { k: "method", label: "Method", w: "76px", cls: "opt2", f: r => `<span class="cl-meth">${esc(r.method)}</span>` },
+      { k: "url", label: "URL", f: r => `<span class="cl-path">${esc(r.url)}</span>` },
+      { k: "loc", label: "Caller", w: "200px", cls: "opt", f: r => `<span class="cl-loc">${esc(r.loc)}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: (r, rows) => clDur(r.dur, clMax(rows, "dur"), r.dur > 1000) },
+    ] },
+  { id: "values", g: "Activity", label: "Values", icon: "k-value", sortKey: "ts", groupable: true, bad: () => false, search: "Search labels, values…",
+    cols: [
+      { k: "ts", label: "Time", w: "92px", cls: "time", f: clTimeCell },
+      { k: "label", label: "Label", w: "140px", f: r => `<b>${esc(r.label)}</b>` },
+      { k: "val", label: "Value", f: r => `<span class="mono">${esc(r.val)}</span>` },
+      { k: "loc", label: "Location", w: "200px", cls: "opt", f: r => `<span class="cl-loc">${esc(r.loc)}</span>` },
+    ] },
+  { id: "llm", g: "Activity", label: "LLM calls", icon: "k-llm", sortKey: "ts", bad: r => r.err, search: "Search prompts, models…",
+    cols: [
+      { k: "ts", label: "Time", w: "92px", cls: "time", f: clTimeCell },
+      { k: "model", label: "Model", w: "160px", f: r => `<span class="mono">${esc(r.model)}</span>` },
+      { k: "label", label: "Prompt", f: r => esc(r.label) },
+      { k: "tin", label: "Tokens in / out", w: "128px", num: 1, cls: "opt", f: r => `<span class="dim">${r.tin ?? "–"} / ${r.tout ?? "–"}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: (r, rows) => clDur(r.dur, clMax(rows, "dur"), false) },
+    ] },
+  { id: "files", g: "Project", label: "Files", icon: "i-file", key: "f", sortKey: "score", nofollow: true, bad: r => r.fails > 0, search: "Search files…",
+    filters: [["all", "All"], ["fail", "Failing"], ["slow", "Slow SQL"], ["churn", "Changed often"]], filt: (r, f) => f === "fail" ? r.fails > 0 : f === "slow" ? r.slow > 0 : r.churn >= 5,
+    cols: [
+      { k: "path", label: "File", f: r => `${mark(r.mark)}<b class="mono">${esc(r.name)}</b> <span class="cl-loc">${esc(r.dir)}</span>` },
+      { k: "fails", label: "Failures", w: "88px", num: 1, f: r => r.fails ? `<span class="cl-lvl failed">${r.fails}</span>` : `<span class="dim">0</span>` },
+      { k: "slow", label: "Slow SQL", w: "88px", num: 1, cls: "opt", f: r => r.slow ? `<span class="cl-lvl slow">${r.slow}</span>` : `<span class="dim">0</span>` },
+      { k: "churn", label: "Changes, 90 d", w: "112px", num: 1, cls: "opt2", f: r => `<span class="dim">${r.churn}</span>` },
+      { k: "fanin", label: "Callers", w: "80px", num: 1, cls: "opt2", f: r => `<span class="dim">${r.fanin}</span>` },
+      { k: "last", label: "Last failure", w: "112px", num: 1, f: r => clRel(r.last) },
+    ] },
+  { id: "agents", g: "Project", label: "Agent sessions", icon: "k-session", key: "g", sortKey: "ts", nofollow: true, bad: () => false, search: "Search sessions…",
+    cols: [
+      { k: "ts", label: "Started", w: "92px", cls: "time", f: clTimeCell },
+      { k: "agent", label: "Agent", w: "120px", f: r => esc(r.agent) },
+      { k: "task", label: "Session", f: r => esc(r.task) },
+      { k: "tools", label: "Events", w: "84px", num: 1, cls: "opt", f: r => `<span class="dim">${r.tools}</span>` },
+      { k: "reads", label: "Glint reads", w: "100px", num: 1, cls: "opt2", f: r => `<span class="dim">${r.reads}</span>` },
+      { k: "dur", label: "Duration", w: "100px", num: 1, f: r => `<span class="dim">${esc(secs(r.dur / 1000))}</span>` },
+    ] },
+];
+const CLT = Object.fromEntries(CL_TYPES.map(t => [t.id, t]));
+const CL_KIND_T = { request: "requests", job: "jobs", test: "tests", browser: "browser" };
+const CL_PAGES = { events: { id: "events", label: "Events", back: "runs" } }; // any event by id, from a finding or a run
+const clType = id => CLT[id] || CL_PAGES[id] || CLT.problems;
+/* The table shown: Runs filtered to a kind shows that kind's own columns. */
+const clView = t => t.id === "runs" && CL_KIND_T[CL.filter.runs] ? CLT[CL_KIND_T[CL.filter.runs]] : t;
+function clAllRows(t) {
+  const v = clView(t);
+  if (v.kindOf) return clRows("runs").filter(r => r.kind === v.kindOf);
+  return clRows(t.id);
+}
+function clRowsFor(t) {
+  const v = clView(t), f = v === t ? CL.filter[t.id] || "all" : CL.filter[v.id] || "all", q = (CL.q[t.id] || "").trim().toLowerCase();
+  const so = CL.sort[v.id] || { k: v.sortKey, dir: v.asc ? "ascending" : "descending" };
+  const since = { "15m": 9e5, "1h": 36e5, "today": Date.now() - new Date().setHours(0, 0, 0, 0) }[CL.range];
+  const all = !t.nofollow && !CL.follow && CL.frozen[v.id] ? CL.frozen[v.id] : clAllRows(t);
+  const filt = v === t ? t.filt : v.filt2;
+  const words = q ? q.split(/\s+/) : [];
+  let rows = all.filter(r => (f === "all" || !filt || filt(r, f)) && (!since || !r.ts || Date.now() - r.ts <= since)
+    && (!words.length || words.every(w => clText(v, r).includes(w))));
+  const col = v.cols.find(c => c.k === so.k);
+  rows = rows.slice().sort((a, b) => { const x = a[so.k], y = b[so.k]; const c = typeof x === "number" || typeof y === "number" ? (+x || 0) - (+y || 0) : String(x ?? "").localeCompare(String(y ?? "")); return so.dir === "ascending" ? c : -c; });
+  return { rows, so, all, col };
+}
+const clTextCache = new WeakMap();
+function clText(v, r) { let s = clTextCache.get(r); if (s === undefined) { s = Object.entries(r).filter(([k, x]) => k !== "e" && k !== "s" && typeof x !== "object").map(([, x]) => String(x)).join(" ").toLowerCase() + (r.e ? " " + payloadText(r.e) : ""); clTextCache.set(r, s); } return s; }
+function clHl(html, q) {
+  const words = String(q || "").trim().split(/\s+/).filter(w => w.length > 1); if (!words.length) return html;
+  const re = new RegExp(`(${words.map(w => esc(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+  return html.replace(/>([^<]+)</g, (m, txt) => ">" + txt.replace(re, '<mark class="cl-hit">$1</mark>') + "<");
+}
+
+/* ---- the frame: sidebar, the needs line, the page ---- */
+function clCounts(t) {
+  const rows = t.id === "runs" ? clRows("runs") : clRows(t.id);
+  const loaded = t.id === "problems" ? S.problems != null : t.id === "pauses" ? true : t.id === "files" ? CL.d.fragile != null : t.id === "agents" ? CL.d.agents != null : CL.d[{ exceptions: "exc", logs: "logs", queries: "sql", http: "http", values: "values", llm: "llm", runs: "runs" }[t.id]] != null;
+  return { n: rows.length, bad: rows.filter(t.bad).length, warn: t.warn ? rows.filter(t.warn).length : 0, loaded };
+}
+function clSidebar(cur) {
+  if (CLT[cur]?.kindOf) cur = "runs";
+  let html = "", g = "", n = 0;
+  for (const t of CL_TYPES) {
+    if (t.nav === false) continue;
+    if (t.g !== g) { html += `${g ? "</div>" : ""}<div class="cl-g" role="group" aria-labelledby="clg${n}"><p class="cl-cap" id="clg${n}">${t.g}</p>`; g = t.g; n++; }
+    const c = clCounts(t), word = t.badCls ? "waiting" : "failed";
+    const bad = c.bad ? `<span class="bad${t.badCls ? " " + t.badCls : ""}" title="${c.bad} ${word}">${clIco(t.badIcon || "i-x")}${c.bad}<span class="vh"> ${word}</span></span>` : "";
+    html += `<a class="cl-nav" href="${clHref(t.id)}"${t.id === cur ? ' aria-current="page"' : ""}${t.key ? ` aria-keyshortcuts="${t.key}"` : ""}>${clIco(t.icon)}<span class="lbl">${t.label}</span>${bad}<span class="cnt">${c.loaded ? c.n.toLocaleString() : ""}</span></a>`;
+  }
+  return html + `</div><div class="cl-g" role="group" aria-labelledby="clgx"><p class="cl-cap" id="clgx">Glint</p><button class="cl-nav" data-act="settings">${clIco("i-gear")}<span class="lbl">Settings</span><kbd>,</kbd></button><button class="cl-nav" data-act="docs">${clIco("i-help")}<span class="lbl">Docs</span><kbd>?</kbd></button></div>`;
+}
+/* Principle 0 in one line: the newest failure or pause on top of every Classic page. */
+function clNeedLine(x, more = "") {
+  if (x.t === "fail") {
+    const f = x.e, l = loc(f);
+    return `<div class="cl-need" role="status">${clIco("i-x")}<span class="t"><b>${esc(runTitle(f.run))}</b> <b class="verb">failed</b> <span class="m">${esc(rel(f.ts))}${inProj(f.project) ? " in " + esc(f.project) : ""} · ${esc(clip(failText(f), 160))}${l ? " · " + esc(l) : ""}</span></span>${more}<button class="btn" data-act="cl-show" data-id="${esc(f.id)}">Show <kbd>e</kbd></button><button class="icon-btn" data-act="dismiss" data-id="${esc(f.id)}" aria-label="Dismiss: ${esc(runTitle(f.run))} failed" title="Dismiss. It stays in Problems.">${clIco("i-close")}</button></div>`;
+  }
+  const p = x.e;
+  return `<div class="cl-need pause" role="status">${clIco("i-pause")}<span class="t"><b>${esc(runTitle(p.run))}</b> <b class="verb">is waiting for you</b> <span class="m">${esc(rel(p.since))}${p.reason ? " · " + esc(clip(p.reason, 160)) : ""}</span></span>${more}<a class="btn" href="${clHref("pauses", p.id, canon(p.project))}">Answer <kbd>c</kbd></a></div>`;
+}
+function clNeeds() {
+  if (S.offline) return `<div class="cl-needs"><div class="cl-need down" role="alert">${clIco("i-pause")}<span class="t"><b>Not recording.</b> <b class="verb">glintd stopped answering</b> <span class="m">${esc(rel(S.offlineSince || Date.now()))} · the tables show what was there then</span></span>${window.glintApp ? `<a class="btn" href="glint-app://start-glintd" data-act="start-glintd">Start glintd</a>` : `<button class="btn" data-act="copy-text" data-text="glint install --only service">Copy start command</button>`}</div></div>`;
+  const page = S.cl.id;
+  const all = needs().filter(x => x.e.id !== page);
+  if (!all.length) return "";
+  const more = all.length > 1 ? `<button class="link" data-act="cl-more" aria-expanded="${CL.moreNeed}">${all.length - 1} more need${all.length === 2 ? "s" : ""} you</button>` : "";
+  return `<div class="cl-needs">${clNeedLine(all[0], more)}${CL.moreNeed ? all.slice(1).map(x => clNeedLine(x)).join("") : ""}</div>`;
+}
+const clSet = (el, html) => { if (el && el.innerHTML !== html) el.innerHTML = html; };
+/* Called by draw(): true when Classic drew the window. */
+function clDraw() {
+  const on = classicOn(), root = $("classic");
+  document.body.classList.toggle("classic", on);
+  root.hidden = !on;
+  if (!on) return false;
+  status(); // keeps the favicon, title and announcements; its line itself is hidden in Classic
+  clEnsure();
+  if (!root.firstChild) root.innerHTML = `<nav class="cl-side" id="clSide" aria-label="Entry types"></nav><main class="cl-main" id="clMain"><h1 class="vh" id="clH1"></h1><div id="clNeedsEl"></div><div id="clPage"></div></main>`;
+  // Requests, Jobs, Test runs and Browser pages are Runs filtered to a kind: their own columns, one place.
+  if (!S.cl.id && CLT[S.cl.type]?.kindOf) CL.filter.runs = CLT[S.cl.type].kindOf;
+  else if (!S.cl.id && S.cl.type === "runs" && CL_KIND_T[CL.filter.runs]) CL.filter.runs = "all";
+  clSet($("clSide"), clSidebar(S.cl.type));
+  clSet($("clNeedsEl"), clNeeds());
+  const t = clList.type();
+  const key = JSON.stringify([S.project, S.cl.type, S.cl.id, CL.ver, CL.pageVer, S.loaded, S.offline, CL.filter, CL.sort, CL.q[t.id], CL.group[t.id], [...CL.closed], CL.range, CL.follow, CL.fview, (S.problems || []).map(p => p.count), (S.findings || []).length, S.pauses.map(p => p.id), S.diff && [S.diff.run, S.diff.data === undefined], S.replay.size, S.src.size]);
+  if (key !== CL.key) { CL.key = key; clPageDraw(); }
+  $("pageTitle").textContent = `${t.label}${S.project ? " in " + S.project : ""}`;
+  chrome(); syncHash();
+  return true;
+}
+/* Redraws the page and gives focus back to what had it: a row by its id, the search box. */
+function clPageDraw() {
+  const t = clList.type(), el = $("clPage"), a = document.activeElement, place = S.project + "|" + S.cl.type + "|" + S.cl.id, moved = place !== CL.place, fromPage = CL.place?.split("|")[2];
+  const keep = !moved && el.contains(a) ? { id: a.closest("tr, [role=treeitem]")?.dataset.id, inp: a.id, s: a.selectionStart, tab: a.dataset?.cltab } : null;
+  CL.place = place;
+  el.innerHTML = S.cl.id ? clDetail(clType(S.cl.type), S.cl.id) : clList(t);
+  $("clH1").textContent = S.cl.id ? "" : clView(t).label;
+  if (S.cl.id) fillSources();
+  if (keep?.inp) { const i = $(keep.inp); if (i) { i.focus(); try { i.setSelectionRange(keep.s, keep.s); } catch {} } }
+  else if (keep?.id) el.querySelector(`[data-id="${CSS.escape(keep.id)}"]`)?.focus({ preventScroll: true });
+  else if (keep?.tab) el.querySelector(`[data-cltab="${keep.tab}"]`)?.focus({ preventScroll: true });
+  else if (moved && !S.cl.id && fromPage) { const sel = $("clBody")?.querySelector('tr[aria-selected="true"]'); if (sel) { sel.focus({ preventScroll: true }); sel.scrollIntoView({ block: "center" }); } }
+  else if (moved) scrollTo(0, 0);
+}
+
+/* ---- list page ---- */
+/* The list a route shows: a kind of run is the Runs list filtered to it. */
+clList.type = () => { const t = clType(S.cl.type); return t.kindOf && !S.cl.id ? CLT.runs : t; };
+function clList(t) {
+  const v = clView(t), data = clCounts(t);
+  if (!S.loaded || !data.loaded) return `<div class="cl-head"><h2 class="vh">${t.label}</h2></div><div class="cl-wrap" aria-busy="true">${"<div class=\"cl-skel\"></div>".repeat(6)}</div>`;
+  const f = CL.filter[t.id] || "all", vf = CL.filter[v.id] || "all", q = CL.q[t.id] || "";
+  const all = clAllRows(t), base = t.id === "runs" ? clRows("runs") : all;
+  // A pill counts its rows; a count of failures only (New, Ongoing, Not handled) is red, as in the window.
+  const pills = (list, cur, filt, rows, attr, tt) => list ? `<span class="seg" role="group" aria-label="Filter ${esc(tt.label)}">${list.filter(([k]) => k === "all" || !filt || rows.some(r => filt(r, k)) || k === cur).map(([k, l]) => {
+    const hit = k === "all" ? rows : rows.filter(r => filt(r, k)), red = k !== "all" && hit.length && hit.every(r => tt.bad(r));
+    return `<button class="vbtn" ${attr}="${k}" aria-pressed="${k === cur}">${l} <span class="${red ? "n" : "c"}">${hit.length.toLocaleString()}</span></button>`;
+  }).join("")}</span>` : "";
+  const filters = pills(t.filters, f, t.filt, base, "data-clfilter", t) + (v !== t ? pills(v.filters2, vf, v.filt2, all, "data-clfilter2", v) : "");
+  const fview = t.id === "files" ? `<span class="seg" role="group" aria-label="Files view"><button class="vbtn" data-act="cl-fview" data-v="rank" aria-pressed="${CL.fview === "rank"}">Ranked</button><button class="vbtn" data-act="cl-fview" data-v="map" aria-pressed="${CL.fview === "map"}">Code map</button></span>` : "";
+  const follow = t.nofollow ? "" : `<button class="btn cl-follow" data-act="cl-follow" aria-pressed="${CL.follow}" title="New entries appear while on"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg>${CL.follow ? "Following" : "Follow new"}</button>`;
+  const head = `<div class="cl-head"><h2 class="vh">${esc(v.label)}</h2><span class="cl-title small" aria-hidden="true" title="${esc(t.sum || "")}">${esc(v.label)}</span>${fview}<span class="spacer"></span>${follow}</div>`;
+  if (t.id === "files" && CL.fview === "map") return head + clCodeMap();
+  const finding = t.id === "queries" ? (S.findings || []).filter(x => x.kind === "n_plus_one" || x.kind === "slow_sql").slice(0, 1).map(x => `<p class="cl-finding">${clIco("i-finding")}<span>${esc(CL_FINDING[x.kind] || x.kind)}: ${esc(x.title)}${x.detail ? " · " + esc(x.detail) : ""}</span></p>`).join("") : "";
+  const agSum = t.id === "agents" ? (() => { const r = clRows("agents"); return `<p class="cl-sum"><span><b>${r.length}</b> sessions</span><span><b>${r.reduce((n, x) => n + x.tools, 0).toLocaleString()}</b> events</span><span><b>${r.reduce((n, x) => n + x.reads, 0)}</b> reads of Glint</span></p>`; })() : "";
+  const range = `<span class="sel cl-range"><select id="clRange" aria-label="Time range">${[["all", "Everything loaded"], ["15m", "Last 15 min"], ["1h", "Last hour"], ["today", "Today"]].map(([k, l]) => `<option value="${k}"${CL.range === k ? " selected" : ""}>${l}</option>`).join("")}</select>${clIco("i-down")}</span>`;
+  const group = t.groupable ? `<button class="vbtn" data-act="cl-group" aria-pressed="${!!CL.group[t.id]}" title="Put each entry under the request it ran in">${clIco("i-run")}By request</button>` : "";
+  const cols = (v.mixed && v.lead ? [{ k: "_lead", label: "Kind", w: "48px", nosort: 1, cls: "lead", f: r => { const [i, lv] = v.lead(r); return clNode(i, lv); } }] : []).concat(v.cols);
+  const { rows, so } = clRowsFor(t);
+  return head + `<div class="cl-tool"><label class="cl-search">${clIco("i-search")}<span class="vh">Search ${esc(v.label)}</span><input id="clQ" type="search" placeholder="${esc(v.search)}" value="${esc(q)}" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>${filters}${group}${t.nofollow ? "" : range}</div>${finding}${agSum}`
+    + `<div class="cl-wrap"><table class="cl-tbl" id="clTbl"><colgroup>${cols.map(c => `<col${c.w ? ` style="width:${c.w}"` : ""}${c.cls ? ` class="${c.cls}"` : ""}>`).join("")}</colgroup>`
+    + `<thead><tr>${cols.map(c => c.nosort ? `<th scope="col" class="${c.cls || ""}"><span class="vh">${c.label}</span></th>` : `<th scope="col" class="${c.num ? "num " : ""}${c.cls || ""}" data-k="${c.k}"${c.k === so.k ? ` aria-sort="${so.dir}"` : ""}><button data-act="cl-sort" data-k="${c.k}">${c.label}${clIco("i-down")}</button></th>`).join("")}</tr></thead>`
+    + `<tbody id="clBody">${clBody(t, v, cols, rows, q)}</tbody></table></div>`
+    + `<div class="cl-foot"><span>${rows.length !== base.length || v !== t ? `Showing ${rows.length.toLocaleString()} of ${(v !== t ? all : base).length.toLocaleString()}${q || f !== "all" || vf !== "all" || CL.range !== "all" ? ` · <button class="link" data-act="cl-clear">Clear</button>` : ""}` : `${rows.length.toLocaleString()} ${rows.length === 1 ? "entry" : "entries"}${rows.length >= 500 ? ", the newest loaded" : ""}`}</span><span class="spacer"></span><span class="cl-keys"><kbd>j</kbd><kbd>k</kbd> move · <kbd>↵</kbd> open · <kbd>/</kbd> search · <kbd>p</kbd><kbd>r</kbd><kbd>f</kbd><kbd>g</kbd> go to · <kbd>⌘K</kbd> jump</span></div>`;
+}
+const CL_DRAW_MAX = 500;
+function clRowHtml(v, cols, r, rows, focus, q, cls = "") {
+  return `<tr tabindex="${focus ? 0 : -1}"${cls ? ` class="${cls}"` : ""} data-href="${esc(r.href || "")}" data-id="${esc(r.id)}" aria-selected="${CL.sel[v.id] === r.id}">${cols.map(c => `<td class="${c.num ? "num " : ""}${c.cls || ""}">${clHl(String(c.f(r, rows)), q)}</td>`).join("")}</tr>`;
+}
+function clBody(t, v, cols, rows, q) {
+  if (!rows.length) {
+    const none = !clAllRows(t).length;
+    return `<tr><td colspan="${cols.length}"><div class="cl-empty">${none ? `<b>Nothing here yet</b>${esc(t.sum || `${v.label} from ${S.project} appear here as programs send them.`)}` : `<b>Nothing matches${q ? ` “${esc(q)}”` : ""}</b>Try fewer words, or <button class="link" data-act="cl-clear">clear the search and filter</button>.`}</div></td></tr>`;
+  }
+  const shown = rows.slice(0, CL_DRAW_MAX), selId = shown.some(r => r.id === CL.sel[v.id]) ? CL.sel[v.id] : shown[0].id;
+  if (v.groupable && CL.group[t.id]) {
+    const groups = new Map(), runs = clRunsById();
+    shown.forEach(r => { const k = runs.get(r.run)?.kind === "request" ? r.run : "none"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+    const keys = [...groups.keys()].sort((a, b) => a === "none" ? 1 : b === "none" ? -1 : Date.parse(runs.get(b).last) - Date.parse(runs.get(a).last));
+    let first = true;
+    return keys.map(k => {
+      const list = groups.get(k), rr = runs.get(k), root = clRoot(k), p = root?.payload || {}, open = !CL.closed.has(t.id + ":" + k);
+      const head = rr ? `${clSt(p.status)}<span class="cl-meth">${esc(p.method || "")}</span>${clPathCell(p.url || runTitle(k))}<span class="cl-loc">${esc(clock(rr.last))}${p.duration_ms != null ? " · " + clMs(p.duration_ms) : ""}</span>` : `<span class="dim">Outside any request: scripts, jobs, the browser</span>`;
+      const h = `<tr class="grp" tabindex="${first ? 0 : -1}" data-grp="${esc(k)}" data-id="grp:${esc(k)}"${rr ? ` data-href="${clHref("requests", k)}"` : ""} aria-expanded="${open}"><td colspan="${cols.length}"><span class="cl-grp"><button class="cl-grp-t" data-act="cl-grp" tabindex="-1" aria-label="${open ? "Fold" : "Unfold"} this request">${clIco("i-right")}</button>${head}<span class="spacer"></span><span class="cl-tag">${list.length}</span></span></td></tr>`;
+      first = false;
+      return h + (open ? list.map(r => clRowHtml(v, cols, r, rows, false, q, "in-grp")).join("") : "");
+    }).join("");
+  }
+  return shown.map(r => clRowHtml(v, cols, r, rows, r.id === selId, q)).join("")
+    + (rows.length > CL_DRAW_MAX ? `<tr><td colspan="${cols.length}"><div class="cl-empty">${(rows.length - CL_DRAW_MAX).toLocaleString()} more. Search or filter to narrow them.</div></td></tr>` : "");
+}
+function clCodeMap() {
+  const rows = clRows("files"), dirs = {};
+  if (!rows.length) return `<div class="cl-wrap"><div class="cl-empty"><b>No files ranked yet</b>Glint indexes the git checkout your events point into; the map appears once something ran there.</div></div>`;
+  rows.forEach(f => { (dirs[f.dir] = dirs[f.dir] || []).push(f); });
+  const keys = Object.keys(dirs).sort((a, b) => dirs[b].reduce((n, f) => n + f.score, 0) - dirs[a].reduce((n, f) => n + f.score, 0));
+  return `<div class="cl-wrap cl-map" role="tree" aria-label="Code map">${keys.map(d => {
+    const open = !CL.closed.has("map:" + d), fails = dirs[d].reduce((n, f) => n + f.fails, 0);
+    return `<button class="cl-mdir" role="treeitem" aria-expanded="${open}" data-act="cl-mapdir" data-d="${esc(d)}">${clIco("i-right")}<span class="mono">${esc(d)}/</span><span class="spacer"></span>${fails ? `<span class="bad">${clIco("i-x")}${fails}</span>` : ""}<span class="cnt">${plural(dirs[d].length, "file")}</span></button>`
+      + (open ? dirs[d].map(f => `<a class="cl-mfile" role="treeitem" href="${f.href}">${mark(f.mark)}<span class="mono">${esc(f.name)}</span><span class="spacer"></span>${f.fails ? `<span class="bad">${clIco("i-x")}${f.fails}</span>` : ""}${f.slow ? `<span class="bad warn">${clIco("k-sql")}${f.slow}</span>` : ""}<span class="cnt">${plural(f.churn, "change")}</span></a>`).join("") : "");
+  }).join("")}</div>`;
+}
+
+/* ---- entry pages ---- */
+const clCrumbs = (t, title) => { const b = CLT[t.back] || t; return `<nav class="cl-crumbs" aria-label="Breadcrumb"><a class="link" href="${clHref(b.id)}" data-clback>${clIco("i-left")}${esc(b.label)}</a><span class="sep" aria-hidden="true">/</span><span class="cl-here">${esc(title)}</span><span class="spacer"></span>`
+  + `<button class="link sib" data-act="cl-sib" data-dir="1" title="Older in this list ([)"><kbd>[</kbd>Older</button><button class="link sib" data-act="cl-sib" data-dir="-1" title="Newer in this list (])">Newer<kbd>]</kbd></button></nav>`; };
+const clFacts = (title, pairs, extra = "") => `<div class="cl-facts"><h4>${title}</h4><dl>${pairs.filter(p => p[1] != null && p[1] !== "").map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>${extra}</div>`;
+const clDot = `<span class="dot" aria-hidden="true">·</span>`;
+const clLoadingPage = t => `${clCrumbs(t, "…")}<div class="cl-wrap" aria-busy="true">${"<div class=\"cl-skel\"></div>".repeat(4)}</div>`;
+/* What a page needs beyond the lists: the event, its run's events, the code index. Fetched once per page. */
+function clPage(type, id) {
+  const key = type + "/" + id;
+  if (CL.page?.key === key) return CL.page;
+  const pg = CL.page = { key, type, id, e: undefined, evs: undefined, graph: undefined, err: null };
+  const done = () => { if (CL.page === pg) { CL.pageVer = (CL.pageVer || 0) + 1; render(); } };
+  const runEvents = run => api(`/v1/events?run=${clEnc(run)}&limit=2000`).then(r => { pg.evs = r.events; r.events.forEach(x => S.byId.has(x.id) || S.byId.set(x.id, x)); }).catch(() => { pg.evs = []; });
+  if (type === "files") {
+    api(`/v1/graph?project=${clEnc(S.project)}&file=${clEnc(id)}`).then(g => { pg.graph = g; }).catch(err => { pg.graph = { error: err.message }; }).finally(done);
+    if (!CL.d.fragileFull) { CL.d.fragileFull = true; clLoad(["fragile"]); }
+    return pg;
+  }
+  if (type === "runs" || type === "requests" || type === "agents") {
+    pg.e = null; runEvents(id).then(() => { if (type === "requests" || clRunsById().get(id)?.kind === "request") { if (!S.replay.has(id)) loadReplay(id, S.project); } }).finally(done);
+    return pg;
+  }
+  api(`/v1/events/${clEnc(id)}`).then(e => { pg.e = e; S.byId.set(e.id, e); return Promise.all([e.run ? runEvents(e.run) : null, e.kind === "core.exception" ? api(`/v1/graph/failure?id=${clEnc(e.id)}&wait_ms=1500`).then(g => { pg.graph = g; }).catch(() => { pg.graph = null; }) : null]); })
+    .catch(err => { pg.err = err.message; }).finally(done);
+  return pg;
+}
+function clDetail(t, id) {
+  const type = t.id === "problems" ? "exceptions" : t.id;
+  if (type === "pauses") return clPausePage(t, id);
+  if (type === "files") return clFilePage(t, id);
+  const pg = clPage(type, id);
+  if (pg.err) return `${clCrumbs(t, "Not found")}<div class="cl-empty"><b>This entry is gone</b>${esc(pg.err)}. Old events go when the store is cleaned up (Settings, Stored events).</div>`;
+  if (type === "runs" || type === "requests" || type === "agents") {
+    if (pg.evs === undefined) return clLoadingPage(t);
+    const rr = clRunsById().get(id), root = (pg.evs || []).find(e => isRequest(e) && e.kind === "core.measure") || (pg.evs || []).find(isRequest);
+    return root && type !== "agents" ? clReqPage(t, id, root, pg.evs) : clRunPage(t, id, rr, pg.evs);
+  }
+  if (pg.e === undefined) return clLoadingPage(t);
+  return pg.e.kind === "core.exception" ? clExcPage(t, pg.e, pg) : clEventPage(t, pg.e, pg);
+}
+const clWhere = e => { const o = e.origin || {}, k = langMark(o.lang, o.runtime, o.sdk); return [
+  ["Language", o.lang ? `${mark(k)}${esc([o.lang, o.runtime].filter(Boolean).join(" "))}` : ""], ["SDK", o.sdk ? `<span class="mono">${esc(o.sdk)}</span>` : ""], ["Host", o.host ? esc(o.host) : ""],
+  ["Branch", o.branch ? `<span class="mono">${esc(o.branch)}</span>` : ""], ["Run", e.run ? `<a class="link" href="${clHref(clRunsById().get(e.run)?.kind === "request" ? "requests" : "runs", e.run)}">${esc(clip(runTitle(e.run), 32))}</a>` : ""]]; };
+const clDiffBlock = run => S.diff?.run === run ? `<div class="run-diff" role="region" aria-label="Compared with the last passing run">${diffHtml(S.diff)}</div>` : "";
+function clTrail(evs, upto) {
+  const i = evs.findIndex(x => x.id === upto.id), before = (i >= 0 ? evs.slice(0, i + 1) : evs).filter(x => x.kind !== "core.update").slice(-8), t0 = startOf(before[0] || upto);
+  return before.length > 1 ? `<ol class="cl-trail">${before.map(x => { const s = summary(x), last = x.id === upto.id;
+    return `<li${last ? ' class="last"' : ""}>${clNode(last ? "i-x" : clKindIcon(x), last ? "lv-error" : clLv(x))}<span class="what">${esc(clip([s.tag, s.lead, s.body].filter(Boolean).join(" "), 200))}</span><span class="when">+${Math.max(0, Math.round(startOf(x) - t0))} ms</span></li>`; }).join("")}</ol>` : "";
+}
+function clReqTable(evs) {
+  const root = evs.find(e => isRequest(e) && e.kind === "core.measure") || evs.find(isRequest); if (!root) return "";
+  const p = root.payload;
+  return `<table class="cl-kvt"><tr><th>method, path</th><td>${esc(p.method)} ${esc(clPathOf(p.url))}</td></tr>${p.status != null ? `<tr><th>status</th><td>${clSt(p.status)}${p.duration_ms != null ? " after " + clMs(p.duration_ms) : ""}</td></tr>` : ""}${Object.entries(p.request?.headers || {}).filter(([k]) => /content-type|user-agent|accept$/i.test(k)).map(([k, v]) => `<tr><th>${esc(k)}</th><td${/redacted/.test(v) ? ' class="red"' : ""}>${esc(v)}</td></tr>`).join("")}${p.request?.body ? `<tr><th>body</th><td>${esc(clip(p.request.body, 600))}</td></tr>` : ""}</table>`;
+}
+function clExcPage(t, e, pg) {
+  const p = e.payload || {}, evs = pg.evs || [], frames = p.frames || [], app = frames.find(f => !f.vendor && f.vars && Object.keys(f.vars).length);
+  const sig = x => [x.payload?.class, x.origin?.file, x.origin?.line].join("|"), occ = (CL.d.exc || []).filter(x => sig(x) === sig(e)).sort((a, b) => clTs(b) - clTs(a));
+  const prob = (S.problems || []).concat(S.expectedProblems || []).find(x => x.last_id === e.id || (x.kind === "core.exception" && x.file === e.origin?.file && x.line === e.origin?.line && clTitleSplit(x.title)[0] === p.class));
+  const isReq = clRunsById().get(e.run)?.kind === "request" || evs.some(isRequest), lines = pg.graph?.lines || [];
+  const handled = e.meta?.handled || e.meta?.expected;
+  const meta = [handled ? `<span class="cl-pill">${e.meta?.expected ? "expected in tests" : "handled"}</span>` : `<span class="cl-pill fail">${clIco("i-x")}failed</span>`,
+    prob ? `<span>${plural(prob.count, "time")} in ${plural(prob.runs, "run")}</span>${clDot}<span>first ${esc(rel(prob.first))}, last ${esc(rel(prob.last))}</span>` : `<span>${esc(clock(e.ts))}, ${esc(rel(e.ts))}</span>`].join("");
+  return `${clCrumbs(t, shortClass(p.class) || "Exception")}
+  <div class="cl-dhead"><div class="t"><h1 class="cl-title">${esc(p.class || "Exception")}</h1><p class="cl-msg">${esc(clip(p.message || "", 600))}</p><div class="cl-meta">${meta}</div></div>
+    <div class="cl-acts"><button class="btn primary" data-act="copyexc" data-id="${esc(e.id)}">${clIco("i-copy")}Copy for agent <kbd>a</kbd></button></div></div>
+  <div class="cl-grid"><div>
+    <section class="cl-blk"><h3>Stack trace <span class="m">${frames.length ? `${plural(frames.length, "frame")}, ${frames.filter(f => !f.vendor).length} in your code` : ""}</span></h3><div class="cl-pane">${pane(e)}</div></section>
+    ${app ? `<section class="cl-blk"><h3>Values in the failing frame <span class="m">${esc(app.fn || "")}</span></h3>${tree(app.vars)}</section>` : ""}
+    ${lines.length ? `<section class="cl-blk"><h3>Who passed the bad value</h3><div class="cl-caller">${clIco("i-jump")}<div>${lines.map(l => esc(l)).join("<br>")}<span class="m">From the code index</span></div></div></section>` : ""}
+    ${evs.length > 1 ? `<section class="cl-blk"><h3>What ran before it <span class="m">same run</span></h3>${clTrail(evs, e)}</section>` : ""}
+    ${isReq ? `<section class="cl-blk"><h3>Request<span class="spacer"></span><button class="link" data-act="replay" data-run="${esc(e.run)}">${clIco("i-play")}Replay</button><a class="link" href="${clHref("requests", e.run)}">Open request${clIco("i-right")}</a></h3>${clReqTable(evs)}</section>` : ""}
+    ${occ.length > 1 ? `<section class="cl-blk"><h3>Occurrences <span class="m">${occ.length} loaded</span></h3><div class="cl-wrap"><table class="cl-tbl"><colgroup><col style="width:92px"><col style="width:100px"><col></colgroup><tbody>${occ.slice(0, 20).map(o => `<tr tabindex="-1" data-href="${clHref("exceptions", o.id)}" data-id="${esc(o.id)}"${o.id === e.id ? ' aria-selected="true"' : ""}><td class="time">${esc(clock(o.ts))}</td><td class="dim">${esc(rel(o.ts))}</td><td>${esc(runTitle(o.run))}</td></tr>`).join("")}</tbody></table></div></section>` : ""}
+    ${clDiffBlock(e.run)}
+  </div><aside class="cl-rail">${clFacts("Where", clWhere(e))}<div class="cl-facts"><h4>Next</h4>
+    <button class="cl-lnk" data-act="cl-diff" data-clrun="${esc(e.run)}">${clIco("i-compare")}Compare with last good run<span class="spacer"></span>${clIco("i-right")}</button>
+    ${testable(e) ? `<button class="cl-lnk" data-act="copytest" data-id="${esc(e.id)}">${clIco("i-flask")}Write a test for it<span class="spacer"></span>${clIco("i-copy")}</button>` : ""}
+    ${isAbs(e.origin?.file) ? `<button class="cl-lnk" data-act="open" data-id="${esc(e.id)}">${clIco("i-open")}Open in ${esc(EDITORS[S.editor] || "editor")}<span class="spacer"></span></button>` : ""}</div></aside></div>`;
+}
+function clEventPage(t, e, pg) {
+  const s = summary(e), d = ms(e), title = clip([s.lead, s.body].filter(Boolean).join(" ") || KIND_NAME[e.kind] || e.kind, 300);
+  const isReq = clRunsById().get(e.run)?.kind === "request";
+  return `${clCrumbs(t, KIND_NAME[e.kind] || e.kind)}
+  <div class="cl-dhead"><div class="t"><h1 class="cl-title small">${e.kind.startsWith("sql.") ? `<span class="cl-path cl-sql">${clSql(title)}</span>` : esc(title)}</h1>
+    <div class="cl-meta"><span>${esc(clock(e.ts))}, ${esc(rel(e.ts))}</span>${d != null ? `${clDot}<span>${clMs(d)}</span>` : ""}${clLoc(e) ? `${clDot}<span class="cl-loc">${esc(clLoc(e))}</span>` : ""}${s.tag ? `${clDot}<span class="cl-tag">${esc(s.tag)}</span>` : ""}</div></div>
+    <div class="cl-acts">${isAbs(e.origin?.file) ? `<button class="btn" data-act="open" data-id="${esc(e.id)}">${clIco("i-open")}Open in editor</button>` : ""}<button class="btn" data-act="cl-copy-json" data-id="${esc(e.id)}">${clIco("i-copy")}Copy as JSON</button></div></div>
+  <div class="cl-grid"><div>
+    <section class="cl-blk"><h3>${esc(KIND_NAME[e.kind] || e.kind)}</h3><div class="cl-pane">${pane(e)}</div></section>
+    ${isReq ? `<section class="cl-blk"><h3>Ran in<span class="spacer"></span><a class="link" href="${clHref("requests", e.run)}">Open request${clIco("i-right")}</a></h3>${clReqTable(pg.evs || [])}</section>` : ""}
+  </div><aside class="cl-rail">${clFacts("Where", clWhere(e))}</aside></div>`;
+}
+function clTabs(name, tabs) {
+  const cur = CL.tab?.[name] && tabs.some(x => x[0] === CL.tab[name]) ? CL.tab[name] : tabs[0][0];
+  return `<div class="cl-tabs" role="tablist" aria-label="${esc(name)}">${tabs.map(([k, l, n, bad]) => `<button class="cl-tab" role="tab" id="cltab-${k}" aria-controls="clpane-${k}" data-cltab="${k}" data-tabs="${esc(name)}" aria-selected="${k === cur}" tabindex="${k === cur ? 0 : -1}">${l}${n != null ? ` <span class="n${bad ? " bad" : ""}">${n}</span>` : ""}</button>`).join("")}</div>`
+    + tabs.map(([k, , , , html]) => `<div role="tabpanel" id="clpane-${k}" aria-labelledby="cltab-${k}" tabindex="0"${k === cur ? "" : " hidden"}>${html}</div>`).join("");
+}
+const clEvTable = (evs, empty) => evs.length ? `<div class="cl-wrap"><table class="cl-tbl"><colgroup><col style="width:48px"><col style="width:92px"><col><col style="width:110px" class="opt"></colgroup><tbody>${evs.map(x => { const s = summary(x), d = ms(x);
+  return `<tr tabindex="-1" data-href="${clHref(x.kind === "core.exception" ? "exceptions" : "events", x.id)}" data-id="${esc(x.id)}"><td class="lead">${clNode(clKindIcon(x), clLv(x))}</td><td class="time">${esc(clock(x.ts))}</td><td>${x.kind.startsWith("sql.") ? `<span class="cl-path cl-sql">${clSql(clip(x.payload?.sql, 300))}</span>` : esc(clip([s.tag, s.lead, s.body].filter(Boolean).join(" "), 300))}</td><td class="num opt">${d != null ? clDur(d, d, d >= 100) : `<span class="cl-loc">${esc(clLoc(x))}</span>`}</td></tr>`; }).join("")}</tbody></table></div>` : `<div class="cl-empty"><b>${empty[0]}</b>${empty[1]}</div>`;
+function clReqPage(t, run, root, evs) {
+  const p = root.payload || {}, req = p.request || {}, rr = clRunsById().get(run);
+  const exc = evs.filter(x => x.kind === "core.exception" && !x.meta?.handled), sql = evs.filter(x => x.kind.startsWith("sql.")), logs = evs.filter(x => x.kind === "core.log");
+  const failed = (p.status >= 500) || exc.length || rr?.errors;
+  let body = req.body; try { body = body && JSON.parse(body); } catch {}
+  const t0 = startOf(root) || Date.parse(evs[0]?.ts), span = Math.max(1, p.duration_ms || (Date.parse(evs.at(-1)?.ts) - t0) || 1);
+  const timed = evs.filter(x => ms(x) != null || x.kind === "core.exception").slice(0, 80);
+  const wf = `<div class="cl-wf">${timed.map(x => { const s = summary(x), d = ms(x) || 0, l = Math.max(0, Math.min(100, (startOf(x) - t0) / span * 100));
+    return `<div class="cl-wf-row${x.kind.startsWith("sql.") ? " sql" : x.kind === "core.exception" ? " err" : ""}"><span class="nm">${x.kind.startsWith("sql.") ? `<span class="mono">${esc(clip(x.payload?.sql, 90))}</span>` : esc(clip([s.tag, s.lead, s.body].filter(Boolean).join(" "), 90))}</span><span class="track"><i style="--l:${l.toFixed(1)}%;--w:${Math.min(100 - l, d / span * 100).toFixed(1)}%"></i></span><span class="ms">${d ? clMs(d) : ""}</span></div>`; }).join("")}</div>`;
+  const kv = o => Object.keys(o || {}).length ? `<table class="cl-kvt">${Object.entries(o).map(([k, v]) => `<tr><th>${esc(k)}</th><td${/redacted/.test(String(v)) ? ' class="red"' : ""}>${esc(typeof v === "string" ? v : JSON.stringify(v))}</td></tr>`).join("")}</table>` : `<p class="cl-note">Not recorded.</p>`;
+  const tabs = [
+    ["req", "Request", null, false, `<div class="cl-two"><section class="cl-blk"><h3>Headers</h3>${kv(req.headers)}</section><section class="cl-blk"><h3>Payload</h3>${body == null || body === "" ? `<p class="cl-note">No body.${p.url?.includes("?") ? " Query:" : ""}</p>${p.url?.includes("?") ? tree(Object.fromEntries(new URL(p.url, location.href).searchParams)) : ""}` : typeof body === "object" ? tree(body) : `<div class="code pre-wrap">${esc(body)}</div>`}
+      <h3>Route</h3>${kv({ url: p.url, name: p.name, run })}</section></div><div class="cl-pane">${reqBox(root)}</div>`],
+    ["res", "Response", null, false, `<section class="cl-blk"><h3>Response <span class="m">${esc(p.status ?? "")} · ${clMs(p.duration_ms)}</span></h3>${kv({ status: p.status, duration: clMs(p.duration_ms), memory: p.memory_bytes ? (p.memory_bytes / 1048576).toFixed(1) + " MiB" : undefined, queries: p.queries, "time in SQL": p.sql_ms != null ? clMs(p.sql_ms) : undefined })}<p class="cl-note">Glint records the request, not the response body.</p></section>`],
+    ["sql", "Queries", sql.length, false, `<section class="cl-blk">${clEvTable(sql, ["No queries in this request", "SQL the request ran appears here."])}</section>`],
+    ["logs", "Logs", logs.length, logs.some(x => levelOf(x) >= 4), `<section class="cl-blk">${clEvTable(logs, ["No logs in this request", "Logs written while it ran appear here."])}</section>`],
+    ["time", "Timeline", null, false, `<section class="cl-blk"><h3>Timeline <span class="m">${clMs(span)}</span></h3>${timed.length ? wf : `<p class="cl-note">Nothing timed in this request.</p>`}</section>`],
+  ];
+  const lang = rr ? runMark(rr) : "";
+  return `${clCrumbs(CLT.requests, `${p.method || ""} ${clPathOf(p.url)}`)}
+  <div class="cl-dhead"><div class="t"><h1 class="cl-title">${clSt(p.status)}<span class="cl-meth">${esc(p.method || "")}</span><span class="cl-path">${esc(clPathOf(p.url))}</span></h1>
+    <div class="cl-meta"><span>${esc(clock(root.ts))}, ${esc(rel(root.ts))}</span>${p.duration_ms != null ? `${clDot}<span>${clMs(p.duration_ms)}</span>` : ""}${p.memory_bytes ? `${clDot}<span>${(p.memory_bytes / 1048576).toFixed(1)} MiB</span>` : ""}${root.origin?.runtime ? `${clDot}<span>${mark(lang)}${esc(root.origin.runtime)}</span>` : ""}</div></div>
+    <div class="cl-acts">${failed ? `<button class="btn primary" data-act="cl-diff" data-clrun="${esc(run)}">${clIco("i-compare")}Compare with last good</button>` : ""}<button class="btn" data-act="curl" data-run="${esc(run)}">${clIco("i-copy")}Copy as curl</button><button class="btn" data-act="replay" data-run="${esc(run)}">${clIco("i-play")}Replay</button></div></div>
+  ${exc[0] ? `<div class="cl-need inline" role="note">${clIco("i-x")}<span class="t"><b>${esc(shortClass(exc[0].payload?.class))}</b> <span class="m">${esc(clip(exc[0].payload?.message, 200))}${clLoc(exc[0]) ? " · " + esc(clLoc(exc[0])) : ""}</span></span><a class="btn" href="${clHref("exceptions", exc[0].id)}">Open exception</a></div>` : ""}
+  ${clDiffBlock(run)}
+  ${clTabs("Request details", tabs)}`;
+}
+function clRunPage(t, run, rr, evs) {
+  const title = runTitle(run), errs = evs.filter(x => isFail(x)).length || rr?.errors || 0;
+  const dur = rr ? Math.max(0, Date.parse(rr.last) - Date.parse(rr.first)) : evs.length ? Date.parse(evs.at(-1).ts) - Date.parse(evs[0].ts) : 0;
+  const sibs = clRows("runs").filter(x => x.title === title).length;
+  const list = evs.filter(x => x.kind !== "core.update" && x.kind !== "agent.tool_result").slice(-400);
+  return `${clCrumbs(t, title)}
+  <div class="cl-dhead"><div class="t"><h1 class="cl-title">${mark(runMark(rr || { run }))}<span class="cl-path">${esc(title)}</span></h1>
+    <div class="cl-meta">${errs ? `<span class="cl-pill fail">${clIco("i-x")}${plural(errs, "failure")}</span>` : `<span class="cl-pill ok">${clIco("i-check")}done</span>`}<span>${evs[0] ? esc(clock(evs[0].ts)) + ", " + esc(rel(evs[0].ts)) : ""}</span>${clDot}<span>${clMs(dur)}</span>${clDot}<span>${plural(evs.length, "event")}</span>${sibs > 1 ? `${clDot}<span>${sibs} runs of this</span>` : ""}</div></div>
+    <div class="cl-acts">${errs ? `<button class="btn primary" data-act="cl-diff" data-clrun="${esc(run)}">${clIco("i-compare")}Compare with last good</button>` : ""}</div></div>
+  ${clDiffBlock(run)}
+  <section class="cl-blk" style="margin-top:var(--sp-5)">${clEvTable(list, ["No events", "This run sent nothing Glint keeps."])}</section>`;
+}
+function clPausePage(t, id) {
+  const wait = S.pauses.find(p => p.id === id), pg = clPage("pauses", id), e = pg.e;
+  if (!wait && e === undefined) return clLoadingPage(t);
+  if (!wait && !e) return `${clCrumbs(t, "Not found")}<div class="cl-empty"><b>This pause is gone</b>${esc(pg.err || "")}</div>`;
+  const run = wait?.run || e?.run, reason = wait?.reason || e?.payload?.reason || "", rest = Object.fromEntries(Object.entries(e?.payload || {}).filter(([k]) => k !== "reason"));
+  return `${clCrumbs(t, runTitle(run))}
+  <div class="cl-dhead"><div class="t"><h1 class="cl-title">${mark(runMark(S.runInfo.get(run) || { run }))}<span class="cl-path">${esc(runTitle(run))}</span></h1>${reason ? `<p class="cl-msg">${esc(reason)}</p>` : ""}
+    <div class="cl-meta">${wait ? `<span class="cl-pill warn">${clIco("i-pause")}waiting for you, ${esc(rel(wait.since))}</span>` : `<span class="cl-pill">${clIco("i-check")}${e?.resolved ? (e.resolved.action === "stop" ? "stopped" : "continued") : "no longer waiting"}</span>`}</div></div></div>
+  <div class="cl-grid"><div>
+    ${wait ? `<section class="cl-blk"><div class="cl-ans"><label for="clPval">Continue with</label><div class="cl-ans-row"><input id="clPval" data-pid="${esc(id)}" placeholder='optional, e.g. {"discount": 0.1}' autocomplete="off" spellcheck="false" aria-describedby="clPvalH"><button class="btn primary" data-act="cl-continue" data-id="${esc(id)}">${clIco("i-play")}Continue <kbd>↵</kbd></button><span class="spacer"></span><button class="btn danger" data-act="cl-stop" data-id="${esc(id)}">Stop the program…</button></div><p id="clPvalH">The program gets this value back from <code>glint.pause()</code> and goes on. Stop ends it; Glint asks first.</p></div></section>` : ""}
+    <section class="cl-blk"><h3>What it sent</h3>${Object.keys(rest).length ? tree(rest) : `<p class="cl-note">Nothing besides the question.</p>`}</section>
+    ${e ? `<section class="cl-blk"><h3>Where it waits</h3>${srcSlot(e, null) || `<p class="cl-note">${esc(clLoc(e) || "Unknown")}</p>`}</section>` : ""}
+  </div><aside class="cl-rail">${clFacts("Where", e ? clWhere(e) : [["Run", esc(run)]])}</aside></div>`;
+}
+function clFilePage(t, path) {
+  const f = clRows("files").find(x => x.path === path), pg = clPage("files", path), g = pg.graph;
+  const name = path.split("/").pop(), dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+  const probs = (S.problems || []).filter(p => p.file && (p.file === path || p.file.endsWith("/" + path)));
+  const slow = (CL.d.sql || []).filter(q => q.origin?.file && (q.origin.file.endsWith("/" + path)) && (q.payload?.duration_ms || 0) >= 100).slice(0, 20);
+  const files = new Set(clRows("files").map(x => x.path));
+  const node = (dir, p) => files.has(p) ? `<a class="cl-in" href="${clHref("files", p)}">${clIco(dir)}<code>${esc(p)}</code>${clIco("i-right")}</a>` : `${clIco(dir)}<code>${esc(p)}</code>`;
+  const list = (items, empty) => items.length ? `<ul class="cl-links">${items.slice(0, 40).map(x => `<li>${x}</li>`).join("")}</ul>` : `<p class="cl-note">${empty}</p>`;
+  const gf = g?.file;
+  return `${clCrumbs(t, name)}
+  <div class="cl-dhead"><div class="t"><h1 class="cl-title">${mark(fileMark(path))}<span class="cl-path">${esc(name)}</span></h1>${dir ? `<p class="cl-msg cl-loc">${esc(dir)}/</p>` : ""}
+    <div class="cl-meta">${f?.fails ? `<span class="cl-pill fail">${clIco("i-x")}${plural(f.fails, "failure")}</span>${f.last ? `<span>last ${esc(rel(f.last))}</span>` : ""}` : `<span class="cl-pill">no recent failures</span>`}${f?.slow ? `<span class="cl-pill warn">${f.slow} slow quer${f.slow === 1 ? "y" : "ies"}</span>` : ""}</div></div>
+    <div class="cl-acts"><button class="btn primary" data-act="cl-open-file" data-file="${esc(path)}">${clIco("i-open")}Open in editor <kbd>o</kbd></button></div></div>
+  <div class="cl-grid"><div>
+    <section class="cl-blk"><h3>Problems here <span class="m">${probs.length}</span></h3>${probs.length ? `<div class="cl-wrap"><table class="cl-tbl"><colgroup><col style="width:48px"><col><col style="width:88px"><col style="width:104px"></colgroup><tbody>${probs.map(p => { const [c, m] = clTitleSplit(p.title);
+      return `<tr tabindex="-1" data-href="${clProbHref(p)}" data-id="${esc(p.signature)}"><td class="lead">${clNode("k-exc", p.handled ? "" : "lv-error")}</td><td class="two-line"><span class="l1">${esc(c)}</span><span class="l2">${esc(m)}</span></td><td class="num dim">${plural(p.count, "time")}</td><td class="num dim">${esc(rel(p.last))}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="cl-note">Nothing failed in this file in the last 7 days.</p>`}</section>
+    ${slow.length ? `<section class="cl-blk"><h3>Slow queries from here <span class="m">${slow.length}</span></h3>${clEvTable(slow, ["", ""])}</section>` : ""}
+    <section class="cl-blk"><h3>Call graph <span class="m">from the code index</span></h3>${g === undefined ? `<p class="cl-note">Reading the code index…</p>` : g?.error || !gf ? `<p class="cl-note">${esc(g?.error || g?.note || "This file is not in the code index.")}</p>` : `<div class="cl-two">
+      <div><h4 class="cl-sub">Used by <span class="m">${gf.imported_by?.length || 0}</span></h4>${list((gf.imported_by || []).map(p => node("i-left", p)), "Nothing in this project imports it.")}</div>
+      <div><h4 class="cl-sub">Uses <span class="m">${gf.imports?.length || 0}</span></h4>${list((gf.imports || []).map(p => node("i-right", p)), "It imports nothing indexed.")}</div></div>
+      ${(gf.functions || []).length ? `<h4 class="cl-sub" style="margin-top:var(--sp-5)">Functions <span class="m">${gf.functions.length}</span></h4>${list(gf.functions.map(fn => `${clIco(fn.failures ? "i-x" : "k-step")}<code>${esc(fn.name)}</code><span>line ${fn.line}${fn.callers?.length ? ` · ${plural(fn.callers.length, "caller")}` : ""}${fn.failures ? ` · ${plural(fn.failures, "failure")}` : ""}</span>`), "")}` : ""}`}</section>
+  </div><aside class="cl-rail">${clFacts("Why it ranks here", f ? [["Failures", f.fails], ["Slow queries", f.slow], ["Changes, 90 days", f.churn], ["Callers", f.fanin], ["Rank", `${clRows("files").slice().sort((a, b) => b.score - a.score).indexOf(f) + 1} of ${clRows("files").length}`]] : [["Rank", "not ranked"]], f?.s?.reasons?.length ? `<ul class="cl-links" style="margin-bottom:var(--sp-3)">${f.s.reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : "")}</aside></div>`;
+}
+
+/* ---- navigation, switching layouts ---- */
+function clGo(type, id = "", push = true) {
+  if (S.cl.type !== type || S.cl.id !== id) CL.moreNeed = false;
+  S.cl = { type, id: id || "" }; S.page = null;
+  writeHash(push); draw();
+}
+/* The place in one layout that answers to the place in the other. */
+function clFromAnswer() {
+  if (S.view === "code") return { type: "files", id: "" };
+  if (S.view === "agents") return { type: "agents", id: "" };
+  if (S.view === "runs" && S.run) return { type: S.runInfo.get(S.run)?.kind === "request" ? "requests" : "runs", id: S.run };
+  return { type: S.view === "runs" ? "runs" : "problems", id: "" };
+}
+function clToAnswer() {
+  const { type, id } = S.cl;
+  if (type === "files") { S.view = "code"; return; }
+  if (type === "agents") { S.view = "agents"; if (id) S.view = "agents"; return; }
+  if (["runs", "requests"].includes(type) && id) { S.view = "runs"; if (S.run !== id) goRun(id); return; }
+  if (["problems", "pauses"].includes(type)) { S.view = "problems"; return; }
+  S.view = "runs";
+  const e = id && (S.byId.get(id) || CL.page?.e); if (e?.run && e.run !== S.run) goRun(e.run);
+}
+/* `save`: write the setting (the menu and ⌘K do; Settings already did). `quiet`: glintd said which
+   layout this user picked, no toast. Settings stays open when it changed the layout there. */
+function clSetLayout(v, save = true, quiet = false) {
+  v = v === "classic" ? "classic" : "answer";
+  if (save) api("/v1/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ "ui.layout": v }) }).then(r => { if (setInfo) { setInfo = r; if (!$("settings").hidden) drawSettings(); } }).catch(err => toast(`Could not save the layout: ${err.message}`, true));
+  store.set("layout", v);
+  if (v === S.layout) return;
+  if (v === "classic") S.cl = clFromAnswer(); else clToAnswer();
+  S.layout = v; CL.key = ""; enteredKey = "";
+  writeHash(!quiet); draw();
+  if (!quiet) toast(v === "classic" ? "Classic. Switch back from ⋯ or ⌘K" : "Answer first. Switch back from ⋯ or ⌘K");
+}
+/* Answer first's sections in Classic, and Classic's places in Answer first (for addresses). */
+function clFromSection(section, arg) {
+  if (section === "code") { if (arg === "map") CL.fview = "map"; return { type: "files", id: "" }; }
+  if (section === "agents") return { type: "agents", id: "" };
+  if (section === "runs") return arg ? { type: S.runInfo.get(arg)?.kind === "request" ? "requests" : "runs", id: arg } : { type: "runs", id: "" };
+  return { type: "problems", id: "" };
+}
+function clSectionOf(type, id) {
+  if (type === "files") return { section: "code", arg: "" };
+  if (type === "agents") return { section: "agents", arg: "" };
+  if (type === "problems" || type === "pauses") return { section: "problems", arg: "" };
+  return { section: "runs", arg: ["runs", "requests"].includes(type) ? id : "" };
+}
+function clShow(f) {
+  if (!f) return;
+  ackFail(f); S.seen = f; S.seenAt = Date.now(); S.seenHow = "shown";
+  const type = f.kind === "core.exception" ? "exceptions" : "events";
+  if (canon(f.project) !== S.project) { S.cl = { type, id: f.id, keep: true }; return goProject(canon(f.project), null, true); }
+  clGo(type, f.id);
+}
+function clStep(dir) {
+  const { type, id } = S.cl; if (!id) return;
+  const t = clType(type), back = CLT[t.back] || t, list = clRowsFor(back).rows;
+  const i = list.findIndex(r => r.id === id || (r.href || "").endsWith("/" + clEnc(id))), n = list[i + dir];
+  if (i < 0 || !n) return toast(dir > 0 ? "This is the oldest in the list" : "This is the newest in the list");
+  CL.sel[clView(back).id] = n.id; location.hash = n.href;
+}
+/* Answer first's address for a Classic one and back: the layout decides which frame shows it. */
+function clParse(project, arg) {
+  const [type, ...rest] = String(arg || "").split("/");
+  return { project, classic: CLT[type] || CL_PAGES[type] ? type : "problems", id: rest.length ? safeDecode(rest.join("/")) : "" };
+}
+
+/* ---- events: clicks, keys, inputs ---- */
+document.addEventListener("click", ev => {
+  if (!$("classic") || $("classic").hidden) return;
+  const tr = ev.target.closest("#classic tr[data-href]");
+  const b = ev.target.closest("#classic [data-act]");
+  if (b && !b.closest("tr") || b?.dataset.act === "cl-grp") {
+    const act = b.dataset.act, t = clType(S.cl.type), v = clView(t);
+    if (act === "cl-sort") { const cur = clRowsFor(t).so, k = b.dataset.k; CL.sort[v.id] = { k, dir: cur.k === k && cur.dir === "descending" ? "ascending" : "descending" }; return draw(); }
+    if (act === "cl-clear") { CL.q[t.id] = ""; CL.filter[t.id] = "all"; CL.filter[v.id] = "all"; CL.range = "all"; if (t.id === "runs") CL.filter.runs = "all"; draw(); return $("clQ")?.focus(); }
+    if (act === "cl-group") { CL.group[t.id] = !CL.group[t.id]; return draw(); }
+    if (act === "cl-follow") { CL.follow = !CL.follow; CL.frozen = CL.follow ? {} : { [v.id]: clAllRows(t) }; return draw(); }
+    if (act === "cl-fview") { CL.fview = b.dataset.v; return draw(); }
+    if (act === "cl-mapdir") { const k = "map:" + b.dataset.d; CL.closed.has(k) ? CL.closed.delete(k) : CL.closed.add(k); draw(); return document.querySelector(`#classic [data-act="cl-mapdir"][data-d="${CSS.escape(b.dataset.d)}"]`)?.focus(); }
+    if (act === "cl-grp") { ev.stopPropagation(); const row = b.closest("tr"), k = t.id + ":" + row.dataset.grp; CL.closed.has(k) ? CL.closed.delete(k) : CL.closed.add(k); draw(); return $("clBody")?.querySelector(`tr[data-grp="${CSS.escape(row.dataset.grp)}"]`)?.focus(); }
+    if (act === "cl-more") { CL.moreNeed = !CL.moreNeed; return draw(); }
+    if (act === "cl-show") return clShow(S.fails.find(f => f.id === b.dataset.id));
+    if (act === "cl-sib") return clStep(+b.dataset.dir);
+    if (act === "cl-diff") return S.diff?.run === b.dataset.clrun ? (S.diff = null, render()) : openDiff(b.dataset.clrun);
+    if (act === "cl-continue") return answer(b.dataset.id, "continue", $("clPval")?.value || "");
+    if (act === "cl-stop") return answer(b.dataset.id, "stop");
+    if (act === "cl-copy-json") { const e = S.byId.get(b.dataset.id) || CL.page?.e; if (e) { copy(JSON.stringify(e, null, 2)); toast("Copied as JSON"); } return; }
+    if (act === "cl-open-file") return api(`/v1/open?project=${clEnc(S.project)}&file=${clEnc(b.dataset.file)}`, { method: "POST" }).then(r => toast(`Opened in ${EDITORS[r.editor] || r.editor}`)).catch(err => toast(`Could not open: ${err.message}`));
+    if (act === "docs" && b.classList.contains("cl-nav")) return; // the window's handler opens it
+    return;
+  }
+  const tab = ev.target.closest("#classic [data-cltab]");
+  if (tab) { (CL.tab ||= {})[tab.dataset.tabs] = tab.dataset.cltab; tab.parentElement.querySelectorAll("[data-cltab]").forEach(x => { const on = x === tab; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; $("clpane-" + x.dataset.cltab).hidden = !on; }); return; }
+  const filt = ev.target.closest("#classic [data-clfilter], #classic [data-clfilter2]");
+  if (filt) {
+    const t = clType(S.cl.type);
+    if (filt.dataset.clfilter2 != null) { CL.filter[clView(t).id] = filt.dataset.clfilter2; return draw(); }
+    CL.filter[t.id] = filt.dataset.clfilter; CL.frozen = {};
+    if (t.id === "runs" || t.kindOf) return clGo(CL_KIND_T[filt.dataset.clfilter] || "runs", "", false);
+    return draw();
+  }
+  if (tr && !ev.target.closest("a, button, input")) {
+    if (ev.metaKey || ev.ctrlKey) return void window.open(tr.dataset.href, "_blank");
+    const t = clType(S.cl.type); if (!S.cl.id) CL.sel[clView(t).id] = tr.dataset.id;
+    location.hash = tr.dataset.href;
+  }
+});
+document.addEventListener("auxclick", ev => { const tr = ev.target.closest("#classic tr[data-href]"); if (tr && ev.button === 1) window.open(tr.dataset.href, "_blank"); });
+document.addEventListener("input", ev => { if (ev.target.id === "clQ") { CL.q[clType(S.cl.type).id] = ev.target.value; draw(); } });
+document.addEventListener("change", ev => { if (ev.target.id === "clRange") { CL.range = ev.target.value; draw(); } });
+/* Classic's keys run first and keep the window's meaning: j/k move, ↵ opens, / searches, p r f g
+   go to Problems, Runs, Files and Agents, e shows the failure, c answers a pause, [ ] step, esc goes
+   back. Keys it does not take (a , ? ⌘K) fall through to the window's handler. */
+addEventListener("keydown", e => {
+  if (!classicOn() || $("confirm").open || $("palette").classList.contains("open") || document.querySelector(".menu.open") || e.metaKey || e.ctrlKey || e.altKey) return;
+  const el = document.activeElement, typing = el && ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
+  const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+  if (el?.id === "clPval" && e.key === "Enter") { stop(); return answer(el.dataset.pid, "continue", el.value); }
+  if (e.key === "Escape") {
+    if (typing) { stop(); return el.blur(); }
+    const back = document.querySelector("#classic [data-clback]"); if (back) { stop(); location.hash = back.getAttribute("href"); }
+    return;
+  }
+  if (typing) return;
+  if (e.key === "/") { stop(); const q = $("clQ"); return q ? (q.focus(), q.select()) : openPalette(); }
+  const go = { p: "problems", r: "runs", f: "files", g: "agents" }[e.key];
+  if (go) { stop(); return clGo(go); }
+  if (e.key === "e") { stop(); const f = unseenFail(); return f ? clShow(f) : toast("Nothing failed that you have not seen"); }
+  if (e.key === "c") { stop(); const p = S.pauses[0]; return p ? (location.hash = clHref("pauses", p.id, canon(p.project))) : toast("Nothing is waiting for you"); }
+  if (e.key === "[" || e.key === "]") { stop(); return clStep(e.key === "[" ? 1 : -1); }
+  if (e.key === "o" && S.cl.type === "files" && S.cl.id) { stop(); return document.querySelector('#classic [data-act="cl-open-file"]')?.click(); }
+  const tab = el?.closest?.("#classic [data-cltab]");
+  if (tab) {
+    const tabs = [...tab.parentElement.querySelectorAll("[data-cltab]")], i = tabs.indexOf(tab);
+    const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (n != null) { stop(); const x = tabs[(n + tabs.length) % tabs.length]; x.click(); x.focus(); }
+    return;
+  }
+  const map = el?.closest?.("#classic .cl-map");
+  const rows = map ? [...map.querySelectorAll("[role=treeitem]")] : [...document.querySelectorAll("#classic tbody tr[data-href], #classic tbody tr.grp")];
+  if (!rows.length) return;
+  const i = rows.indexOf(el.closest?.("tr, [role=treeitem]")), d = { j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 }[e.key];
+  if (d) { stop(); const n = rows[i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + d))]; n.tabIndex = 0; n.focus(); return n.scrollIntoView({ block: "nearest" }); }
+  if (e.key === "Home" || e.key === "End") { stop(); return rows[e.key === "Home" ? 0 : rows.length - 1].focus(); }
+  const cur = rows[i];
+  if (cur?.matches("tr.grp, [aria-expanded]") && (e.key === "ArrowLeft" && cur.getAttribute("aria-expanded") === "true" || e.key === "ArrowRight" && cur.getAttribute("aria-expanded") === "false")) { stop(); return (cur.querySelector("[data-act=cl-grp]") || cur).click(); }
+  if (e.key === "Enter" && cur?.dataset.href) { stop(); return cur.click(); }
+}, true);
+setInterval(() => { if (classicOn() && !document.hidden && !S.cl.id) { CL.key = ""; draw(); } }, 30000); // "2 min ago" stays true
+
 /* ---------------- design gallery (/gallery) ----------------
    Every component in every state, drawn by the same renderers and the same stylesheet as the
    window. Forced states (hover, focus-visible, active) come from copies of the stylesheet's own
@@ -5024,16 +6110,40 @@ function gallery() {
         { name: "region_of", line: 61, end_line: 66, kind: "function", failures: 0, tested: true, failing_callers: 1, callers: [{ name: "fee_for", file: "app/services/pricing.py", line: 42, at: 45, failures: 3 }], callees: [] }] })}</div>`, "gal-wide")}</div>`);
 
   /* key hints */
+  /* Classic: the same renderers the layout uses, fed sample rows. */
+  const clReq = (ago, status, method, path, queries, dur, out = "ok") => ({ id: "c" + ago, ts: Date.now() - ago * 1000, status, method, path, queries, dur, outcome: out, href: "#" });
+  const reqRows = [clReq(28, 500, "POST", "/wp-json/acme-loyalty/v1/redeem", 2, 408, "failed"), clReq(64, 200, "GET", "/checkout/?step=2", 31, 214), clReq(90, 404, "GET", "/favicon.ico", 0, 12), clReq(140, 200, "GET", "/product/oak-desk-lamp/", 41, 1320)];
+  const clTable = (v, rows, lead) => { const cols = (lead ? [{ k: "_lead", label: "Kind", w: "48px", nosort: 1, cls: "lead", f: lead }] : []).concat(v.cols);
+    return `<div class="cl-wrap" style="width:100%"><table class="cl-tbl"><colgroup>${cols.map(c => `<col${c.w ? ` style="width:${c.w}"` : ""}>`).join("")}</colgroup><thead><tr>${cols.map((c, i) => c.nosort ? `<th class="lead"><span class="vh">${c.label}</span></th>` : `<th class="${c.num ? "num" : ""}"${i === (lead ? 1 : 0) ? ' aria-sort="descending"' : ""}><button tabindex="-1">${c.label}${clIco("i-down")}</button></th>`).join("")}</tr></thead><tbody>${rows.map((r, i) => clRowHtml(v, cols, r, rows, false, "", i === 1 ? "is-hover" : "")).join("")}</tbody></table></div>`; };
+  const runRows = [{ id: "r1", ts: Date.now() - 28e3, title: "POST /redeem", mark: "wordpress", kind: "request", outcome: "failed", events: 14, dur: 408, href: "#" }, { id: "r2", ts: Date.now() - 52e3, title: "wp import-products", mark: "php", kind: "script", outcome: "waiting", events: 420, dur: 9200, href: "#" }, { id: "r3", ts: Date.now() - 3e5, title: "vite build", mark: "vite", kind: "script", outcome: "ok", events: 5, dur: 3120, href: "#" }];
+  const navItem = (icon, label, n, bad, cur, warn) => `<a class="cl-nav" href="#g-classic"${cur ? ' aria-current="page"' : ""} tabindex="-1">${clIco(icon)}<span class="lbl">${label}</span>${bad ? `<span class="bad${warn ? " warn" : ""}">${clIco(warn ? "i-pause" : "i-x")}${bad}</span>` : ""}<span class="cnt">${n}</span></a>`;
+  const galFail = { id: "gf", run: "req-8f21c", project: "shop-api", kind: "core.exception", ts: ago, payload: { class: "TypeError", message: "number_format(): Argument #1 ($num) must be of type float, string given" }, origin: { file: "/srv/shop/src/Points.php", line: 88 } };
+  const classic = sec("classic", "Classic layout", "The optional layout (Settings → Window): a sidebar of entry types, a table per type, a page per entry. Same tokens, nodes, pills and panes; table text rests at --ink-2.",
+    `<div class="gal-grid">
+      ${cell("sidebar: counts, red failures, amber pauses", `<nav class="cl-side" style="position:static;height:auto;width:var(--side-w);border:1px solid var(--line);border-radius:var(--r-lg)"><div class="cl-g"><p class="cl-cap">Needs you</p>${navItem("i-issue", "Problems", 12, 3, true)}${navItem("i-pause", "Pauses", 2, 1, false, true)}</div><div class="cl-g"><p class="cl-cap">Activity</p>${navItem("i-run", "Runs", 240, 4)}${navItem("k-exc", "Exceptions", 31, 5)}${navItem("k-sql", "Queries", 1204)}</div></nav>`)}
+      ${cell("needs line: failure, pause, glintd down", `<div class="cl-needs" style="width:100%">${clNeedLine({ t: "fail", e: galFail }, `<button class="link" tabindex="-1">1 more needs you</button>`)}${clNeedLine({ t: "pause", e: { id: "gp", run: "req-8f21c", project: "shop-api", since: ago, reason: "Price is negative for SKU 77. Continue with 0?" } })}<div class="cl-need down">${clIco("i-pause")}<span class="t"><b>Not recording.</b> <b class="verb">glintd stopped answering</b> <span class="m">2 min ago</span></span><button class="btn" tabindex="-1">Start glintd</button></div></div>`, "wide")}
+    </div>
+    <div class="gal-grid" style="margin-top:var(--sp-6)">
+      ${cell("toolbar: search, filter pills (neutral and failure counts), By request, time range", `<div class="cl-tool" style="width:100%"><label class="cl-search">${clIco("i-search")}<input placeholder="Search path, method, status…" tabindex="-1"><kbd>/</kbd></label><span class="seg"><button class="vbtn" aria-pressed="true" tabindex="-1">All <span class="c">240</span></button><button class="vbtn" aria-pressed="false" tabindex="-1">New <span class="n">3</span></button><button class="vbtn" aria-pressed="false" tabindex="-1">Handled <span class="c">1</span></button></span><button class="vbtn" aria-pressed="true" tabindex="-1">${clIco("i-run")}By request</button><button class="btn cl-follow" aria-pressed="true" tabindex="-1"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg>Following</button></div>`, "wide")}
+      ${cell("one-kind table (Requests): no lead glyph, status, method in small caps, mono path, duration bar; second row hovered", clTable(CLT.requests, reqRows), "wide")}
+      ${cell("mixed table (Runs): the kind's node leads, ringed by its level; language marks", clTable(CLT.runs, runRows, r => { const [i, lv] = CLT.runs.lead(r); return clNode(i, lv); }), "wide")}
+    </div>
+    <div class="gal-grid" style="margin-top:var(--sp-6)">
+      ${cell("entry page: crumbs with Older/Newer, head, pills, one primary action", `<div style="width:100%">${clCrumbs(CLT.exceptions, "TypeError")}<div class="cl-dhead"><div class="t"><h3 class="cl-title">TypeError</h3><p class="cl-msg">number_format(): Argument #1 ($num) must be of type float, string given</p><div class="cl-meta"><span class="cl-pill fail">${clIco("i-x")}failed</span><span>5 times in 5 runs</span><span class="dot">·</span><span>first 2 h ago, last 28 s ago</span><span class="cl-pill warn">ongoing</span><span class="cl-pill ok">${clIco("i-check")}done</span></div></div><div class="cl-acts"><button class="btn primary" tabindex="-1">${clIco("i-copy")}Copy for agent <kbd>a</kbd></button></div></div></div>`, "wide")}
+      ${cell("tabs, key-value table, waterfall", `<div style="width:100%">${clTabs("Sample", [["g1", "Request", null, false, `<table class="cl-kvt"><tr><th>content-type</th><td>application/json</td></tr><tr><th>cookie</th><td class="red">[redacted]</td></tr></table>`], ["g2", "Queries", 14, false, ""], ["g3", "Logs", 2, true, ""]])}<div class="cl-wf" style="margin-top:var(--sp-3)"><div class="cl-wf-row"><span class="nm">wp-load.php</span><span class="track"><i style="--l:0%;--w:30%"></i></span><span class="ms">118 ms</span></div><div class="cl-wf-row sql"><span class="nm"><span class="mono">SELECT … wp_usermeta</span></span><span class="track"><i style="--l:54%;--w:2%"></i></span><span class="ms">0.4 ms</span></div><div class="cl-wf-row err"><span class="nm">TypeError</span><span class="track"><i style="--l:57%;--w:1%"></i></span><span class="ms">1 ms</span></div></div></div>`)}
+      ${cell("facts rail, links, answer card", `<div style="width:100%">${clFacts("Where", [["Language", `${mark("php")}php 8.3`], ["Run", `<a class="link" href="#g-classic" tabindex="-1">POST /redeem</a>`]], `<button class="cl-lnk" tabindex="-1">${clIco("i-compare")}Compare with last good run<span class="spacer"></span>${clIco("i-right")}</button>`)}<div class="cl-ans"><label>Continue with</label><div class="cl-ans-row"><input placeholder="optional" tabindex="-1"><button class="btn primary" tabindex="-1">${clIco("i-play")}Continue <kbd>↵</kbd></button><span class="spacer"></span><button class="btn danger" tabindex="-1">Stop the program…</button></div></div></div>`)}
+      ${cell("code map: folders with totals", `<div class="cl-wrap cl-map" style="width:100%"><button class="cl-mdir" aria-expanded="true" tabindex="-1">${clIco("i-right")}<span class="mono">src/</span><span class="spacer"></span><span class="bad">${clIco("i-x")}5</span><span class="cnt">2 files</span></button><a class="cl-mfile" href="#g-classic" tabindex="-1">${mark("php")}<span class="mono">Points.php</span><span class="spacer"></span><span class="bad">${clIco("i-x")}5</span><span class="cnt">7 changes</span></a><a class="cl-mfile" href="#g-classic" tabindex="-1">${mark("php")}<span class="mono">Tiers.php</span><span class="spacer"></span><span class="bad warn">${clIco("k-sql")}2</span><span class="cnt">2 changes</span></a></div>`)}
+    </div>`);
   const keys = sec("keys", "Key hints", "A strip of its own at the foot of wide windows.",
     `<div class="gal-static"><footer class="keys" aria-label="Keyboard shortcuts sample" style="position:static;display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:var(--r-lg)"><span><kbd>⌘K</kbd>jump</span><span><kbd>/</kbd>search</span><span><kbd>j</kbd><kbd>k</kbd>move</span><span><kbd>o</kbd>open in editor</span><span><kbd>m</kbd>mute</span></footer></div>`);
 
   const root = document.createElement("div");
   root.className = "wrap gal"; root.id = "gallery";
-  const nav = ["tokens", "buttons", "inputs", "pills", "navigation", "status", "rows", "panes", "menus", "cards", "fragile", "keys"];
+  const nav = ["tokens", "buttons", "inputs", "pills", "navigation", "status", "rows", "panes", "menus", "cards", "fragile", "classic", "keys"];
   root.innerHTML = `<header class="gal-head"><span class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg>Glint</span><h1>Design gallery</h1><span class="spacer"></span>
     <span role="group" aria-label="Theme" style="display:flex;gap:var(--sp-1)">${["system", "light", "dark"].map(t => `<button class="link" data-theme-pick="${t}" aria-pressed="false">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</span><a class="link" href="/">Back to Glint</a></header>
     <main><nav aria-label="Sections" style="display:flex;flex-wrap:wrap;gap:var(--sp-1);margin:0 0 var(--sp-6)">${nav.map(s => `<a class="link" href="#g-${s}">${s[0].toUpperCase() + s.slice(1)}</a>`).join("")}</nav>
-    ${tokens}${buttons}${inputs}${pills}${navigation}${status}${rows}${panes}${menus}${cards}${fragile}${keys}</main>`;
+    ${tokens}${buttons}${inputs}${pills}${navigation}${status}${rows}${panes}${menus}${cards}${fragile}${classic}${keys}</main>`;
   document.body.prepend(root);
   // forced row states: the row (and its entry, for the quick actions) carries the class
   root.querySelectorAll("ol[data-state]").forEach(ol => { const c = ol.dataset.state, li = ol.querySelector(".entry"), r = li?.querySelector(":scope > .r"); if (!c || !li) return;
@@ -5051,6 +6161,8 @@ function gallery() {
 /* The address decides where the window opens: a project's section, a run, or a page. */
 function bootRoute() {
   const r = parseRoute(curHash());
+  if (r?.project && S.layout === "classic") S.cl = r.classic ? { type: r.classic, id: r.id } : clFromSection(r.section, r.arg);
+  if (r?.classic) Object.assign(r, clSectionOf(r.classic, r.id));
   if (r?.page) { S.page = r.page; S.pageArg = r.arg; }
   else if (r?.project) {
     S.project = r.project; if (r.section) S.view = r.section;
@@ -5063,7 +6175,7 @@ function bootRoute() {
 if (location.pathname === "/gallery") gallery(); else { $("main").append($("docs")); bootRoute(); loadAll().then(() => { S.wantRun = null; render(); }).then(connect); }
 // Which editors glintd found. The editor itself is decided per project (loadDefaults); Settings or
 // ⌘K → "Open files in …" overrides it, the same in every window.
-api("/v1/settings").then(r => { S.editors = r.editors || []; S.editor = S.editor || r.settings.editor || S.editors[0] || "vscode"; })
+api("/v1/settings").then(r => { S.editors = r.editors || []; S.editor = S.editor || r.settings.editor || S.editors[0] || "vscode"; const lay = r.settings["ui.layout"]; if (lay && lay !== S.layout) clSetLayout(lay, false, true); })
   .catch(() => api("/v1/editors").then(r => { S.editors = r.editors || []; S.editor = S.editors[0] || "vscode"; }).catch(() => { S.editor = "vscode"; }));
 </script>
 </body>

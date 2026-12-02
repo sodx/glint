@@ -264,6 +264,9 @@ names, `--tr-caps` 0.07em for uppercase labels. Titles widen Mona Sans slightly
 - **Controls.** Heights `--ctl-xs` 20 (pills, tags), `--ctl-sm` 28 (inline and secondary
   buttons), `--ctl-md` 32 (buttons, fields, header controls), `--ctl-lg` 36 (search, menu items,
   tabs), `--row-h` 36 (a timeline row). Icons are 16 px (`--icon`) and 12 px in nodes (`--icon-sm`).
+- **Classic.** The optional Classic layout spans the window: `--side-w` (236) sidebar, the page
+  in the rest, a `--rail-w` (280) facts rail on entry pages that drops under the page below
+  1100 px. `--head-h` (56) is the header's height, for sticky offsets.
 - **Narrow.** At 560 px and below the time column hides (the duration stays as a number), file:line
   and "read by" show on hover, focus or an open row, and secondary words in the status line drop.
   Key hints show only from 900 px.
@@ -384,6 +387,22 @@ Every interactive component has one set of states. Where a state does not apply 
   inside); cards never nest.
 - **Marks.** Where code is shown (stack frames, snippet headers, problem rows, the Code tree and call graph, diff and search paths), a file is named by the neutral file glyph `i-file` from the stroke set (12 px, faint). Language, framework and runtime brand marks (`svg.ti`, from `ui/tech_icons.py`) are used only where a run or process is named: the run head, the docs and first-run tabs. They are filled, muted, 14 px in a 16 px box, never in a status colour.
 - **Help.** `.help` (`helpNote()`): a 28 px `?` that opens a card. Use it for the one-time explanation of a view or group; a line that changes a decision stays on screen.
+- **Classic layout.** An optional frame (`ui.layout = "classic"`, `docs/design/classic-view.md`);
+  every class starts with `cl-`. `.cl-side` (`--side-w`, groups `.cl-g` with caps `.cl-cap`, items
+  `.cl-nav` with a neutral `.cnt` and a red `.bad` failure count, amber `.bad.warn` for pauses; a
+  sideways strip below 860 px), the needs line `.cl-need` (`.pause`, `.down`, one per page, "N more
+  need you" folds the rest), the list (`.cl-head`, `.cl-tool` with `.cl-search`, `.seg` filter pills
+  whose count is `.c` neutral or `.n` red when every row it counts failed, `.cl-wrap` > `.cl-tbl`
+  with sticky sortable headers and `aria-sort`, group rows `tr.grp`, `.cl-foot`), and the entry
+  page (`.cl-crumbs` with Older/Newer, `.cl-dhead` > `.cl-title`, `.cl-msg`, `.cl-meta`, `.cl-acts`
+  with one primary, `.cl-grid` of main and `.cl-rail` (`--rail-w`) of `.cl-facts`, `.cl-blk`
+  sections, `.cl-tabs`, `.cl-kvt`, `.cl-wf` waterfall, `.cl-trail`, `.cl-caller`, `.cl-ans` for a
+  pause). Cells: `.cl-st` (status, `--amber-ink` for 4xx), `.cl-meth` (small caps), `.cl-path`
+  (mono), `.cl-loc`, `.cl-lvl`, `.cl-dur` (number and a `--bar-w` bar), `.cl-pill`, `.cl-tag`.
+  Table text rests at `--ink-2` and goes back to `--text` under the pointer, in focus or selected;
+  amber text on a wash or on `--code` uses `--amber-ink`. Row glyphs (a `.node` in `.cl-lead`) only
+  in lists that mix kinds (Problems, Runs, Browser pages); language marks where a run or process is
+  named. Mono only for code, paths, SQL and values. The panes inside a page are the window's own.
 - **Key hints.** `.keys`: a translucent strip at the foot of wide windows.
 - **Empty and loading.** `.empty` says what is missing and offers the way out; `.empty.loading`
   and `#setLoading` lead with the spinner.

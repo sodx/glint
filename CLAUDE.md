@@ -17,6 +17,11 @@ serves the UI. The UI (`ui/index.html`, single file, no build step; design syste
 section bar (Problems, Runs, Code, Agents; Settings and Docs open in the same frame, named at its
 end) with a hash route per place (`#/project/<p>/<section>`, `#/settings`, `#/docs/<id>`).
 Next: M1 in `docs/ROADMAP.md`.
+An optional Classic layout (`ui.layout` = `classic` in `/v1/settings`; switch in ⋯, ⌘K, Settings)
+draws the same window as a sidebar of entry types, a table per type and a page per entry
+(`#/project/<p>/classic/<type>[/<id>]`; `cl*` functions and `cl-` classes in `ui/index.html`,
+design in `docs/design/classic-view.md`). It counts and filters what it loaded on the client;
+Answer first stays the default and draws as before.
 
 M1 in progress: the `glint` CLI
 (`send`, `pipe`) is done, as are SDKs for JS/TS, Python and PHP with the conformance suite
