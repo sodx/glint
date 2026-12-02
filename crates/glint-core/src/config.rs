@@ -41,7 +41,19 @@ pub struct Settings {
     /// nothing else, so whoever reaches it can write events but not read them.
     pub remote_addr: String,
     pub db: String,
+    /// The window's layout: `answer` (Answer first, the default) or `classic` (a sidebar of entry
+    /// types, a table per type, a page per entry). Stored here so the app window and a browser tab
+    /// agree; glintd runs per OS account, so it is per user.
+    #[serde(rename = "ui.layout", default = "default_layout")]
+    pub ui_layout: String,
 }
+
+fn default_layout() -> String {
+    "answer".into()
+}
+
+/// The layouts the window knows (`ui.layout`).
+pub const LAYOUTS: &[&str] = &["answer", "classic"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -61,6 +73,7 @@ impl Default for Settings {
             otlp_addr: "127.0.0.1:4318".into(),
             remote_addr: "off".into(),
             db: "~/.glint/glint.db".into(),
+            ui_layout: default_layout(),
         }
     }
 }
@@ -82,6 +95,7 @@ pub const KEYS: &[(&str, &str, bool)] = &[
     ("otlp_addr", "GLINT_OTLP_ADDR", true),
     ("remote_addr", "GLINT_REMOTE_ADDR", true),
     ("db", "GLINT_DB", true),
+    ("ui.layout", "GLINT_UI_LAYOUT", false),
 ];
 
 const MB: u64 = 1024 * 1024;
@@ -264,6 +278,13 @@ impl Settings {
             "otlp_addr" => self.otlp_addr = v.trim().to_owned(),
             "remote_addr" => self.remote_addr = v.trim().to_owned(),
             "db" => self.db = v.trim().to_owned(),
+            // An unknown layout keeps the current one, as a bad number keeps its value.
+            "ui.layout" => {
+                let v = v.trim().to_ascii_lowercase();
+                if LAYOUTS.contains(&v.as_str()) {
+                    self.ui_layout = v;
+                }
+            }
             _ => {}
         }
     }
@@ -330,9 +351,12 @@ impl Settings {
              # Containers on Linux and other machines: events in, nothing out. Use the Docker\n\
              # bridge address (172.17.0.1:23600) rather than 0.0.0.0.             GLINT_REMOTE_ADDR\n\
              remote_addr = \"{}\"\n\
-             db = \"{}\"         # GLINT_DB\n",
+             db = \"{}\"         # GLINT_DB\n\
+             \n\
+             # The window's layout: answer (Answer first) or classic (tables per type).   GLINT_UI_LAYOUT\n\
+             ui.layout = \"{}\"\n",
             self.keep_days, self.max_events, self.max_db_bytes, self.editor, self.agent_context, self.stop_guard, self.system_crashes, self.redact,
-            toml_list(&self.redact_keys), toml_list(&self.redact_patterns), toml_list(&self.redact_allow), self.addr, self.otlp_addr, self.remote_addr, self.db
+            toml_list(&self.redact_keys), toml_list(&self.redact_patterns), toml_list(&self.redact_allow), self.addr, self.otlp_addr, self.remote_addr, self.db, self.ui_layout
         )
     }
 
@@ -362,6 +386,7 @@ mod tests {
             redact_keys: vec!["ssn".into(), "x-pin".into()],
             redact_patterns: vec![r"card (?P<s>\d{4})".into(), r#"it's "#.into(), r"a#b\\".into()],
             redact_allow: vec!["csrf_token".into()],
+            ui_layout: "classic".into(),
             ..Settings::default()
         };
         s.validate().unwrap();
@@ -393,6 +418,23 @@ mod tests {
         s.validate().unwrap();
         s.max_db_bytes = 123 * MB;
         assert_eq!(parse(&s.to_file()).get("max_db_bytes").map(String::as_str), Some("128974848"));
+    }
+
+    #[test]
+    fn layout_is_answer_unless_set_to_a_known_one() {
+        let mut s = Settings::default();
+        assert_eq!(s.ui_layout, "answer");
+        s.set("ui.layout", " Classic ");
+        assert_eq!(s.ui_layout, "classic");
+        s.set("ui.layout", "sideways");
+        assert_eq!(s.ui_layout, "classic");
+        assert_eq!(serde_json::to_value(&s).unwrap()["ui.layout"], "classic");
+        let old: Settings = serde_json::from_value(serde_json::json!({
+            "keep_days": 7, "max_events": 0, "max_db_bytes": 0, "editor": "", "agent_context": true, "stop_guard": true,
+            "redact": true, "redact_keys": [], "redact_patterns": [], "redact_allow": [], "addr": "", "otlp_addr": "", "remote_addr": "", "db": ""
+        }))
+        .unwrap();
+        assert_eq!(old.ui_layout, "answer");
     }
 
     #[test]
