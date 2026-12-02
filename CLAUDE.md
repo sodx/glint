@@ -58,9 +58,15 @@ from `app/icons/make.py`. The CLI lives in `Contents/Resources/bin` because `gli
 collide on case-insensitive file systems.
 
 Chrome extension in `extension/` (MV3, loaded unpacked, fixed ID from the manifest `key`; ADR 0009):
-per-site switch in the popup, content script adds `/v1/browser.js` with `data-transport="event"`,
-events go page → service worker → glintd (guard: `extension_origins`, POST /v1/events only), a
-declarativeNetRequest session rule per tab sets `traceparent` on the site's fetch/XHR calls.
+per-site switch in the popup; the browser script runs in the page's world at document_start
+(`main.js` + `glint.js`, a copy of `sdks/browser/glint.js` a test keeps equal; ADR 0010), events go
+page → `content.js` → service worker → glintd (guard: `extension_origins`, POST /v1/events only), a
+declarativeNetRequest session rule per tab sets `traceparent` on the site's fetch/XHR calls. It also
+sends console.log/info/debug and every request (per-site switch, on by default; 100 per 5 s cap). Users get it from `~/.glint/extension`, copied when
+missing or older by `glint install`, `glint sync-sdk` (Glint.app at every start; the app also
+copies `Contents/Resources/extension` itself when its quarantined CLI cannot run) and
+`glint extension` (`crates/glint-cli/src/extension.rs`, files embedded like the SDKs); Settings →
+Browser pages shows it (`GET /v1/extension`, `POST /v1/extension/reveal`).
 
 Agent activity log (`glint-core::agents`): every MCP tool call and hook action is recorded in the
 store next to events (same retention); `GET /v1/agents/stats`, `glint stats`, the Agents section (g)
