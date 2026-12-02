@@ -51,7 +51,7 @@
     }
   };
   const traceparent = () => `00-${trace}-${hex(8)}-01`;
-  const SDK = "glint-browser/0.3.2";
+  const SDK = "glint-browser/0.4.0";
   const realFetch = window.fetch ? window.fetch.bind(window) : null;
   // Before console.warn is wrapped below, so Glint's own warning is not sent as an event.
   const realWarn = console.warn.bind(console);

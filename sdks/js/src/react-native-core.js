@@ -19,7 +19,7 @@
 
 import { encode } from "./encode.js";
 
-const SDK = "glint-react-native/0.3.2";
+const SDK = "glint-react-native/0.4.0";
 const MAIN_PORT = 23600;
 const LAN_PORT = 23601;
 const EMULATOR_HOSTS = ["10.0.2.2", "10.0.3.2"];
