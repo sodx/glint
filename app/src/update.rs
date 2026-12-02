@@ -273,12 +273,64 @@ pub fn sync_tools() {
     if new_cli.is_file() {
         let _ = Command::new(&new_cli).arg("sync-sdk").stdin(Stdio::null()).stdout(Stdio::null()).status();
     }
+    // The CLI copies the Chrome extension too, but macOS kills it while the bundle still carries
+    // the quarantine flag (a copy in /Applications we could not clear): then copy it from here.
+    let _ = sync_extension(&bundle.join("Contents/Resources/extension"), &home.join(".glint/extension"));
 
     let running = crate::get("/v1/info").and_then(|i| i["version"].as_str().map(str::to_owned));
     if let Some(have) = running.filter(|h| older(h, VERSION)) {
         eprintln!("glint: glintd {have} is older than this app ({VERSION}); restarting it");
         restart_daemon(&home);
     }
+}
+
+fn manifest_version(dir: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join("manifest.json")).ok()?;
+    serde_json::from_str::<serde_json::Value>(&text).ok()?["version"].as_str().map(str::to_owned)
+}
+
+/// The Chrome extension's copy for "Load unpacked": made when missing, replaced when older, through
+/// a new folder and a rename so the path Chrome loads never changes. A newer one is left alone.
+pub(crate) fn sync_extension(from: &Path, to: &Path) -> std::io::Result<bool> {
+    let Some(want) = manifest_version(from) else { return Ok(false) };
+    if manifest_version(to).is_some_and(|have| !older(&have, &want)) {
+        return Ok(false);
+    }
+    let parent = to.parent().ok_or_else(|| std::io::Error::other("no parent folder"))?;
+    std::fs::create_dir_all(parent)?;
+    let new = parent.join(format!(".extension.app-new-{}", std::process::id()));
+    let old = parent.join(format!(".extension.app-old-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&new);
+    fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for e in std::fs::read_dir(from)? {
+            let e = e?;
+            let dest = to.join(e.file_name());
+            if e.file_type()?.is_dir() {
+                copy_dir(&e.path(), &dest)?;
+            } else {
+                std::fs::write(&dest, std::fs::read(e.path())?)?;
+            }
+        }
+        Ok(())
+    }
+    if let Err(e) = copy_dir(from, &new) {
+        let _ = std::fs::remove_dir_all(&new);
+        return Err(e);
+    }
+    let aside = to.exists() && std::fs::rename(to, &old).is_ok();
+    if let Err(e) = std::fs::rename(&new, to) {
+        if aside {
+            let _ = std::fs::rename(&old, to);
+        }
+        let _ = std::fs::remove_dir_all(&new);
+        return Err(e);
+    }
+    if aside {
+        let _ = std::fs::remove_dir_all(&old);
+    }
+    eprintln!("glint: Chrome extension {want} copied to {}", to.display());
+    Ok(true)
 }
 
 fn restart_daemon(home: &Path) {
@@ -309,6 +361,30 @@ fn restart_daemon(home: &Path) {
 
 #[cfg(test)]
 mod tests {
+    /// The app's own copy of the Chrome extension: made when missing, replaced when older, a newer
+    /// one (a developer's) kept, and nothing left beside it.
+    #[test]
+    fn extension_copy_follows_the_bundle() {
+        let root = std::env::temp_dir().join(format!("glint-app-ext-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let from = root.join("Glint.app/Contents/Resources/extension");
+        std::fs::create_dir_all(from.join("icons")).unwrap();
+        std::fs::write(from.join("manifest.json"), r#"{"version": "0.4.1"}"#).unwrap();
+        std::fs::write(from.join("icons/16.png"), b"png").unwrap();
+        let to = root.join("home/.glint/extension");
+        assert!(super::sync_extension(&from, &to).unwrap());
+        assert_eq!(std::fs::read(to.join("icons/16.png")).unwrap(), b"png");
+        assert!(!super::sync_extension(&from, &to).unwrap());
+        std::fs::write(to.join("manifest.json"), r#"{"version": "0.3.2"}"#).unwrap();
+        std::fs::write(to.join("stale.js"), "").unwrap();
+        assert!(super::sync_extension(&from, &to).unwrap());
+        assert!(!to.join("stale.js").exists());
+        std::fs::write(to.join("manifest.json"), r#"{"version": "9.0.0"}"#).unwrap();
+        assert!(!super::sync_extension(&from, &to).unwrap());
+        assert_eq!(std::fs::read_dir(root.join("home/.glint")).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     use super::older;
 
     #[test]
