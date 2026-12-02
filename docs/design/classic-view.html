@@ -1,0 +1,1679 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glint Classic view</title>
+<meta name="description" content="Design mockup: an optional Classic (log-tracker) view for Glint's window, next to Answer first. Fake data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,300..800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>
+/* Same theme rule as ui/index.html: ?theme=light|dark, else the pinned choice, else the system. */
+(() => {
+  const root = document.documentElement, dark = matchMedia("(prefers-color-scheme: dark)");
+  const set = () => { const q = new URLSearchParams(location.search).get("theme"), pin = root.dataset.pin; root.dataset.theme = q === "light" || q === "dark" ? q : pin === "light" || pin === "dark" ? pin : dark.matches ? "dark" : "light"; };
+  set(); dark.addEventListener("change", set); window.glintTheme = set;
+})();
+</script>
+<style>
+/* ===================== Glint design tokens (copied from ui/index.html) ===================== */
+:root {
+  --sans: "Mona Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --fs-1: 11px; --fs-2: 12px; --fs-3: 13px; --fs-4: 13px; --fs-5: 14px; --fs-6: 16px; --fs-7: 22px;
+  --lh-tight: 1.25; --lh-snug: 1.4; --lh-ui: 1.5; --lh-code: 1.65;
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-brand: 750;
+  --tr-display: -0.02em; --tr-tight: -0.01em; --tr-none: 0; --tr-caps: .07em;
+  --sp-0: 2px; --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
+  --sp-8: 32px; --sp-10: 40px; --sp-12: 48px; --sp-16: 64px; --sp-24: 96px;
+  --ctl-xs: 20px; --ctl-sm: 28px; --ctl-md: 32px; --ctl-lg: 36px; --row-h: 36px;
+  --node: 22px; --icon: 16px; --icon-sm: 12px; --icon-mark: 14px;
+  --col: calc(var(--sp-3) + var(--node) + var(--sp-3));
+  --r-sm: 4px; --r-md: 8px; --r-lg: 12px; --r-full: 999px;
+  --d-press: 80ms; --d-fast: 140ms; --d-base: 220ms; --d-slow: 320ms; --d-flash: 1000ms; --d-pulse: 1600ms; --d-fade: 2400ms; --d-delay: 60ms;
+  --ease-out: cubic-bezier(.16, 1, .3, 1); --ease-std: cubic-bezier(.2, 0, 0, 1); --ease-io: cubic-bezier(.45, 0, .55, 1);
+  --press: scale(.97);
+  /* Classic view only: proposed new tokens (would join the token block if this ships) */
+  --side-w: 236px;       /* the entry-type sidebar */
+  --rail-w: 280px;       /* facts rail on a detail page */
+  --head-h: 56px;        /* the window header, as in ui/index.html */
+  --ribbon-h: calc(var(--ctl-xs) + 2 * var(--sp-2) + 1px);  /* mockup ribbon, not part of the product */
+  --bar-w: 48px;         /* duration bar in a table cell */
+  /* Classic only: table text at rest, a step softer than --text so a full table reads quieter;
+     the row under the pointer, in focus or selected goes back to --text. Contrast stays above 10:1. */
+  --ink-2: color-mix(in oklch, var(--text) 68%, var(--muted));
+  /* Classic only: amber as text on its own wash or on --code read 4.3:1 in light; a step toward ink
+     brings it to 5:1 and leaves dark theme (where amber is already light) almost unchanged */
+  --amber-ink: color-mix(in oklch, var(--amber) 82%, var(--text));
+}
+:root, :root[data-theme="light"] {
+  --bg: oklch(98.7% .003 265); --surface: oklch(100% 0 0); --hover: oklch(96.2% .005 265); --code: oklch(97.4% .004 265);
+  --line: oklch(92% .006 265); --line-strong: oklch(86.5% .008 265);
+  --text: oklch(21% .012 265); --muted: oklch(47% .014 265); --faint: oklch(54% .012 265);
+  --red: oklch(54% .2 25); --red-soft: oklch(96% .028 25);
+  --amber: oklch(56% .13 65); --amber-soft: oklch(96.5% .035 75);
+  --green: oklch(52% .13 155); --green-soft: oklch(96.5% .035 155);
+  --spark: oklch(91% .2 122); --accent: oklch(52% .15 128); --accent-soft: oklch(95% .07 122);
+  --num: oklch(50% .15 245); --str: oklch(50% .11 60); --kw: oklch(50% .17 300);
+  --live: var(--accent); --ink-hover: oklch(34% .014 265);
+  --e-1: 0 1px 2px oklch(20% .02 265 / .07);
+  --e-2: 0 1px 2px oklch(20% .02 265 / .05), 0 8px 24px oklch(20% .02 265 / .10);
+  --e-3: 0 2px 4px oklch(20% .02 265 / .05), 0 24px 56px oklch(20% .02 265 / .16);
+  --glow-spark: none;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: oklch(16.5% .009 265); --surface: oklch(20% .01 265); --hover: oklch(22.5% .011 265); --code: oklch(18.5% .01 265);
+  --line: oklch(26.5% .011 265); --line-strong: oklch(32.5% .013 265);
+  --text: oklch(95.5% .005 265); --muted: oklch(73% .013 265); --faint: oklch(62% .013 265);
+  --red: oklch(69% .19 25); --red-soft: oklch(25% .055 25);
+  --amber: oklch(81% .14 75); --amber-soft: oklch(26% .045 75);
+  --green: oklch(77% .14 155); --green-soft: oklch(25% .04 155);
+  --spark: oklch(90% .2 122); --accent: oklch(88% .19 122); --accent-soft: oklch(27% .06 122);
+  --num: oklch(79% .11 235); --str: oklch(84% .09 80); --kw: oklch(77% .13 300);
+  --live: var(--spark); --ink-hover: oklch(85% .006 265);
+  --e-1: 0 1px 2px oklch(0% 0 0 / .4);
+  --e-2: inset 0 1px 0 oklch(100% 0 0 / .04), 0 1px 2px oklch(0% 0 0 / .35), 0 12px 32px oklch(0% 0 0 / .5);
+  --e-3: inset 0 1px 0 oklch(100% 0 0 / .05), 0 2px 6px oklch(0% 0 0 / .4), 0 28px 64px oklch(0% 0 0 / .6);
+  --glow-spark: drop-shadow(0 0 3px oklch(90% .2 122 / .6));
+  color-scheme: dark;
+}
+:root {
+  --red-line: color-mix(in oklch, var(--red) 45%, transparent);
+  --amber-line: color-mix(in oklch, var(--amber) 45%, transparent);
+  --green-line: color-mix(in oklch, var(--green) 45%, transparent);
+  --accent-line: color-mix(in oklch, var(--accent) 45%, transparent);
+  --mark-bg: color-mix(in oklch, var(--spark) 70%, transparent);
+  --wash-fail: color-mix(in oklch, var(--red) 10%, transparent);
+  --halo-focus: 0 0 0 3px var(--accent-soft);
+  --ring-inset: inset 0 0 0 2px var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --d-press: 0ms; --d-fast: 0ms; --d-base: 0ms; --d-slow: 0ms; --press: none; }
+}
+
+/* ===================== base ===================== */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+html, body { overflow-x: clip; }
+body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs-5)/var(--lh-ui) var(--sans); font-feature-settings: "tnum" 1; -webkit-font-smoothing: antialiased; caret-color: var(--accent); }
+::selection { background: var(--accent-soft); color: var(--text); }
+a { color: inherit; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono, code, .code, .snippet, .frames, .tree { font-family: var(--mono); font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0, "tnum" 1; }
+.mono { font-size: var(--fs-3); }
+svg.i { width: var(--icon); height: var(--icon); flex: none; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: var(--icon-sm); height: var(--icon-sm); }
+/* language, framework and runtime marks (ui/tech_icons.py): only where a run or process is named */
+svg.ti { width: var(--icon-mark); height: var(--icon-mark); flex: none; fill: currentColor; color: var(--faint); vertical-align: -0.15em; margin-right: var(--sp-1); }
+.vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+kbd { display: inline-block; font: var(--fs-1)/16px var(--mono); min-width: 18px; text-align: center; color: var(--faint); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--r-sm); padding: 0 var(--sp-1); }
+
+/* ===================== mockup ribbon (not product) ===================== */
+.ribbon { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-4); border-bottom: 1px dashed var(--line-strong); color: var(--faint); font-size: var(--fs-2); background: var(--bg); }
+.ribbon b { color: var(--muted); font-weight: var(--fw-medium); }
+.ribbon .spacer { flex: 1; }
+.ribbon .seg .vbtn { height: var(--ctl-xs); font-size: var(--fs-2); padding: 0 var(--sp-2); }
+
+/* ===================== buttons and controls (from ui/index.html) ===================== */
+.btn, .hbtn, .link, .icon-btn, .vbtn { transition: background var(--d-fast) var(--ease-std), color var(--d-fast) var(--ease-std), border-color var(--d-fast) var(--ease-std), transform var(--d-press) var(--ease-std); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); height: var(--ctl-md); padding: 0 var(--sp-3); border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--e-1); font-size: var(--fs-4); font-weight: var(--fw-medium); white-space: nowrap; text-decoration: none; }
+.btn:hover { border-color: var(--faint); }
+.btn:active { transform: var(--press); box-shadow: none; background: var(--hover); }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); }
+.btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+.btn.primary:hover { background: var(--ink-hover); border-color: var(--ink-hover); }
+.btn.sm { height: var(--ctl-sm); font-size: var(--fs-3); padding: 0 var(--sp-3); }
+.btn svg.i { width: 14px; height: 14px; }
+.link { text-decoration: none; display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-4); height: var(--ctl-sm); padding: 0 var(--sp-2); border-radius: var(--r-md); white-space: nowrap; }
+.link:hover { color: var(--text); background: var(--hover); }
+.link:active { transform: var(--press); }
+.icon-btn { width: var(--ctl-md); height: var(--ctl-md); display: grid; place-items: center; border-radius: var(--r-md); color: var(--muted); }
+.icon-btn:hover { background: var(--hover); color: var(--text); }
+.hbtn { height: var(--ctl-md); min-width: var(--ctl-md); flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); padding: 0 var(--sp-2); border-radius: var(--r-md); border: 1px solid transparent; color: var(--muted); font-size: var(--fs-3); }
+.hbtn:hover { color: var(--text); background: var(--hover); }
+.hbtn:active { transform: var(--press); }
+.cmdk-btn { border-color: var(--line); background: var(--surface); }
+.cmdk-btn:hover { border-color: var(--line-strong); background: var(--surface); }
+.cmdk-btn .kk { font: var(--fw-medium) var(--fs-2) var(--mono); }
+.seg { display: inline-flex; gap: var(--sp-1); }
+.vbtn { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--ctl-sm); padding: 0 var(--sp-3); border-radius: var(--r-full); color: var(--muted); font-size: var(--fs-3); font-weight: var(--fw-medium); white-space: nowrap; }
+.vbtn:hover { color: var(--text); background: var(--hover); }
+.vbtn[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
+.vbtn .n { color: var(--red); }   /* as in the window: a count of failures */
+.vbtn .c { color: var(--faint); font-weight: var(--fw-regular); }   /* a neutral count */
+.vbtn:focus-visible { outline-offset: 1px; }
+.pill { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--ctl-xs); padding: 0 var(--sp-2); border-radius: var(--r-full); border: 1px solid var(--line-strong); color: var(--muted); font-size: var(--fs-2); font-weight: var(--fw-medium); white-space: nowrap; }
+.pill.fail { color: var(--red); border-color: var(--red-line); background: var(--red-soft); }
+.pill.warn { color: var(--amber); border-color: var(--amber-line); background: var(--amber-soft); }
+.pill.ok { color: var(--green); border-color: var(--green-line); background: var(--green-soft); }
+.pill.read { color: var(--muted); }
+.pill svg.i { width: var(--icon-sm); height: var(--icon-sm); }
+.tag { display: inline-flex; align-items: center; height: var(--ctl-xs); padding: 0 var(--sp-2); border-radius: var(--r-sm); background: var(--hover); color: var(--muted); font-size: var(--fs-2); font-weight: var(--fw-medium); white-space: nowrap; }
+.sel { height: var(--ctl-md); padding: 0 var(--sp-6) 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-3); appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--faint) 50%), linear-gradient(135deg, var(--faint) 50%, transparent 50%); background-position: calc(100% - 14px) 50%, calc(100% - 10px) 50%; background-size: 4px 4px; background-repeat: no-repeat; }
+.sel:hover { border-color: var(--faint); }
+
+/* ===================== header (as ui/index.html) ===================== */
+header.app { display: flex; align-items: center; gap: var(--sp-1); height: var(--head-h); padding: 0 var(--sp-4); border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: 0; z-index: 10; }
+.brand { display: flex; align-items: center; gap: var(--sp-2); font-variation-settings: "wdth" 125; font-weight: var(--fw-brand); letter-spacing: var(--tr-display); margin-right: var(--sp-1); }
+.brand .mark { width: var(--icon); height: var(--icon); fill: var(--text); }
+.proj { display: flex; align-items: center; gap: var(--sp-0); color: var(--muted); height: var(--ctl-md); padding: 0 var(--sp-1) 0 var(--sp-2); border-radius: var(--r-md); }
+.proj:hover { background: var(--hover); color: var(--text); }
+.proj svg { color: var(--faint); width: 14px; height: 14px; }
+.spacer { flex: 1; }
+.live { display: flex; align-items: center; gap: var(--sp-1); color: var(--faint); font-size: var(--fs-3); margin-right: var(--sp-2); }
+.live .mark { width: 11px; height: 11px; fill: var(--live); filter: var(--glow-spark); }
+.viewswitch { margin-right: var(--sp-2); }
+
+/* ===================== Answer first (today's view, simplified) ===================== */
+.answer-view { max-width: 840px; margin: 0 auto; padding: var(--sp-5) var(--sp-6) var(--sp-16); position: relative; }
+.answer-view::before { content: ""; position: absolute; top: calc(-1 * var(--sp-5)); left: calc(50% - 50vw); right: calc(50% - 50vw); height: 240px; pointer-events: none; background: linear-gradient(var(--wash-fail), transparent); z-index: -1; }
+.say { display: flex; align-items: flex-start; gap: var(--sp-3); }
+.say .glyph { margin-top: var(--sp-0); color: var(--red); width: 18px; height: 18px; }
+.say .text { flex: 1; min-width: 0; font-size: var(--fs-6); line-height: var(--lh-tight); letter-spacing: var(--tr-display); font-variation-settings: "wdth" 104; }
+.say .text b { font-weight: var(--fw-semibold); font-variation-settings: "wdth" 108; }
+.say b.verb { color: var(--red); }
+.say .ago { color: var(--muted); font-weight: var(--fw-regular); font-size: var(--fs-4); letter-spacing: var(--tr-none); margin-left: var(--sp-1); }
+.say .sub { display: block; font-size: var(--fs-4); line-height: var(--lh-ui); color: var(--muted); margin-top: var(--sp-1); letter-spacing: var(--tr-none); font-variation-settings: normal; }
+.say .actions { display: flex; gap: var(--sp-2); }
+.sections { display: flex; align-items: flex-end; gap: var(--sp-2); margin: var(--sp-6) 0 var(--sp-2); border-bottom: 1px solid var(--line); }
+.sec { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--ctl-lg); padding: 0 var(--sp-3); margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: var(--fw-medium); text-decoration: none; }
+.sec:hover { color: var(--text); border-bottom-color: var(--line-strong); }
+.sec[aria-current="page"] { color: var(--text); border-bottom-color: var(--text); }
+.sec .n { color: var(--red); }
+.r { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--row-h); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); text-decoration: none; }
+a.r:hover { background: var(--hover); }
+.r-lead { width: var(--node); height: var(--node); display: grid; place-items: center; border-radius: var(--r-full); border: 1px solid var(--line-strong); color: var(--muted); flex: none; }
+.r-lead svg.i { width: var(--icon-sm); height: var(--icon-sm); }
+.r-lead.lv-error { border-color: var(--red-line); background: var(--red-soft); color: var(--red); }
+.r-lead.lv-warn { border-color: var(--amber-line); background: var(--amber-soft); color: var(--amber); }
+.r-body { flex: 1; min-width: 0; display: flex; gap: var(--sp-2); align-items: baseline; }
+.r-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-meta { color: var(--faint); font-size: var(--fs-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.r-trail { color: var(--faint); font-size: var(--fs-2); white-space: nowrap; display: flex; gap: var(--sp-3); }
+.switch-note { margin-top: var(--sp-8); padding: var(--sp-3) var(--sp-4); border: 1px dashed var(--line-strong); border-radius: var(--r-lg); color: var(--muted); font-size: var(--fs-3); }
+
+/* ===================== Classic: frame ===================== */
+.classic { display: grid; align-content: start; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: calc(100vh - var(--head-h) - var(--ribbon-h)); }
+.side { border-right: 1px solid var(--line); padding: var(--sp-3) var(--sp-2) var(--sp-8); position: sticky; top: var(--head-h); height: calc(100vh - var(--head-h)); overflow-y: auto; background: var(--bg); }
+.side .cap { margin: var(--sp-4) var(--sp-3) var(--sp-1); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--faint); }
+.side .side-g:first-child .cap { margin-top: var(--sp-1); }
+.nav-i { display: flex; align-items: center; gap: var(--sp-3); height: var(--ctl-lg); padding: 0 var(--sp-3); border-radius: var(--r-md); color: var(--muted); text-decoration: none; font-size: var(--fs-4); font-weight: var(--fw-medium); transition: background var(--d-fast) var(--ease-std), color var(--d-fast) var(--ease-std); }
+.nav-i:hover { background: var(--hover); color: var(--text); }
+.nav-i[aria-current="page"] { background: var(--hover); color: var(--text); font-weight: var(--fw-semibold); }
+.nav-i:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.nav-i > svg.i { color: var(--faint); }
+.nav-i[aria-current="page"] > svg.i { color: var(--text); }
+.nav-i .lbl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-i .cnt { color: var(--faint); font-size: var(--fs-2); font-weight: var(--fw-regular); }
+.nav-i .bad { display: inline-flex; align-items: center; gap: var(--sp-0); color: var(--red); font-size: var(--fs-2); font-weight: var(--fw-medium); }
+.nav-i .bad svg.i { width: var(--icon-sm); height: var(--icon-sm); }
+
+.main { min-width: 0; padding: var(--sp-4) var(--sp-6) var(--sp-16); }
+
+/* the answer stays: one thin line over every classic page */
+.alert { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--ctl-lg); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); margin-bottom: var(--sp-4); border: 1px solid var(--red-line); background: var(--red-soft); border-radius: var(--r-lg); font-size: var(--fs-4); }
+.alert > svg.i { color: var(--red); }
+.alert .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alert b { font-weight: var(--fw-semibold); }
+.alert .verb { color: var(--red); }
+.alert .m { color: var(--muted); }
+
+/* ===================== Classic: list page ===================== */
+.list-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-3); }
+.list-head h1 { margin: 0; font-size: var(--fs-6); font-weight: var(--fw-semibold); letter-spacing: var(--tr-display); font-variation-settings: "wdth" 106; }
+.follow { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.follow .mark { width: 11px; height: 11px; fill: var(--live); filter: var(--glow-spark); }
+.follow[aria-pressed="false"] .mark { fill: var(--faint); filter: none; }
+.toolbar { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-3); }
+.search { flex: 1 1 280px; display: flex; align-items: center; gap: var(--sp-2); height: var(--ctl-md); padding: 0 var(--sp-2) 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); transition: border-color var(--d-fast) var(--ease-std), box-shadow var(--d-fast) var(--ease-std); }
+.search:hover { border-color: var(--faint); }
+.search:focus-within { border-color: var(--accent); box-shadow: var(--halo-focus); }
+.search > svg { color: var(--faint); }
+.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: var(--fs-4); color: var(--text); }
+.search input::placeholder { color: var(--faint); }
+
+.tbl-wrap { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); overflow: clip; }
+table.tbl { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--fs-4); }
+.tbl thead th { position: sticky; top: var(--head-h); z-index: 2; background: var(--surface); text-align: left; font-weight: var(--fw-medium); color: var(--faint); font-size: var(--fs-2); height: var(--ctl-lg); padding: 0 var(--sp-3); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tbl thead th.num, .tbl td.num { text-align: right; }
+.tbl th button { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--ctl-sm); padding: 0 var(--sp-1); margin: 0 calc(-1 * var(--sp-1)); border-radius: var(--r-sm); color: inherit; font-weight: inherit; }
+.tbl th button:hover { color: var(--text); }
+.tbl th button svg.i { width: var(--icon-sm); height: var(--icon-sm); opacity: 0; transition: transform var(--d-base) var(--ease-out), opacity var(--d-fast) var(--ease-std); }
+.tbl th button:hover svg.i { opacity: .6; }
+.tbl th[aria-sort] button { color: var(--text); }
+.tbl th[aria-sort] button svg.i { opacity: 1; }
+.tbl th[aria-sort="ascending"] button svg.i { transform: rotate(180deg); }
+.tbl tbody tr { height: var(--row-h); cursor: pointer; transition: background var(--d-fast) var(--ease-std); }
+.tbl tbody tr + tr td { border-top: 1px solid var(--line); }
+.tbl tbody tr:hover { background: var(--hover); }
+.tbl tbody tr:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.tbl tbody tr[aria-selected="true"] { background: var(--hover); }
+.tbl td { padding: 0 var(--sp-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tbl td.time { color: var(--faint); font-size: var(--fs-3); }
+.tbl td.time .ago { color: var(--faint); }
+.tbl td.dim { color: var(--muted); }
+.tbl td .mono, .tbl td.mono { font-size: var(--fs-3); }
+.tbl td.wrap-sql { font-family: var(--mono); font-size: var(--fs-3); color: var(--muted); }
+.tbl td.wrap-sql b { color: var(--kw); font-weight: var(--fw-regular); }
+.st { font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: var(--fs-3); font-weight: var(--fw-semibold); }
+.st.s5 { color: var(--red); } .st.s4 { color: var(--amber); } .st.s2 { color: var(--muted); } .st.s3 { color: var(--muted); }
+.lvl { font-size: var(--fs-3); font-weight: var(--fw-medium); }
+.lvl.error, .lvl.failed { color: var(--red); } .lvl.warning, .lvl.slow { color: var(--amber); } .lvl.info, .lvl.debug, .lvl.notice, .lvl.done, .lvl.passed { color: var(--muted); }
+.lvl.passed { color: var(--green); }
+.meth { font-family: var(--sans); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); color: var(--muted); }
+.path { font-family: var(--mono); font-size: var(--fs-3); }
+.path .q { color: var(--faint); }
+.narrow-only { display: none; }
+.loc { font-family: var(--mono); font-size: var(--fs-2); color: var(--faint); }
+.dur { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); font-size: var(--fs-3); color: var(--muted); }
+.dur i { display: inline-block; width: var(--bar-w); height: 4px; border-radius: var(--r-full); background: var(--line); position: relative; overflow: hidden; }
+.dur i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--w); background: var(--line-strong); border-radius: inherit; }
+.dur.slow { color: var(--amber); }
+.dur.slow i::after { background: var(--amber-line); }
+.side-tag { font-size: var(--fs-2); color: var(--faint); }
+.mark-hit { background: var(--mark-bg); color: var(--text); border-radius: var(--r-sm); }
+.tbl-foot { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-1) 0; color: var(--faint); font-size: var(--fs-2); }
+.tbl-foot .spacer { flex: 1; }
+.tbl-foot kbd { margin: 0 var(--sp-0); }
+.tbl-foot .keys { display: none; }
+@media (min-width: 900px) { .tbl-foot .keys { display: inline; } }
+.empty { padding: var(--sp-12) var(--sp-6); text-align: center; color: var(--muted); }
+.empty b { display: block; color: var(--text); font-weight: var(--fw-semibold); margin-bottom: var(--sp-1); }
+.finding { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); color: var(--muted); font-size: var(--fs-3); }
+.finding svg.i { color: var(--amber); }
+
+/* ===================== Classic: detail page ===================== */
+.crumbs { display: flex; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-3) calc(-1 * var(--sp-2)); color: var(--faint); font-size: var(--fs-3); }
+.crumbs .sep { color: var(--line-strong); }
+.d-head { display: flex; align-items: flex-start; gap: var(--sp-4); flex-wrap: wrap; padding-bottom: var(--sp-4); border-bottom: 1px solid var(--line); }
+.d-head .t { flex: 1 1 0; min-width: min(420px, 100%); }
+.d-title { margin: 0; display: flex; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap; font-size: var(--fs-7); line-height: var(--lh-tight); font-weight: var(--fw-semibold); letter-spacing: var(--tr-display); font-variation-settings: "wdth" 106; }
+.d-title .path { font-size: var(--fs-6); font-weight: var(--fw-medium); letter-spacing: var(--tr-none); overflow-wrap: anywhere; }
+.d-title .st { font-size: var(--fs-6); }
+.d-msg { margin: var(--sp-2) 0 0; font-size: var(--fs-6); line-height: var(--lh-snug); color: var(--text); max-width: 80ch; }
+.d-meta { display: flex; align-items: center; gap: var(--sp-2) var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-3); color: var(--muted); font-size: var(--fs-3); }
+.d-meta .dot { color: var(--line-strong); }
+.d-acts { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.d-grid { display: grid; grid-template-columns: minmax(0, 1fr) var(--rail-w); gap: var(--sp-8); margin-top: var(--sp-5); }
+.d-main { min-width: 0; }
+.blk { margin-bottom: var(--sp-8); }
+.blk > h3 { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); font-size: var(--fs-5); font-weight: var(--fw-semibold); letter-spacing: var(--tr-tight); }
+.blk > h3 .m { color: var(--faint); font-weight: var(--fw-regular); font-size: var(--fs-3); }
+.blk > h3 .spacer { flex: 1; }
+.blk > p.note { margin: calc(-1 * var(--sp-2)) 0 var(--sp-3); color: var(--muted); font-size: var(--fs-3); max-width: 72ch; }
+
+.snippet { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; font-size: var(--fs-3); line-height: 1.75; }
+.snippet .file { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); color: var(--muted); font-size: var(--fs-2); border-bottom: 1px solid var(--line); background: var(--surface); }
+.snippet .file svg.i { color: var(--faint); }
+.snippet .file .spacer { flex: 1; }
+.snippet ol { margin: 0; padding: var(--sp-1) 0; list-style: none; background: var(--code); overflow-x: auto; }
+.snippet li { display: grid; grid-template-columns: 46px 1fr; white-space: pre; padding-right: var(--sp-3); }
+.snippet li > span:first-child { color: var(--faint); text-align: right; padding-right: var(--sp-4); user-select: none; }
+.snippet li.hit { background: var(--red-soft); }
+.snippet li.hit > span:first-child { color: var(--red); }
+.snippet .kw { color: var(--kw); } .snippet .s { color: var(--str); } .snippet .n { color: var(--num); } .snippet .c { color: var(--faint); }
+.snippet .err { text-decoration: underline wavy var(--red); text-underline-offset: 4px; }
+
+.frames { list-style: none; margin: var(--sp-3) 0 0; padding: 0; font-size: var(--fs-3); line-height: var(--lh-ui); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
+.frames li { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--ctl-lg); padding: 0 var(--sp-3); }
+.frames li + li { border-top: 1px solid var(--line); }
+.frames li.app { cursor: pointer; } .frames li.app:hover { background: var(--hover); }
+.frames li.cur { background: var(--hover); }
+.frames .idx { width: var(--sp-5); color: var(--faint); font-size: var(--fs-2); text-align: right; flex: none; }
+.frames .fn { color: var(--text); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frames .fpath { flex: 1 1 0; display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); color: var(--faint); font-size: var(--fs-2); min-width: 0; overflow: hidden; white-space: nowrap; direction: rtl; text-overflow: ellipsis; }
+.frames .fpath span { direction: ltr; unicode-bidi: plaintext; }
+.frames .vendor .fn { color: var(--faint); }
+.frames .fold { color: var(--muted); font-family: var(--sans); font-size: var(--fs-3); cursor: pointer; }
+.frames .fold:hover { background: var(--hover); color: var(--text); }
+.frames .fold svg.i { width: var(--icon-sm); height: var(--icon-sm); }
+
+.tree { font-size: var(--fs-3); line-height: var(--lh-code); background: var(--code); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); overflow-x: auto; }
+.tree .row { white-space: pre; }
+.tree .k { color: var(--muted); } .tree .s { color: var(--str); } .tree .n { color: var(--num); } .tree .z { color: var(--faint); } .tree .ty { color: var(--faint); font-size: var(--fs-2); margin-left: var(--sp-2); }
+.tree .bad { background: var(--red-soft); border-radius: var(--r-sm); box-shadow: 0 0 0 var(--sp-0) var(--red-soft); }
+
+.code { background: var(--code); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); font-size: var(--fs-3); line-height: var(--lh-code); overflow-x: auto; white-space: pre; margin: 0; }
+.code .kw { color: var(--kw); } .code .s { color: var(--str); } .code .n { color: var(--num); }
+
+.caller { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); font-size: var(--fs-4); }
+.caller > svg.i { color: var(--faint); margin-top: var(--sp-0); }
+.caller code { font-size: var(--fs-3); }
+.caller .m { color: var(--muted); display: block; margin-top: var(--sp-1); font-size: var(--fs-3); }
+
+/* what ran before: a short timeline inside the page */
+.trail { list-style: none; margin: 0; padding: 0; position: relative; }
+.trail::before { content: ""; position: absolute; left: calc(var(--sp-3) + var(--node) / 2); top: var(--sp-3); bottom: var(--sp-3); border-left: 1px solid var(--line); }
+.trail li { position: relative; display: flex; align-items: center; gap: var(--sp-3); min-height: var(--row-h); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-md); }
+.trail li .r-lead { background: var(--bg); }
+.trail li .what { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trail li .what .mono { color: var(--muted); }
+.trail li .when { color: var(--faint); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+.trail li.last .what { color: var(--red); font-weight: var(--fw-medium); }
+
+/* facts rail */
+.rail { align-self: start; position: sticky; top: calc(var(--head-h) + var(--sp-4)); }
+.facts { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: var(--sp-1) var(--sp-4); margin-bottom: var(--sp-4); }
+.facts h4 { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--faint); }
+.facts dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--sp-3); font-size: var(--fs-3); }
+.facts dt { color: var(--faint); padding: var(--sp-1) 0; }
+.facts dd { margin: 0; padding: var(--sp-1) 0; text-align: right; color: var(--text); overflow-wrap: anywhere; }
+.facts dd .mono { font-size: var(--fs-2); }
+.facts .lnk { display: flex; align-items: center; gap: var(--sp-2); height: var(--ctl-lg); margin: 0 calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); border-radius: var(--r-md); color: var(--muted); text-decoration: none; font-size: var(--fs-3); }
+.facts .lnk:hover { background: var(--hover); color: var(--text); }
+.facts .lnk + .lnk { margin-top: 0; }
+.facts .lnk .spacer { flex: 1; }
+.facts .lnk:last-child { margin-bottom: var(--sp-2); }
+
+/* tabs on the request page: underline tabs, as the section bar */
+.tabs { display: flex; gap: var(--sp-1); border-bottom: 1px solid var(--line); margin: var(--sp-4) 0 var(--sp-5); overflow-x: auto; scrollbar-width: none; }
+.tab { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--ctl-lg); padding: 0 var(--sp-3); margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-4); white-space: nowrap; }
+.tab:hover { color: var(--text); border-bottom-color: var(--line-strong); }
+.tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
+.tab .n { color: var(--faint); font-weight: var(--fw-regular); }
+.tab .n.bad { color: var(--red); font-weight: var(--fw-medium); }
+.tab:focus-visible { outline-offset: -2px; border-radius: var(--r-md) var(--r-md) 0 0; }
+
+.kvt { width: 100%; border-collapse: collapse; font-size: var(--fs-3); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
+.kvt th, .kvt td { text-align: left; padding: var(--sp-1) var(--sp-3); vertical-align: top; }
+.kvt tr + tr th, .kvt tr + tr td { border-top: 1px solid var(--line); }
+.kvt th { width: 200px; color: var(--muted); font-weight: var(--fw-regular); font-family: var(--mono); font-size: var(--fs-2); padding-top: var(--sp-2); }
+.two .kvt th { width: 112px; }
+.kvt td { font-family: var(--mono); font-size: var(--fs-3); overflow-wrap: anywhere; padding-top: var(--sp-1); padding-bottom: var(--sp-1); line-height: var(--lh-code); }
+.kvt td.red { color: var(--faint); font-style: italic; font-family: var(--sans); }
+
+/* waterfall */
+.wf { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); padding: var(--sp-2) 0; }
+.wf-row { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr) 64px; align-items: center; gap: var(--sp-3); height: var(--ctl-sm); padding: 0 var(--sp-3); font-size: var(--fs-3); }
+.wf-row:hover { background: var(--hover); }
+.wf-row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: calc(var(--depth, 0) * var(--sp-4)); }
+.wf-row .nm .mono { color: var(--muted); font-size: var(--fs-2); }
+.wf-row .track { position: relative; height: 8px; }
+.wf-row .track i { position: absolute; top: 0; bottom: 0; left: var(--l); width: max(var(--w), 2px); border-radius: var(--r-sm); background: var(--line-strong); }
+.wf-row.sql .track i { background: color-mix(in oklch, var(--num) 45%, transparent); }
+.wf-row.err .track i { background: var(--red); }
+.wf-row .ms { text-align: right; color: var(--muted); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+
+/* feedback, states */
+.toast { position: fixed; left: 50%; bottom: var(--sp-6); z-index: 50; max-width: min(560px, calc(100vw - 2 * var(--sp-4))); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-lg); background: var(--text); color: var(--bg); box-shadow: var(--e-2); font-size: var(--fs-4); transform: translate(-50%, var(--sp-2)); opacity: 0; pointer-events: none; transition: opacity var(--d-base) var(--ease-out), transform var(--d-base) var(--ease-out); }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+.skel-row { height: var(--row-h); margin: 0 var(--sp-3); border-bottom: 1px solid var(--line); background: linear-gradient(90deg, transparent var(--sp-3), var(--hover) var(--sp-3) 18%, transparent 18% 24%, var(--hover) 24% 70%, transparent 70% 84%, var(--hover) 84% calc(100% - var(--sp-3)), transparent 0) center / 100% var(--sp-3) no-repeat; animation: blink var(--d-pulse) var(--ease-io) infinite; }
+.skel-row:last-child { border-bottom: 0; }
+@keyframes blink { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .skel-row { animation: none; } }
+.alert.down { border-color: var(--amber-line); background: var(--amber-soft); }
+.alert.down > svg.i, .alert.down .verb { color: var(--amber); }
+body.stale .tbl-wrap, body.stale .d-grid, body.stale .tabs ~ [role=tabpanel] { opacity: .6; }
+.alert.inline { margin: var(--sp-4) 0 0; }
+body.stale .live { color: var(--amber); }
+body.stale .live .mark { fill: var(--faint); filter: none; animation: blink var(--d-pulse) var(--ease-io) infinite; }
+button.lnk { width: calc(100% + 2 * var(--sp-2)); text-align: left; }
+.frames li[role=button]:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.frames .fold[aria-expanded="true"] svg.i { transform: rotate(90deg); }
+.frames .fold svg.i { transition: transform var(--d-base) var(--ease-out); }
+.tbl-foot:empty { display: none; }
+
+/* quieter tables: soft ink at rest, full ink where you are */
+.tbl tbody td, .kvt td, .links code, .m-file { color: var(--ink-2); }
+.tbl tbody td b, .tbl tbody td .mono b { font-weight: var(--fw-medium); color: inherit; }
+.tbl tbody tr:hover td, .tbl tbody tr:focus-visible td, .tbl tbody tr[aria-selected="true"] td, .m-file:hover, .m-file:focus-visible { color: var(--text); }
+.tbl tbody td .dim, .tbl tbody td .loc, .tbl td.time, .tbl tbody td .q { transition: color var(--d-fast) var(--ease-std); }
+.tbl tbody td .dim, .tbl tbody td.dim { color: var(--muted); }
+.tbl tbody tr:hover td .dim { color: var(--muted); }
+
+/* audit: two-line rows, links in lists, Answer first's second line */
+.tbl td.two-line { white-space: normal; padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
+.two-line .l1 { display: block; color: var(--text); font-weight: var(--fw-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.two-line .l2 { display: block; color: var(--muted); font-size: var(--fs-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.links li:has(.lnk-in) { padding: 0; }
+.lnk-in { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--ctl-lg); padding: 0 var(--sp-3); color: var(--faint); text-decoration: none; }
+.lnk-in:hover { background: var(--hover); color: var(--text); }
+.lnk-in:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.lnk-in svg.i:last-child { margin-left: auto; }
+.say.quiet-more { margin: var(--sp-2) 0 0 calc(18px + var(--sp-3)); }
+.say.quiet-more .link { padding: 0; height: auto; color: var(--amber-ink); }
+.tabs ~ [role=tabpanel]:focus-visible { outline: none; }
+
+/* coverage pass: leads, groups, needs, pauses, files, menus, palette */
+.tbl th.lead, .tbl td.lead { padding-right: 0; }
+.tbl td.lead .r-lead { vertical-align: middle; }
+.tbl tr.grp { cursor: pointer; background: var(--code); }
+.tbl tr.grp td { border-top: 1px solid var(--line-strong); }
+.tbl tr.grp:hover { background: var(--hover); }
+.tbl tr.grp:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.grp-in { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.grp-in .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.grp-in .loc { margin-left: var(--sp-2); white-space: nowrap; }
+.grp-t { width: var(--ctl-sm); height: var(--ctl-sm); display: grid; place-items: center; border-radius: var(--r-md); color: var(--muted); flex: none; margin-left: calc(-1 * var(--sp-2)); }
+.grp-t:hover { background: var(--line); color: var(--text); }
+.grp-t svg.i { transition: transform var(--d-base) var(--ease-out); }
+tr.grp[aria-expanded="true"] .grp-t svg.i { transform: rotate(90deg); }
+.tbl tr.in-grp td:first-child { padding-left: var(--sp-6); }
+.grp-btn svg.i { width: var(--icon-sm); height: var(--icon-sm); }
+.needs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); margin-bottom: var(--sp-3); }
+.needs .alert { margin: 0; }
+.alert .more-need { color: var(--muted); }
+.alert .btn kbd, .btn kbd { margin-left: var(--sp-0); border-color: currentColor; color: inherit; opacity: .55; }
+.alert.pause { border-color: var(--amber-line); background: var(--amber-soft); }
+.alert.pause > svg.i, .alert.pause .verb { color: var(--amber); }
+.nav-i .bad.warn { color: var(--amber); }
+.side > button.nav-i { width: 100%; text-align: left; }
+.side .nav-i kbd { opacity: .8; }
+.crumbs .here { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumbs .spacer { flex: 1; }
+.crumbs .sib kbd { margin: 0 var(--sp-1); }
+.sumline { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-5); margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-3); }
+.sumline b { color: var(--text); font-weight: var(--fw-semibold); }
+.answer-card { padding: var(--sp-4) var(--sp-5); border: 1px solid var(--amber-line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--e-1); }
+.fld { display: block; font-size: var(--fs-3); font-weight: var(--fw-medium); color: var(--muted); margin-bottom: var(--sp-2); }
+.ans-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.ans-row .spacer { flex: 1; }
+.answer-card .note { margin: var(--sp-3) 0 0; color: var(--muted); font-size: var(--fs-3); }
+.field { height: var(--ctl-md); width: 160px; padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg); color: var(--text); font-size: var(--fs-3); transition: border-color var(--d-fast) var(--ease-std), box-shadow var(--d-fast) var(--ease-std); }
+.field:hover { border-color: var(--faint); }
+.field:focus { outline: none; border-color: var(--accent); box-shadow: var(--halo-focus); }
+.btn.danger { color: var(--red); border-color: var(--red-line); }
+.btn.danger:hover { background: var(--red-soft); border-color: var(--red); }
+.d-title svg.ti { width: var(--icon); height: var(--icon); align-self: center; }
+.d-msg.loc { font-size: var(--fs-3); margin-top: var(--sp-1); }
+h4.sub { margin: 0 0 var(--sp-2); font-size: var(--fs-3); font-weight: var(--fw-semibold); color: var(--muted); }
+h4.sub .m { color: var(--faint); font-weight: var(--fw-regular); }
+.links { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.links li { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-lg); padding: 0 var(--sp-3); font-size: var(--fs-3); color: var(--faint); }
+.links li + li { border-top: 1px solid var(--line); }
+.links code { color: var(--text); }
+.blk .note { color: var(--muted); font-size: var(--fs-3); }
+.map { padding: var(--sp-1); }
+.m-dir, .m-file { display: flex; align-items: center; gap: var(--sp-2); height: var(--ctl-sm); padding: 0 var(--sp-2); border-radius: var(--r-md); font-size: var(--fs-3); color: var(--muted); text-decoration: none; cursor: pointer; }
+.m-file { padding-left: var(--sp-8); color: var(--text); }
+.m-dir:hover, .m-file:hover { background: var(--hover); color: var(--text); }
+.m-dir:focus-visible, .m-file:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.m-dir svg.i { color: var(--faint); transition: transform var(--d-base) var(--ease-out); }
+.m-dir[aria-expanded="true"] > svg.i:first-child { transform: rotate(90deg); }
+.m-dir .bad, .m-file .bad { display: inline-flex; align-items: center; gap: var(--sp-0); color: var(--red); font-size: var(--fs-2); font-weight: var(--fw-medium); }
+.m-file .bad.warn { color: var(--amber); }
+.m-dir .bad svg.i, .m-file .bad svg.i { width: var(--icon-sm); height: var(--icon-sm); color: inherit; }
+.m-dir .cnt, .m-file .cnt { color: var(--faint); font-size: var(--fs-2); min-width: 72px; text-align: right; }
+.icon-btn.sm { width: var(--ctl-sm); height: var(--ctl-sm); }
+.icon-btn.sm svg.i { width: 14px; height: 14px; }
+.icon-btn[aria-pressed="true"] { color: var(--text); }
+.menu { position: fixed; z-index: 40; min-width: 240px; max-width: calc(100vw - 2 * var(--sp-4)); padding: var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--e-2); animation: pop var(--d-base) var(--ease-out); }
+@keyframes pop { from { opacity: 0; transform: translateY(calc(-1 * var(--sp-1))); } }
+.m-cap { margin: var(--sp-2) var(--sp-3) var(--sp-1); font-size: var(--fs-1); font-weight: var(--fw-semibold); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--faint); }
+.m-row { display: flex; align-items: center; gap: var(--sp-0); }
+.m-row .icon-btn { opacity: 0; } .m-row:hover .icon-btn, .m-row .icon-btn:focus-visible, .m-row .icon-btn[aria-pressed="true"] { opacity: 1; }
+.m-item, .p-opt { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--ctl-lg); padding: 0 var(--sp-3); border-radius: var(--r-md); font-size: var(--fs-4); color: var(--text); text-align: left; cursor: pointer; }
+.m-item:hover, .m-item:focus-visible, .p-opt[aria-selected="true"] { background: var(--hover); outline: none; }
+.m-item:focus-visible { box-shadow: var(--ring-inset); }
+.m-item[aria-current="true"] .m-name { font-weight: var(--fw-semibold); }
+.m-item > svg.i, .p-opt > svg.i { color: var(--faint); }
+.m-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-sub { color: var(--faint); font-size: var(--fs-2); white-space: nowrap; }
+.m-foot { margin: var(--sp-1) 0 0; padding: var(--sp-2) var(--sp-3) var(--sp-1); border-top: 1px solid var(--line); color: var(--faint); font-size: var(--fs-2); }
+.scrim { position: fixed; inset: 0; z-index: 60; background: color-mix(in oklch, var(--bg) 55%, transparent); backdrop-filter: blur(3px); display: flex; justify-content: center; align-items: flex-start; padding: 15vh var(--sp-4) 0; }
+.palette { width: min(560px, 100%); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--e-3); overflow: hidden; animation: pop var(--d-base) var(--ease-out); }
+.p-in { display: flex; align-items: center; gap: var(--sp-3); height: var(--sp-12); padding: 0 var(--sp-4); border-bottom: 1px solid var(--line); }
+.p-in > svg.i { color: var(--faint); }
+.p-in input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: var(--fs-5); color: var(--text); }
+.p-list { max-height: 50vh; overflow-y: auto; padding: var(--sp-1); }
+.p-list .empty { padding: var(--sp-8) var(--sp-4); }
+
+/* audit: contrast */
+.pill.warn, .alert.pause .verb, .alert.pause > svg.i, .alert.down .verb, .nav-i .bad.warn, .m-file .bad.warn, .lvl.warning, .lvl.slow, .st.s4, .dur.slow { color: var(--amber-ink); }
+.side .nav-i kbd { opacity: 1; }
+.btn kbd, .alert .btn kbd { opacity: 1; border-color: color-mix(in oklch, currentColor 40%, transparent); color: inherit; }
+.vbtn[aria-pressed="true"] .c { color: var(--muted); }
+.tree .z { color: var(--muted); }
+
+/* ===================== narrow window (beside the editor) ===================== */
+@media (max-width: 1100px) {
+  .d-grid { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: static; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+  .rail .facts { margin: 0; }
+}
+@media (max-width: 860px) {
+  .classic { grid-template-columns: minmax(0, 1fr); }
+  .side { position: sticky; top: var(--head-h); z-index: 5; height: auto; display: flex; gap: var(--sp-1); overflow-x: auto; scrollbar-width: none; padding: var(--sp-2) var(--sp-4); border-right: 0; border-bottom: 1px solid var(--line); }
+  .side .cap { display: none; }
+  .side .side-g { display: contents; }
+  .nav-i { flex: none; height: var(--ctl-md); }
+  .tbl thead th { top: calc(var(--head-h) + var(--ctl-md) + var(--sp-4) + 1px); }
+  .main { padding: var(--sp-4) var(--sp-4) var(--sp-12); }
+  .tbl .opt { display: none; }
+  .side > h2 + .nav-i { margin-left: 0; }
+  .side > button.nav-i { width: auto; }
+  .crumbs .sib { font-size: 0; gap: 0; } .crumbs .sib kbd { font-size: var(--fs-1); }
+  .two { grid-template-columns: 1fr; }
+  .rail { grid-template-columns: 1fr; }
+  .viewswitch .vbtn .long { display: none; }
+  .hbtn .lbl { display: none; }
+}
+@media (max-width: 560px) {
+  .tbl .opt2 { display: none; }
+  .narrow-only { display: inline; margin-right: var(--sp-2); }
+  .dur i { display: none; }
+  .live span { display: none; }
+  .wf-row { grid-template-columns: minmax(0, 1fr) 64px; } .wf-row .track { display: none; }
+  .kvt th { width: 120px; }
+  .answer-view { padding-inline: var(--sp-4); }
+}
+@media (min-width: 900px) { .hbtn .lbl { display: inline; } }
+@media (max-width: 1100px) { .ribbon .why { display: none; } }
+</style>
+</head>
+<body>
+<svg class="vh" width="0" height="0" aria-hidden="true">
+  <symbol id="i-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5zM12 14v6"/></symbol>
+  <symbol id="i-hide" viewBox="0 0 24 24"><path d="M4 12s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6z"/><path d="M5 5l14 14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M10 7l-5 5 5 5M5 12h10a4 4 0 0 1 4 4v1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="i-run" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
+  <symbol id="k-value" viewBox="0 0 24 24"><path d="M9 4C6.5 4 7 9 4.5 12 7 15 6.5 20 9 20M15 4c2.5 0 2 5 4.5 8-2.5 3-2 8-4.5 8"/></symbol>
+  <symbol id="k-sql" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6M5 12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6"/></symbol>
+  <symbol id="k-log" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></symbol>
+  <symbol id="k-exc" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17.2v.1"/></symbol>
+  <symbol id="k-llm" viewBox="0 0 24 24"><path d="M12 3l1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6zM18.5 15l.8 2.7 2.7.8-2.7.8-.8 2.7-.8-2.7-2.7-.8 2.7-.8z"/></symbol>
+  <symbol id="k-tool" viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 18h7"/></symbol>
+  <symbol id="k-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="k-measure" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5l3-3M10 3h4"/></symbol>
+  <symbol id="k-table" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M10 10v9"/></symbol>
+  <symbol id="k-job" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/></symbol>
+  <symbol id="k-prompt" viewBox="0 0 24 24"><path d="M5 6h14v9H10l-4 3.5V15H5z"/></symbol>
+  <symbol id="k-session" viewBox="0 0 24 24"><rect x="4.5" y="8" width="15" height="11" rx="3"/><path d="M12 8V4.5M9.5 13v1M14.5 13v1"/></symbol>
+  <symbol id="k-step" viewBox="0 0 24 24"><path d="M5 19v-6a5 5 0 0 1 5-5h9M15 4l4 4-4 4"/></symbol>
+  <symbol id="k-perm" viewBox="0 0 24 24"><rect x="5.5" y="11" width="13" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 4l16 16M10.6 6.1Q11.3 6 12 6c5 0 8.5 4 9.5 6-.5 1-1.3 2.2-2.4 3.2M6.6 6.6C4.6 7.9 3.1 9.8 2.5 12c1 2 4.5 6 9.5 6 1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7M12 16.9v.1"/></symbol>
+  <symbol id="i-jump" viewBox="0 0 24 24"><path d="M5 6v5a3 3 0 0 0 3 3h11M15 10l4 4-4 4"/></symbol>
+  <symbol id="i-crack" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM12 4l-2 5 4 3-3 4 1 4"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3" stroke-linecap="round"/></symbol>
+  <symbol id="i-compare" viewBox="0 0 24 24"><path d="M6 8h12l-3-3M18 16H6l3 3"/></symbol>
+  <symbol id="i-finding" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M17 7l-2 2M9 15l-2 2"/></symbol>
+  <symbol id="t-chrome" viewBox="0 0 24 24"><path d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364zM12 16.364a4.364 4.364 0 1 1 0-8.728 4.364 4.364 0 0 1 0 8.728Z"/></symbol>
+  <symbol id="t-javascript" viewBox="0 0 24 24"><path d="M0 0h24v24H0V0zm22.034 18.276c-.175-1.095-.888-2.015-3.003-2.873-.736-.345-1.554-.585-1.797-1.14-.091-.33-.105-.51-.046-.705.15-.646.915-.84 1.515-.66.39.12.75.42.976.9 1.034-.676 1.034-.676 1.755-1.125-.27-.42-.404-.601-.586-.78-.63-.705-1.469-1.065-2.834-1.034l-.705.089c-.676.165-1.32.525-1.71 1.005-1.14 1.291-.811 3.541.569 4.471 1.365 1.02 3.361 1.244 3.616 2.205.24 1.17-.87 1.545-1.966 1.41-.811-.18-1.26-.586-1.755-1.336l-1.83 1.051c.21.48.45.689.81 1.109 1.74 1.756 6.09 1.666 6.871-1.004.029-.09.24-.705.074-1.65l.046.067zm-8.983-7.245h-2.248c0 1.938-.009 3.864-.009 5.805 0 1.232.063 2.363-.138 2.711-.33.689-1.18.601-1.566.48-.396-.196-.597-.466-.83-.855-.063-.105-.11-.196-.127-.196l-1.825 1.125c.305.63.75 1.172 1.324 1.517.855.51 2.004.675 3.207.405.783-.226 1.458-.691 1.811-1.411.51-.93.402-2.07.397-3.346.012-2.054 0-4.109 0-6.179l.004-.056z"/></symbol>
+  <symbol id="t-node" viewBox="0 0 24 24"><path d="M11.998,24c-0.321,0-0.641-0.084-0.922-0.247l-2.936-1.737c-0.438-0.245-0.224-0.332-0.08-0.383 c0.585-0.203,0.703-0.25,1.328-0.604c0.065-0.037,0.151-0.023,0.218,0.017l2.256,1.339c0.082,0.045,0.197,0.045,0.272,0l8.795-5.076 c0.082-0.047,0.134-0.141,0.134-0.238V6.921c0-0.099-0.053-0.192-0.137-0.242l-8.791-5.072c-0.081-0.047-0.189-0.047-0.271,0 L3.075,6.68C2.99,6.729,2.936,6.825,2.936,6.921v10.15c0,0.097,0.054,0.189,0.139,0.235l2.409,1.392 c1.307,0.654,2.108-0.116,2.108-0.89V7.787c0-0.142,0.114-0.253,0.256-0.253h1.115c0.139,0,0.255,0.112,0.255,0.253v10.021 c0,1.745-0.95,2.745-2.604,2.745c-0.508,0-0.909,0-2.026-0.551L2.28,18.675c-0.57-0.329-0.922-0.945-0.922-1.604V6.921 c0-0.659,0.353-1.275,0.922-1.603l8.795-5.082c0.557-0.315,1.296-0.315,1.848,0l8.794,5.082c0.57,0.329,0.924,0.944,0.924,1.603 v10.15c0,0.659-0.354,1.273-0.924,1.604l-8.794,5.078C12.643,23.916,12.324,24,11.998,24z M19.099,13.993 c0-1.9-1.284-2.406-3.987-2.763c-2.731-0.361-3.009-0.548-3.009-1.187c0-0.528,0.235-1.233,2.258-1.233 c1.807,0,2.473,0.389,2.747,1.607c0.024,0.115,0.129,0.199,0.247,0.199h1.141c0.071,0,0.138-0.031,0.186-0.081 c0.048-0.054,0.074-0.123,0.067-0.196c-0.177-2.098-1.571-3.076-4.388-3.076c-2.508,0-4.004,1.058-4.004,2.833 c0,1.925,1.488,2.457,3.895,2.695c2.88,0.282,3.103,0.703,3.103,1.269c0,0.983-0.789,1.402-2.642,1.402 c-2.327,0-2.839-0.584-3.011-1.742c-0.02-0.124-0.126-0.215-0.253-0.215h-1.137c-0.141,0-0.254,0.112-0.254,0.253 c0,1.482,0.806,3.248,4.655,3.248C17.501,17.007,19.099,15.91,19.099,13.993z"/></symbol>
+  <symbol id="t-php" viewBox="0 0 24 24"><path d="M7.01 10.207h-.944l-.515 2.648h.838c.556 0 .97-.105 1.242-.314.272-.21.455-.559.55-1.049.092-.47.05-.802-.124-.995-.175-.193-.523-.29-1.047-.29zM12 5.688C5.373 5.688 0 8.514 0 12s5.373 6.313 12 6.313S24 15.486 24 12c0-3.486-5.373-6.312-12-6.312zm-3.26 7.451c-.261.25-.575.438-.917.551-.336.108-.765.164-1.285.164H5.357l-.327 1.681H3.652l1.23-6.326h2.65c.797 0 1.378.209 1.744.628.366.418.476 1.002.33 1.752a2.836 2.836 0 0 1-.305.847c-.143.255-.33.49-.561.703zm4.024.715l.543-2.799c.063-.318.039-.536-.068-.651-.107-.116-.336-.174-.687-.174H11.46l-.704 3.625H9.388l1.23-6.327h1.367l-.327 1.682h1.218c.767 0 1.295.134 1.586.401s.378.7.263 1.299l-.572 2.944h-1.389zm7.597-2.265a2.782 2.782 0 0 1-.305.847c-.143.255-.33.49-.561.703a2.44 2.44 0 0 1-.917.551c-.336.108-.765.164-1.286.164h-1.18l-.327 1.682h-1.378l1.23-6.326h2.649c.797 0 1.378.209 1.744.628.366.417.477 1.001.331 1.751zM17.766 10.207h-.943l-.516 2.648h.838c.557 0 .971-.105 1.242-.314.272-.21.455-.559.551-1.049.092-.47.049-.802-.125-.995s-.524-.29-1.047-.29z"/></symbol>
+  <symbol id="t-react" viewBox="0 0 24 24"><path d="M14.23 12.004a2.236 2.236 0 0 1-2.235 2.236 2.236 2.236 0 0 1-2.236-2.236 2.236 2.236 0 0 1 2.235-2.236 2.236 2.236 0 0 1 2.236 2.236zm2.648-10.69c-1.346 0-3.107.96-4.888 2.622-1.78-1.653-3.542-2.602-4.887-2.602-.41 0-.783.093-1.106.278-1.375.793-1.683 3.264-.973 6.365C1.98 8.917 0 10.42 0 12.004c0 1.59 1.99 3.097 5.043 4.03-.704 3.113-.39 5.588.988 6.38.32.187.69.275 1.102.275 1.345 0 3.107-.96 4.888-2.624 1.78 1.654 3.542 2.603 4.887 2.603.41 0 .783-.09 1.106-.275 1.374-.792 1.683-3.263.973-6.365C22.02 15.096 24 13.59 24 12.004c0-1.59-1.99-3.097-5.043-4.032.704-3.11.39-5.587-.988-6.38-.318-.184-.688-.277-1.092-.278zm-.005 1.09v.006c.225 0 .406.044.558.127.666.382.955 1.835.73 3.704-.054.46-.142.945-.25 1.44-.96-.236-2.006-.417-3.107-.534-.66-.905-1.345-1.727-2.035-2.447 1.592-1.48 3.087-2.292 4.105-2.295zm-9.77.02c1.012 0 2.514.808 4.11 2.28-.686.72-1.37 1.537-2.02 2.442-1.107.117-2.154.298-3.113.538-.112-.49-.195-.964-.254-1.42-.23-1.868.054-3.32.714-3.707.19-.09.4-.127.563-.132zm4.882 3.05c.455.468.91.992 1.36 1.564-.44-.02-.89-.034-1.345-.034-.46 0-.915.01-1.36.034.44-.572.895-1.096 1.345-1.565zM12 8.1c.74 0 1.477.034 2.202.093.406.582.802 1.203 1.183 1.86.372.64.71 1.29 1.018 1.946-.308.655-.646 1.31-1.013 1.95-.38.66-.773 1.288-1.18 1.87-.728.063-1.466.098-2.21.098-.74 0-1.477-.035-2.202-.093-.406-.582-.802-1.204-1.183-1.86-.372-.64-.71-1.29-1.018-1.946.303-.657.646-1.313 1.013-1.954.38-.66.773-1.286 1.18-1.868.728-.064 1.466-.098 2.21-.098zm-3.635.254c-.24.377-.48.763-.704 1.16-.225.39-.435.782-.635 1.174-.265-.656-.49-1.31-.676-1.947.64-.15 1.315-.283 2.015-.386zm7.26 0c.695.103 1.365.23 2.006.387-.18.632-.405 1.282-.66 1.933-.2-.39-.41-.783-.64-1.174-.225-.392-.465-.774-.705-1.146zm3.063.675c.484.15.944.317 1.375.498 1.732.74 2.852 1.708 2.852 2.476-.005.768-1.125 1.74-2.857 2.475-.42.18-.88.342-1.355.493-.28-.958-.646-1.956-1.1-2.98.45-1.017.81-2.01 1.085-2.964zm-13.395.004c.278.96.645 1.957 1.1 2.98-.45 1.017-.812 2.01-1.086 2.964-.484-.15-.944-.318-1.37-.5-1.732-.737-2.852-1.706-2.852-2.474 0-.768 1.12-1.742 2.852-2.476.42-.18.88-.342 1.356-.494zm11.678 4.28c.265.657.49 1.312.676 1.948-.64.157-1.316.29-2.016.39.24-.375.48-.762.705-1.158.225-.39.435-.788.636-1.18zm-9.945.02c.2.392.41.783.64 1.175.23.39.465.772.705 1.143-.695-.102-1.365-.23-2.006-.386.18-.63.406-1.282.66-1.933zM17.92 16.32c.112.493.2.968.254 1.423.23 1.868-.054 3.32-.714 3.708-.147.09-.338.128-.563.128-1.012 0-2.514-.807-4.11-2.28.686-.72 1.37-1.536 2.02-2.44 1.107-.118 2.154-.3 3.113-.54zm-11.83.01c.96.234 2.006.415 3.107.532.66.905 1.345 1.727 2.035 2.446-1.595 1.483-3.092 2.295-4.11 2.295-.22-.005-.406-.05-.553-.132-.666-.38-.955-1.834-.73-3.703.054-.46.142-.944.25-1.438zm4.56.64c.44.02.89.034 1.345.034.46 0 .915-.01 1.36-.034-.44.572-.895 1.095-1.345 1.565-.455-.47-.91-.993-1.36-1.565z"/></symbol>
+  <symbol id="t-shell" viewBox="0 0 24 24"><path d="M21.038,4.9l-7.577-4.498C13.009,0.134,12.505,0,12,0c-0.505,0-1.009,0.134-1.462,0.403L2.961,4.9 C2.057,5.437,1.5,6.429,1.5,7.503v8.995c0,1.073,0.557,2.066,1.462,2.603l7.577,4.497C10.991,23.866,11.495,24,12,24 c0.505,0,1.009-0.134,1.461-0.402l7.577-4.497c0.904-0.537,1.462-1.529,1.462-2.603V7.503C22.5,6.429,21.943,5.437,21.038,4.9z M15.17,18.946l0.013,0.646c0.001,0.078-0.05,0.167-0.111,0.198l-0.383,0.22c-0.061,0.031-0.111-0.007-0.112-0.085L14.57,19.29 c-0.328,0.136-0.66,0.169-0.872,0.084c-0.04-0.016-0.057-0.075-0.041-0.142l0.139-0.584c0.011-0.046,0.036-0.092,0.069-0.121 c0.012-0.011,0.024-0.02,0.036-0.026c0.022-0.011,0.043-0.014,0.062-0.006c0.229,0.077,0.521,0.041,0.802-0.101 c0.357-0.181,0.596-0.545,0.592-0.907c-0.003-0.328-0.181-0.465-0.613-0.468c-0.55,0.001-1.064-0.107-1.072-0.917 c-0.007-0.667,0.34-1.361,0.889-1.8l-0.007-0.652c-0.001-0.08,0.048-0.168,0.111-0.2l0.37-0.236 c0.061-0.031,0.111,0.007,0.112,0.087l0.006,0.653c0.273-0.109,0.511-0.138,0.726-0.088c0.047,0.012,0.067,0.076,0.048,0.151 l-0.144,0.578c-0.011,0.044-0.036,0.088-0.065,0.116c-0.012,0.012-0.025,0.021-0.038,0.028c-0.019,0.01-0.038,0.013-0.057,0.009 c-0.098-0.022-0.332-0.073-0.699,0.113c-0.385,0.195-0.52,0.53-0.517,0.778c0.003,0.297,0.155,0.387,0.681,0.396 c0.7,0.012,1.003,0.318,1.01,1.023C16.105,17.747,15.736,18.491,15.17,18.946z M19.143,17.859c0,0.06-0.008,0.116-0.058,0.145 l-1.916,1.164c-0.05,0.029-0.09,0.004-0.09-0.056v-0.494c0-0.06,0.037-0.093,0.087-0.122l1.887-1.129 c0.05-0.029,0.09-0.004,0.09,0.056V17.859z M20.459,6.797l-7.168,4.427c-0.894,0.523-1.553,1.109-1.553,2.187v8.833 c0,0.645,0.26,1.063,0.66,1.184c-0.131,0.023-0.264,0.039-0.398,0.039c-0.42,0-0.833-0.114-1.197-0.33L3.226,18.64 c-0.741-0.44-1.201-1.261-1.201-2.142V7.503c0-0.881,0.46-1.702,1.201-2.142l7.577-4.498c0.363-0.216,0.777-0.33,1.197-0.33 c0.419,0,0.833,0.114,1.197,0.33l7.577,4.498c0.624,0.371,1.046,1.013,1.164,1.732C21.686,6.557,21.12,6.411,20.459,6.797z"/></symbol>
+  <symbol id="t-sqlite" viewBox="0 0 24 24"><path d="M21.678.521c-1.032-.92-2.28-.55-3.513.544a8.71 8.71 0 0 0-.547.535c-2.109 2.237-4.066 6.38-4.674 9.544.237.48.422 1.093.544 1.561a13.044 13.044 0 0 1 .164.703s-.019-.071-.096-.296l-.05-.146a1.689 1.689 0 0 0-.033-.08c-.138-.32-.518-.995-.686-1.289-.143.423-.27.818-.376 1.176.484.884.778 2.4.778 2.4s-.025-.099-.147-.442c-.107-.303-.644-1.244-.772-1.464-.217.804-.304 1.346-.226 1.478.152.256.296.698.422 1.186.286 1.1.485 2.44.485 2.44l.017.224a22.41 22.41 0 0 0 .056 2.748c.095 1.146.273 2.13.5 2.657l.155-.084c-.334-1.038-.47-2.399-.41-3.967.09-2.398.642-5.29 1.661-8.304 1.723-4.55 4.113-8.201 6.3-9.945-1.993 1.8-4.692 7.63-5.5 9.788-.904 2.416-1.545 4.684-1.931 6.857.666-2.037 2.821-2.912 2.821-2.912s1.057-1.304 2.292-3.166c-.74.169-1.955.458-2.362.629-.6.251-.762.337-.762.337s1.945-1.184 3.613-1.72C21.695 7.9 24.195 2.767 21.678.521m-18.573.543A1.842 1.842 0 0 0 1.27 2.9v16.608a1.84 1.84 0 0 0 1.835 1.834h9.418a22.953 22.953 0 0 1-.052-2.707c-.006-.062-.011-.141-.016-.2a27.01 27.01 0 0 0-.473-2.378c-.121-.47-.275-.898-.369-1.057-.116-.197-.098-.31-.097-.432 0-.12.015-.245.037-.386a9.98 9.98 0 0 1 .234-1.045l.217-.028c-.017-.035-.014-.065-.031-.097l-.041-.381a32.8 32.8 0 0 1 .382-1.194l.2-.019c-.008-.016-.01-.038-.018-.053l-.043-.316c.63-3.28 2.587-7.443 4.8-9.791.066-.069.133-.128.198-.194Z"/></symbol>
+  <symbol id="t-typescript" viewBox="0 0 24 24"><path d="M1.125 0C.502 0 0 .502 0 1.125v21.75C0 23.498.502 24 1.125 24h21.75c.623 0 1.125-.502 1.125-1.125V1.125C24 .502 23.498 0 22.875 0zm17.363 9.75c.612 0 1.154.037 1.627.111a6.38 6.38 0 0 1 1.306.34v2.458a3.95 3.95 0 0 0-.643-.361 5.093 5.093 0 0 0-.717-.26 5.453 5.453 0 0 0-1.426-.2c-.3 0-.573.028-.819.086a2.1 2.1 0 0 0-.623.242c-.17.104-.3.229-.393.374a.888.888 0 0 0-.14.49c0 .196.053.373.156.529.104.156.252.304.443.444s.423.276.696.41c.273.135.582.274.926.416.47.197.892.407 1.266.628.374.222.695.473.963.753.268.279.472.598.614.957.142.359.214.776.214 1.253 0 .657-.125 1.21-.373 1.656a3.033 3.033 0 0 1-1.012 1.085 4.38 4.38 0 0 1-1.487.596c-.566.12-1.163.18-1.79.18a9.916 9.916 0 0 1-1.84-.164 5.544 5.544 0 0 1-1.512-.493v-2.63a5.033 5.033 0 0 0 3.237 1.2c.333 0 .624-.03.872-.09.249-.06.456-.144.623-.25.166-.108.29-.234.373-.38a1.023 1.023 0 0 0-.074-1.089 2.12 2.12 0 0 0-.537-.5 5.597 5.597 0 0 0-.807-.444 27.72 27.72 0 0 0-1.007-.436c-.918-.383-1.602-.852-2.053-1.405-.45-.553-.676-1.222-.676-2.005 0-.614.123-1.141.369-1.582.246-.441.58-.804 1.004-1.089a4.494 4.494 0 0 1 1.47-.629 7.536 7.536 0 0 1 1.77-.201zm-15.113.188h9.563v2.166H9.506v9.646H6.789v-9.646H3.375z"/></symbol>
+  <symbol id="t-vite" viewBox="0 0 24 24"><path d="m8.286 10.578.512-8.657a.306.306 0 0 1 .247-.282L17.377.006a.306.306 0 0 1 .353.385l-1.558 5.403a.306.306 0 0 0 .352.385l2.388-.46a.306.306 0 0 1 .332.438l-6.79 13.55-.123.19a.294.294 0 0 1-.252.14c-.177 0-.35-.152-.305-.369l1.095-5.301a.306.306 0 0 0-.388-.355l-1.433.435a.306.306 0 0 1-.389-.354l.69-3.375a.306.306 0 0 0-.37-.36l-2.32.536a.306.306 0 0 1-.374-.316zm14.976-7.926L17.284 3.74l-.544 1.887 2.077-.4a.8.8 0 0 1 .84.369.8.8 0 0 1 .034.783L12.9 19.93l-.013.025-.015.023-.122.19a.801.801 0 0 1-.672.37.826.826 0 0 1-.634-.302.8.8 0 0 1-.16-.67l1.029-4.981-1.12.34a.81.81 0 0 1-.86-.262.802.802 0 0 1-.165-.67l.63-3.08-2.027.468a.808.808 0 0 1-.768-.233.81.81 0 0 1-.217-.6l.389-6.57-7.44-1.33a.612.612 0 0 0-.64.906L11.58 23.691a.612.612 0 0 0 1.066-.004l11.26-20.135a.612.612 0 0 0-.644-.9z"/></symbol>
+  <symbol id="t-wordpress" viewBox="0 0 24 24"><path d="M21.469 6.825c.84 1.537 1.318 3.3 1.318 5.175 0 3.979-2.156 7.456-5.363 9.325l3.295-9.527c.615-1.54.82-2.771.82-3.864 0-.405-.026-.78-.07-1.11m-7.981.105c.647-.03 1.232-.105 1.232-.105.582-.075.514-.93-.067-.899 0 0-1.755.135-2.88.135-1.064 0-2.85-.15-2.85-.15-.585-.03-.661.855-.075.885 0 0 .54.061 1.125.09l1.68 4.605-2.37 7.08L5.354 6.9c.649-.03 1.234-.1 1.234-.1.585-.075.516-.93-.065-.896 0 0-1.746.138-2.874.138-.2 0-.438-.008-.69-.015C4.911 3.15 8.235 1.215 12 1.215c2.809 0 5.365 1.072 7.286 2.833-.046-.003-.091-.009-.141-.009-1.06 0-1.812.923-1.812 1.914 0 .89.513 1.643 1.06 2.531.411.72.89 1.643.89 2.977 0 .915-.354 1.994-.821 3.479l-1.075 3.585-3.9-11.61.001.014zM12 22.784c-1.059 0-2.081-.153-3.048-.437l3.237-9.406 3.315 9.087c.024.053.05.101.078.149-1.12.393-2.325.609-3.582.609M1.211 12c0-1.564.336-3.05.935-4.39L7.29 21.709C3.694 19.96 1.212 16.271 1.211 12M12 0C5.385 0 0 5.385 0 12s5.385 12 12 12 12-5.385 12-12S18.615 0 12 0"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.6 3.5 5.5 3.5 8.5s-1.1 5.9-3.5 8.5c-2.4-2.6-3.5-5.5-3.5-8.5S9.6 6.1 12 3.5z"/></symbol>
+  <symbol id="i-outgoing" viewBox="0 0 24 24"><path d="M4 12h12M12 7l5 5-5 5M20 5v14"/></symbol>
+  <symbol id="i-window" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 9.5h17"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9.5 3.5h5M10.5 3.5v5L5.2 18.2a1.6 1.6 0 0 0 1.4 2.3h10.8a1.6 1.6 0 0 0 1.4-2.3L13.5 8.5v-5M7.6 14h8.8"/></symbol>
+  <symbol id="i-issue" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="4" rx="1.5"/><rect x="4" y="10.5" width="16" height="4" rx="1.5"/><path d="M6 17.5h7"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M14 7l-5 5 5 5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M10 7l5 5-5 5"/></symbol>
+</svg>
+
+<div class="ribbon" role="note"><b>Mockup</b>
+  <span class="seg" role="group" aria-label="Layout to show (in Glint: Settings, More menu or ⌘K)"><button class="vbtn" id="vAnswer" aria-pressed="false">Answer first</button><button class="vbtn" id="vClassic" aria-pressed="true">Classic</button></span><span class="why">fake data from a WordPress + JS shop · not shipped</span><span class="spacer"></span>
+  <span class="seg" role="group" aria-label="State to show"><button class="vbtn" data-state-pick="live" aria-pressed="true">Live</button><button class="vbtn" data-state-pick="loading" aria-pressed="false">Loading</button><button class="vbtn" data-state-pick="down" aria-pressed="false">glintd down</button></span>
+  <span class="seg" role="group" aria-label="Theme"><button class="vbtn" data-theme-pick="system" aria-pressed="true">System</button><button class="vbtn" data-theme-pick="light" aria-pressed="false">Light</button><button class="vbtn" data-theme-pick="dark" aria-pressed="false">Dark</button></span>
+</div>
+
+<header class="app">
+  <span class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg>Glint</span>
+  <button class="proj" aria-label="Project acme-shop" aria-haspopup="menu" aria-expanded="false"><span>acme-shop</span><svg class="i"><use href="#i-down"/></svg></button>
+  <span class="spacer"></span>
+  <span class="live"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg><span>Live</span></span>
+  <button class="hbtn cmdk-btn" aria-label="Jump to" aria-haspopup="dialog"><svg class="i"><use href="#i-jump"/></svg><span class="lbl">Jump to</span><span class="kk" aria-hidden="true">⌘K</span></button>
+  <button class="hbtn" aria-label="Settings, docs and more" aria-haspopup="menu" aria-expanded="false"><svg class="i"><use href="#i-more"/></svg></button>
+</header>
+
+<div id="app"></div>
+
+<script>
+/* ============================================================
+   Fake data: a WordPress 6.7 + WooCommerce shop with a custom
+   plugin (acme-loyalty) and a React checkout widget built by Vite.
+   Times are seconds before "now" (14:32:10).
+   ============================================================ */
+const BASE = 14 * 3600 + 32 * 60 + 10;
+const clock = ago => { const s = BASE - ago, h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`; };
+const rel = ago => ago < 60 ? `${ago} s ago` : ago < 3600 ? `${Math.floor(ago / 60)} min ago` : `${Math.floor(ago / 3600)} h ago`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ico = (id, cls = "") => `<svg class="i ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const ms = v => v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${v} ms`;
+let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+const pick = a => a[Math.floor(rnd() * a.length)];
+
+/* ---- requests ---- */
+const REQ = [
+  { id: "r1", ago: 28, status: 500, method: "POST", path: "/wp-json/acme-loyalty/v1/redeem", dur: 412, sql: 14, mem: "18.2 MB", side: "php", exc: "e1", run: "req-01JE8Q4KX2" },
+  { id: "r2", ago: 34, status: 200, method: "GET", path: "/checkout/", dur: 286, sql: 41, mem: "22.4 MB", side: "php" },
+  { id: "r3", ago: 125, status: 200, method: "POST", path: "/?wc-ajax=update_order_review", dur: 174, sql: 22, mem: "19.0 MB", side: "php" },
+  { id: "r4", ago: 139, status: 500, method: "POST", path: "/wp-json/acme-loyalty/v1/redeem", dur: 398, sql: 14, mem: "18.1 MB", side: "php", exc: "e2", run: "req-01JE8Q2C1M" },
+  { id: "r5", ago: 298, status: 200, method: "GET", path: "/wp-json/wc/store/v1/cart", dur: 92, sql: 9, mem: "16.8 MB", side: "php" },
+  { id: "r6", ago: 330, status: 200, method: "POST", path: "/wp-admin/admin-ajax.php?action=heartbeat", dur: 41, sql: 4, mem: "14.2 MB", side: "php" },
+  { id: "r7", ago: 427, status: 200, method: "GET", path: "/product/oak-desk-lamp/", dur: 1420, sql: 96, mem: "31.6 MB", side: "php" },
+  { id: "r8", ago: 479, status: 422, method: "POST", path: "/wp-json/wc/store/v1/checkout", dur: 133, sql: 18, mem: "19.3 MB", side: "php", exc: "e6" },
+  { id: "r9", ago: 580, status: 404, method: "GET", path: "/wp-json/acme-loyalty/v1/balance", dur: 22, sql: 2, mem: "12.9 MB", side: "php" },
+];
+const FILL = [
+  ["GET", "/shop/", 200, 180, 34], ["GET", "/product/walnut-shelf/", 200, 240, 52], ["GET", "/wp-json/wp/v2/users/me", 200, 48, 6],
+  ["GET", "/my-account/orders/", 200, 210, 38], ["GET", "/?s=lamp&post_type=product", 200, 330, 61], ["POST", "/wp-login.php", 302, 120, 11],
+  ["GET", "/wp-admin/edit.php?post_type=product", 200, 520, 88], ["GET", "/cart/", 200, 160, 29], ["POST", "/wp-admin/admin-ajax.php?action=heartbeat", 200, 38, 4],
+  ["GET", "/wp-json/wc/store/v1/products?per_page=12", 200, 140, 24], ["GET", "/wp-json/acme-loyalty/v1/tiers", 200, 64, 3], ["GET", "/feed/", 304, 30, 2],
+  ["GET", "/wp-cron.php?doing_wp_cron", 200, 610, 47],
+];
+let ago = 640;
+for (let i = 0; i < 29; i++) {
+  const f = pick(FILL); ago += 20 + Math.floor(rnd() * 140);
+  const dur = Math.round(f[3] * (0.7 + rnd() * 0.7));
+  REQ.push({ id: "r" + (10 + i), ago, status: f[2], method: f[0], path: f[1], dur, sql: Math.max(1, Math.round(f[4] * (0.8 + rnd() * 0.4))), mem: (12 + rnd() * 14).toFixed(1) + " MB", side: "php" });
+}
+
+/* ---- exceptions (each occurrence) and issues (grouped by signature) ---- */
+const EXC = [
+  { id: "e1", ago: 28, cls: "TypeError", msg: "number_format(): Argument #1 ($num) must be of type float, string given", file: "wp-content/plugins/acme-loyalty/src/Points.php", line: 88, side: "PHP", req: "r1", issue: "p1" },
+  { id: "e2", ago: 139, cls: "TypeError", msg: "number_format(): Argument #1 ($num) must be of type float, string given", file: "wp-content/plugins/acme-loyalty/src/Points.php", line: 88, side: "PHP", req: "r4", issue: "p1" },
+  { id: "e3", ago: 141, cls: "TypeError", msg: "Cannot read properties of undefined (reading 'balance')", file: "assets/checkout/src/LoyaltyBadge.jsx", line: 24, side: "Browser", issue: "p2" },
+  { id: "e4", ago: 912, cls: "TypeError", msg: "number_format(): Argument #1 ($num) must be of type float, string given", file: "wp-content/plugins/acme-loyalty/src/Points.php", line: 88, side: "PHP", issue: "p1" },
+  { id: "e5", ago: 960, cls: "TypeError", msg: "Cannot read properties of undefined (reading 'balance')", file: "assets/checkout/src/LoyaltyBadge.jsx", line: 24, side: "Browser", issue: "p2" },
+  { id: "e6", ago: 479, cls: "WC_Data_Exception", msg: "Invalid billing email address", file: "wp-content/plugins/woocommerce/includes/class-wc-checkout.php", line: 1032, side: "PHP", req: "r8", issue: "p3", handled: true },
+  { id: "e7", ago: 1580, cls: "TypeError", msg: "number_format(): Argument #1 ($num) must be of type float, string given", file: "wp-content/plugins/acme-loyalty/src/Points.php", line: 88, side: "PHP", issue: "p1" },
+  { id: "e8", ago: 1702, cls: "wpdb error", msg: "Deadlock found when trying to get lock; try restarting transaction", file: "wp-includes/class-wpdb.php", line: 1718, side: "PHP", issue: "p4", job: "j3" },
+  { id: "e9", ago: 2210, cls: "TypeError", msg: "number_format(): Argument #1 ($num) must be of type float, string given", file: "wp-content/plugins/acme-loyalty/src/Points.php", line: 88, side: "PHP", issue: "p1" },
+];
+const ISSUES = [
+  { id: "p1", cls: "TypeError", msg: "number_format(): Argument #1 ($num) must be of type float, string given", where: "Points.php:88", events: 5, runs: 5, first: 3480, last: 28, state: "new", lead: "e1" },
+  { id: "p2", cls: "TypeError", msg: "Cannot read properties of undefined (reading 'balance')", where: "LoyaltyBadge.jsx:24", events: 2, runs: 2, first: 960, last: 141, state: "new", lead: "e3" },
+  { id: "p4", cls: "wpdb error", msg: "Deadlock found when trying to get lock; try restarting transaction", where: "class-wpdb.php:1718", events: 1, runs: 1, first: 1702, last: 1702, state: "ongoing", lead: "e8" },
+  { id: "p3", cls: "WC_Data_Exception", msg: "Invalid billing email address", where: "class-wc-checkout.php:1032", events: 1, runs: 1, first: 479, last: 479, state: "handled", lead: "e6" },
+];
+
+/* ---- logs ---- */
+const LOGS = [
+  { id: "l1", ago: 29, level: "error", msg: "Uncaught TypeError: number_format(): Argument #1 ($num) must be of type float", ch: "php", loc: "Points.php:88" },
+  { id: "l2", ago: 29, level: "info", msg: "Redeeming 500 points for user 42 (tier gold)", ch: "acme-loyalty", loc: "RedeemController.php:37" },
+  { id: "l3", ago: 33, level: "notice", msg: "Function WP_Scripts::localize was called incorrectly. The $l10n parameter must be an array.", ch: "wordpress", loc: "functions.php:6078" },
+  { id: "l4", ago: 140, level: "error", msg: "[LoyaltyBadge] render failed, falling back to empty badge", ch: "console", loc: "LoyaltyBadge.jsx:31" },
+  { id: "l5", ago: 428, level: "warning", msg: "Slow query 312 ms: SELECT … FROM wp_postmeta WHERE post_id IN (…)", ch: "acme-loyalty", loc: "ProductBadges.php:54" },
+  { id: "l6", ago: 1702, level: "error", msg: "WordPress database error Deadlock found when trying to get lock for query UPDATE wp_wc_product_meta_lookup …", ch: "wpdb", loc: "class-wpdb.php:1718" },
+];
+const LOGFILL = [
+  ["debug", "Cache miss acme_loyalty_tier_{u}", "acme-loyalty", "Tiers.php:21"], ["info", "Order #{o} status changed from pending to processing", "woocommerce", "class-wc-order.php:388"],
+  ["debug", "Transient wc_count_comments refreshed", "woocommerce", "wc-core-functions.php:1902"], ["info", "Cart restored for session {s}", "woocommerce", "class-wc-cart-session.php:144"],
+  ["info", "[vite] hmr update /src/LoyaltyBadge.jsx", "console", "client:223"], ["debug", "Points cached for user {u}: {p}", "acme-loyalty", "Points.php:61"],
+  ["warning", "Missing image size woocommerce_gallery_thumbnail for attachment {o}", "wordpress", "media.php:217"],
+];
+ago = 40;
+for (let i = 0; i < 58; i++) {
+  const f = pick(LOGFILL); ago += 10 + Math.floor(rnd() * 70);
+  LOGS.push({ id: "l" + (10 + i), ago, level: f[0], msg: f[1].replace("{u}", 40 + Math.floor(rnd() * 9)).replace("{o}", 1200 + Math.floor(rnd() * 90)).replace("{s}", "wc_" + Math.floor(rnd() * 1e6).toString(36)).replace("{p}", Math.floor(rnd() * 3000)), ch: f[2], loc: f[3] });
+}
+LOGS.sort((a, b) => a.ago - b.ago);
+
+/* ---- queries ---- */
+const QFILL = [
+  ["SELECT option_name, option_value FROM wp_options WHERE autoload IN ('yes', 'on')", 1.4, 412, "wp-includes/option.php:1115"],
+  ["SELECT * FROM wp_users WHERE ID = 42 LIMIT 1", 0.4, 1, "class-wp-user.php:211"],
+  ["SELECT meta_key, meta_value FROM wp_postmeta WHERE post_id = 318", 0.6, 37, "ProductBadges.php:54"],
+  ["SELECT t.*, tt.* FROM wp_terms AS t INNER JOIN wp_term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy = 'product_cat'", 1.9, 14, "class-wp-term-query.php:829"],
+  ["SELECT session_value FROM wp_woocommerce_sessions WHERE session_key = 't_8f1e2c'", 0.5, 1, "class-wc-session-handler.php:402"],
+  ["SELECT meta_value FROM wp_usermeta WHERE user_id = 42 AND meta_key = 'acme_points'", 0.3, 1, "Points.php:84"],
+  ["SELECT wp_posts.ID FROM wp_posts WHERE post_type = 'product' AND post_status = 'publish' ORDER BY menu_order LIMIT 0, 12", 3.2, 12, "class-wp-query.php:3302"],
+  ["UPDATE wp_options SET option_value = '1764599530' WHERE option_name = '_transient_timeout_wc_count_comments'", 0.8, 1, "option.php:880"],
+];
+const QRY = [
+  { id: "q1", ago: 28, sql: "SELECT meta_value FROM wp_usermeta WHERE user_id = 42 AND meta_key = 'acme_points'", dur: 0.4, rows: 1, loc: "Points.php:84", req: "r1" },
+  { id: "q2", ago: 427, sql: "SELECT meta_key, meta_value FROM wp_postmeta WHERE post_id IN (301, 302, 305, 311, 318, 322, 340, 351)", dur: 312, rows: 296, loc: "ProductBadges.php:54", req: "r7", slow: true },
+];
+ago = 29;
+for (let i = 0; i < 118; i++) {
+  const f = pick(QFILL); ago += Math.floor(rnd() * 28);
+  const r = REQ.slice().sort((a, b) => Math.abs(a.ago - ago) - Math.abs(b.ago - ago))[0];
+  QRY.push({ id: "q" + (10 + i), ago, sql: f[0], dur: +(f[1] * (0.6 + rnd() * 0.9)).toFixed(1), rows: f[2], loc: f[3], req: r.id });
+}
+QRY.sort((a, b) => a.ago - b.ago);
+
+const R1Q = [
+  ["SELECT option_name, option_value FROM wp_options WHERE autoload IN ('yes', 'on')", 0.31, "wp-includes/option.php:1115"],
+  ["SELECT * FROM wp_users WHERE ID = 42 LIMIT 1", 0.04, "class-wp-user.php:211"],
+  ["SELECT user_id, meta_key, meta_value FROM wp_usermeta WHERE user_id IN (42) ORDER BY umeta_id ASC", 0.09, "class-wp-metadata-lazyloader.php:62"],
+  ["SELECT session_value FROM wp_woocommerce_sessions WHERE session_key = '42'", 0.05, "class-wc-session-handler.php:402"],
+  ["SELECT option_value FROM wp_options WHERE option_name = 'acme_loyalty_settings' LIMIT 1", 0.03, "option.php:242"],
+  ["SELECT * FROM wp_acme_tiers WHERE min_points <= 1250 ORDER BY min_points DESC LIMIT 1", 0.11, "Tiers.php:28"],
+  ["SELECT meta_value FROM wp_usermeta WHERE user_id = 42 AND meta_key = 'acme_points'", 0.04, "Points.php:84"],
+  ["SELECT ID, post_status FROM wp_posts WHERE ID = 1284 AND post_type = 'shop_order'", 0.06, "RedeemController.php:33"],
+  ["SELECT meta_key, meta_value FROM wp_postmeta WHERE post_id = 1284", 0.08, "class-wc-order-data-store-cpt.php:91"],
+  ["SELECT * FROM wp_wc_orders WHERE id = 1284 LIMIT 1", 0.07, "class-wc-order-data-store.php:604"],
+  ["SELECT * FROM wp_wc_order_addresses WHERE order_id = 1284", 0.05, "class-wc-order-data-store.php:640"],
+  ["SELECT * FROM wp_wc_order_operational_data WHERE order_id = 1284", 0.05, "class-wc-order-data-store.php:655"],
+  ["SELECT option_value FROM wp_options WHERE option_name = 'woocommerce_currency' LIMIT 1", 0.03, "option.php:242"],
+  ["SELECT option_value FROM wp_options WHERE option_name = 'rewrite_rules' LIMIT 1", 0.19, "option.php:242"],
+];
+R1Q.forEach(([sql, dur, loc], i) => QRY.push({ id: "q1x" + i, ago: 28, sql, dur, rows: 1, loc, req: "r1" }));
+QRY.forEach(q => { if (q.req === "r1" && !q.id.startsWith("q1x")) q.req = "r2"; });
+
+/* ---- the rest ---- */
+const JOBS = [
+  { id: "j1", ago: 96, status: "done", hook: "action_scheduler_run_queue", dur: 212, sql: 31 },
+  { id: "j2", ago: 700, status: "done", hook: "woocommerce_cleanup_sessions", dur: 88, sql: 6 },
+  { id: "j3", ago: 1702, status: "failed", hook: "wc_scheduled_sales", dur: 5040, sql: 212 },
+  { id: "j4", ago: 1760, status: "done", hook: "acme_loyalty_expire_points", dur: 640, sql: 58 },
+  { id: "j5", ago: 2400, status: "done", hook: "wp_version_check", dur: 1180, sql: 3 },
+  { id: "j6", ago: 3300, status: "done", hook: "delete_expired_transients", dur: 44, sql: 2 },
+];
+const HTTP = [
+  { id: "h1", ago: 30, status: 200, method: "POST", url: "https://api.stripe.com/v1/payment_intents", dur: 388, loc: "class-wc-stripe-api.php:142" },
+  { id: "h2", ago: 2400, status: 200, method: "POST", url: "https://api.wordpress.org/core/version-check/1.7/", dur: 1040, loc: "update.php:186" },
+  { id: "h3", ago: 1200, status: 429, method: "GET", url: "https://api.exchangerate.host/latest?base=EUR", dur: 211, loc: "Currency.php:40" },
+  { id: "h4", ago: 1900, status: 200, method: "POST", url: "http://localhost:11434/api/chat", dur: 2210, loc: "Describe.php:72" },
+];
+const BROWSER = [
+  { id: "b1", ago: 141, kind: "error", what: "TypeError: Cannot read properties of undefined (reading 'balance')", page: "/checkout/", dur: null, ua: "Chrome 131" },
+  { id: "b2", ago: 36, kind: "load", what: "Page load", page: "/checkout/", dur: 1180, ua: "Chrome 131" },
+  { id: "b3", ago: 30, kind: "fetch", what: "POST /wp-json/acme-loyalty/v1/redeem → 500", page: "/checkout/", dur: 431, ua: "Chrome 131" },
+  { id: "b4", ago: 300, kind: "fetch", what: "GET /wp-json/wc/store/v1/cart → 200", page: "/cart/", dur: 104, ua: "Chrome 131" },
+  { id: "b5", ago: 430, kind: "load", what: "Page load", page: "/product/oak-desk-lamp/", dur: 2310, ua: "Firefox 133" },
+  { id: "b6", ago: 960, kind: "error", what: "TypeError: Cannot read properties of undefined (reading 'balance')", page: "/checkout/", dur: null, ua: "Firefox 133" },
+];
+const VALUES = [
+  { id: "v1", ago: 29, label: "points", val: '"1,250"', loc: "RedeemController.php:39" },
+  { id: "v2", ago: 140, label: "cart", val: "{ items: 3, total: 184.5, coupon: null }", loc: "checkout.js:88" },
+  { id: "v3", ago: 1210, label: "tier", val: '{ name: "gold", rate: 0.05 }', loc: "Tiers.php:30" },
+];
+const TESTS = [
+  { id: "t1", ago: 1500, status: "failed", cmd: "vendor/bin/phpunit --testsuite loyalty", tests: 48, failed: 2, dur: 6200 },
+  { id: "t2", ago: 2800, status: "passed", cmd: "npm run test -- LoyaltyBadge", tests: 12, failed: 0, dur: 1900 },
+];
+const LLM = [
+  { id: "m1", ago: 1900, model: "llama3.1:8b", label: "product description", tin: 412, tout: 188, dur: 2210 },
+  { id: "m2", ago: 2060, model: "llama3.1:8b", label: "product description", tin: 398, tout: 201, dur: 2390 },
+];
+const AGENTS = [
+  { id: "a1", ago: 20, agent: "Claude Code", task: "Fix redeem points error", tools: 23, failures: 1, dur: 412000 },
+  { id: "a2", ago: 3100, agent: "Claude Code", task: "Add tier badge to checkout", tools: 61, failures: 3, dur: 1520000 },
+];
+
+let T_LABEL;
+/* ---- pauses: a program waiting for a human (ctl.pause) ---- */
+const PAUSES = [
+  { id: "z1", ago: 64, run: "wp import-products --file=feed.csv", mark: "t-php", file: "wp-content/plugins/acme-loyalty/bin/import-products.php", line: 58,
+    reason: "Price is negative for SKU OAK-12. Continue with 0?", def: "0", payload: { sku: "OAK-12", price: -12.5, row: 418, of: 1240 } },
+];
+/* ---- problems that are not exceptions: failures expected in tests, findings ---- */
+const STATE_RANK = { new: 0, ongoing: 1, test: 2, handled: 3, finding: 4 };
+ISSUES.push(
+  { id: "p5", cls: "Test failed", msg: "RedeemTest::test_formats_points expected \"1,250 pts\", got TypeError", where: "tests/RedeemTest.php:31", events: 1, runs: 1, first: 1500, last: 1500, state: "test", open: "#/c/tests/t1" },
+  { id: "f1", cls: "N+1 queries", msg: "wp_postmeta queried 41 times in GET /product/oak-desk-lamp/", where: "ProductBadges.php:54", events: 41, runs: 1, first: 427, last: 427, state: "finding", open: "#/c/requests/r7" },
+  { id: "f2", cls: "Slow SQL", msg: "SELECT … FROM wp_postmeta WHERE post_id IN (…) took 312 ms", where: "ProductBadges.php:54", events: 1, runs: 1, first: 427, last: 427, state: "finding", open: "#/c/queries/q2" },
+  { id: "f3", cls: "Slower than usual", msg: "GET /product/{slug}/ took 1.42 s, usually 240 ms", where: "single-product.php", events: 1, runs: 1, first: 427, last: 427, state: "finding", open: "#/c/requests/r7" },
+  { id: "f4", cls: "Flaky", msg: "LoyaltyBadge.test.jsx failed once and passed on rerun, no code change", where: "LoyaltyBadge.test.jsx:12", events: 1, runs: 2, first: 2800, last: 2800, state: "finding", open: "#/c/tests/t2" },
+);
+/* ---- runs: one per request, job, script, test command, browser page ---- */
+const RUNS = [
+  ...REQ.map(r => ({ id: "run-" + r.id, ago: r.ago, kind: "request", title: `${r.method} ${r.path}`, mark: "t-wordpress", outcome: r.status >= 500 ? "failed" : "ok", events: r.sql + (r.exc ? 4 : 2), dur: r.dur, open: `#/c/requests/${r.id}`, read: r.id === "r1" ? "Claude Code" : null })),
+  { id: "run-s1", ago: 64, kind: "script", title: "wp import-products --file=feed.csv", mark: "t-php", outcome: "waiting", events: 842, dur: null, open: "#/c/pauses/z1" },
+  { id: "run-s2", ago: 900, kind: "script", title: "npm run build", mark: "t-vite", outcome: "ok", events: 6, dur: 8400, open: "#/c/runs/run-s2" },
+  { id: "run-s3", ago: 2900, kind: "script", title: "npm run build", mark: "t-vite", outcome: "ok", events: 6, dur: 9100, open: "#/c/runs/run-s3" },
+  ...JOBS.map(j => ({ id: "run-" + j.id, ago: j.ago, kind: "job", title: j.hook, mark: "t-wordpress", outcome: j.status === "failed" ? "failed" : "ok", events: j.sql + 1, dur: j.dur, open: `#/c/jobs/${j.id}` })),
+  ...TESTS.map(t => ({ id: "run-" + t.id, ago: t.ago, kind: "test", title: t.cmd, mark: t.cmd.includes("phpunit") ? "t-php" : "t-vite", outcome: t.status === "failed" ? "failed" : "ok", events: t.tests, dur: t.dur, open: `#/c/tests/${t.id}` })),
+  { id: "run-b1", ago: 36, kind: "browser", title: "/checkout/ in Chrome 131", mark: "t-chrome", outcome: "failed", events: 23, dur: 1180, open: "#/c/browser/b1" },
+  { id: "run-b2", ago: 430, kind: "browser", title: "/product/oak-desk-lamp/ in Chrome 131", mark: "t-chrome", outcome: "ok", events: 9, dur: 2310, open: "#/c/browser/b5" },
+];
+/* ---- files: the fragile code map (GET /v1/fragile, /v1/codemap, /v1/graph) ---- */
+const FILES = [
+  { id: "fl1", path: "wp-content/plugins/acme-loyalty/src/Points.php", mark: "t-php", fails: 5, last: 28, slow: 0, churn: 7, fanin: 3, callers: ["RedeemController::handle()", "BadgeShortcode::render()", "MyAccount::points_tab()"], callees: ["get_user_meta()", "Tiers::for_user()", "number_format()"] },
+  { id: "fl2", path: "assets/checkout/src/LoyaltyBadge.jsx", mark: "t-react", fails: 2, last: 141, slow: 0, churn: 9, fanin: 1, callers: ["CheckoutSidebar"], callees: ["useLoyalty()"] },
+  { id: "fl8", path: "tests/RedeemTest.php", mark: "t-php", fails: 1, last: 1500, slow: 0, churn: 3, fanin: 0, callers: [], callees: ["RedeemController::handle()"] },
+  { id: "fl3", path: "wp-content/plugins/acme-loyalty/src/ProductBadges.php", mark: "t-php", fails: 0, last: null, slow: 2, churn: 4, fanin: 2, callers: ["single-product.php", "BadgeShortcode::render()"], callees: ["get_post_meta()"] },
+  { id: "fl4", path: "wp-content/plugins/acme-loyalty/src/RedeemController.php", mark: "t-php", fails: 0, last: null, slow: 0, churn: 5, fanin: 1, callers: ["rest_api_init"], callees: ["Points::format()", "wc_get_order()"] },
+  { id: "fl5", path: "wp-content/plugins/acme-loyalty/src/Tiers.php", mark: "t-php", fails: 0, last: null, slow: 0, churn: 2, fanin: 4, callers: ["Points::format()", "MyAccount::points_tab()"], callees: ["$wpdb->get_row()"] },
+  { id: "fl6", path: "assets/checkout/src/useLoyalty.js", mark: "t-javascript", fails: 0, last: null, slow: 0, churn: 3, fanin: 2, callers: ["LoyaltyBadge", "CheckoutSidebar"], callees: ["fetch()"] },
+  { id: "fl7", path: "wp-content/themes/acme/templates/badge.php", mark: "t-php", fails: 0, last: null, slow: 0, churn: 1, fanin: 1, callers: ["BadgeShortcode::render()"], callees: [] },
+];
+FILES.forEach(f => { f.score = f.fails * 10 + f.slow * 4 + f.churn + f.fanin; f.name = f.path.split("/").pop(); f.dir = f.path.slice(0, f.path.lastIndexOf("/")); });
+AGENTS[0].reads = 12; AGENTS[1].reads = 19;
+/* every log, query, exception, value and outgoing call that ran inside a request points at it */
+const nearReq = ago => { const r = REQ.slice().sort((a, b) => Math.abs(a.ago - ago) - Math.abs(b.ago - ago))[0]; return Math.abs(r.ago - ago) <= 90 ? r.id : null; };
+[...LOGS, ...EXC, ...VALUES, ...HTTP].forEach(x => { if (x.req === undefined) x.req = (x.ch === "console" || x.side === "Browser" || x.job || (x.loc || "").endsWith(".js:88")) ? null : nearReq(x.ago); });
+ISSUES.forEach(p => { p.rank = STATE_RANK[p.state] * 100000 + p.last; });
+const tiMark = id => id ? `<svg class="ti" aria-hidden="true"><use href="#${id}"/></svg>` : "";
+
+/* ============================================================
+   Entry types: sidebar and table columns
+   ============================================================ */
+const sqlHi = s => esc(s).replace(/\b(SELECT|FROM|WHERE|AND|OR|IN|LIMIT|ORDER BY|INNER JOIN|ON|AS|UPDATE|SET|INSERT|INTO|VALUES)\b/g, "<b>$1</b>");
+const stCls = s => "st s" + String(s)[0];
+const durCell = (v, max, slow) => `<span class="dur${slow ? " slow" : ""}"><span>${ms(v)}</span><i style="--w:${Math.min(100, Math.round(v / max * 100))}%"></i></span>`;
+const timeCell = r => `<span>${clock(r.ago)}</span>`;
+const pathCell = p => { const [a, q] = p.split("?"); return `<span class="path">${esc(a)}${q ? `<span class="q">?${esc(q)}</span>` : ""}</span>`; };
+
+const TYPES = [
+  { g: "Problems", id: "issues", label: "Problems", icon: "i-issue", rows: ISSUES, sortKey: "rank", sortAsc: true, bad: r => r.state === "new" || r.state === "ongoing",
+    sum: "failures grouped by signature, failures expected in tests, and findings", search: "Search problems, files…",
+    filters: [["all", "All"], ["new", "New"], ["ongoing", "Ongoing"], ["handled", "Handled"], ["test", "In tests"], ["finding", "Findings"]], filt: (r, f) => r.state === f,
+    cols: [
+      { k: "rank", label: "Problem", w: "auto", cls: "two-line", f: r => `<span class="l1">${esc(r.cls)}</span><span class="l2">${esc(r.msg)}</span>` },
+      { k: "where", label: "Where", w: "180px", cls: "opt", f: r => `<span class="loc">${esc(r.where)}</span>` },
+      { k: "state", label: "State", w: "104px", f: r => r.state === "new" ? `<span class="pill fail">new</span>` : r.state === "handled" ? `<span class="pill">handled</span>` : r.state === "test" ? `<span class="pill">in tests</span>` : r.state === "finding" ? `<span class="tag">finding</span>` : `<span class="pill warn">ongoing</span>` },
+      { k: "events", label: "Events", w: "76px", num: 1, f: r => r.events },
+      { k: "runs", label: "Runs", w: "64px", num: 1, cls: "opt2", f: r => r.runs },
+      { k: "last", label: "Last seen", w: "100px", num: 1, rev: 1, f: r => `<span class="dim">${rel(r.last)}</span>` },
+    ], open: r => r.open || `#/c/exceptions/${r.lead}` },
+  { g: "Server", id: "requests", label: "Requests", icon: "i-globe", rows: REQ, sortKey: "ago", bad: r => r.status >= 500,
+    sum: "newest first", search: "Search path, method, status…",
+    filters: [["all", "All"], ["2", "2xx"], ["3", "3xx"], ["4", "4xx"], ["5", "5xx"]], filt: (r, f) => String(r.status)[0] === f,
+    cols: [
+      { k: "ago", label: "Time", w: "92px", cls: "time", rev: 1, f: timeCell },
+      { k: "status", label: "Status", w: "72px", f: r => `<span class="${stCls(r.status)}">${r.status}</span>` },
+      { k: "method", label: "Method", w: "72px", cls: "opt2", f: r => `<span class="meth">${r.method}</span>` },
+      { k: "path", label: "Path", w: "auto", f: r => `<span class="meth narrow-only">${r.method}</span>${pathCell(r.path)}` },
+      { k: "sql", label: "Queries", w: "84px", num: 1, cls: "opt", f: r => `<span class="dim">${r.sql}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: r => durCell(r.dur, 1500, r.dur > 1000) },
+    ], open: r => `#/c/requests/${r.id}` },
+  { g: "Server", id: "exceptions", label: "Exceptions", icon: "k-exc", rows: EXC, sortKey: "ago", bad: r => !r.handled,
+    sum: "every occurrence, newest first", search: "Search class, message, file…",
+    filters: [["all", "All"], ["PHP", "PHP"], ["Browser", "Browser"], ["handled", "Handled"]], filt: (r, f) => f === "handled" ? r.handled : r.side === f,
+    cols: [
+      { k: "ago", label: "Time", w: "92px", cls: "time", rev: 1, f: timeCell },
+      { k: "cls", label: "Class", w: "150px", f: r => `<b>${esc(r.cls)}</b>` },
+      { k: "msg", label: "Message", w: "auto", f: r => `<span class="dim">${esc(r.msg)}</span>${r.handled ? ` <span class="tag">handled</span>` : ""}` },
+      { k: "file", label: "Location", w: "200px", cls: "opt", f: r => `<span class="loc">${esc(r.file.split("/").pop())}:${r.line}</span>` },
+      { k: "side", label: "Side", w: "104px", cls: "opt2", f: r => `<span class="side-tag">${tiMark(r.side === "PHP" ? "t-php" : "t-react")}${r.side}</span>` },
+    ], open: r => `#/c/exceptions/${r.id}` },
+  { g: "Server", id: "logs", label: "Logs", icon: "k-log", rows: LOGS, sortKey: "ago", bad: r => r.level === "error",
+    sum: "PHP, WordPress, plugins and the browser console", search: "Search messages…",
+    filters: [["all", "All"], ["error", "Error"], ["warning", "Warning"], ["info", "Info"], ["debug", "Debug"]], filt: (r, f) => r.level === f || (f === "info" && r.level === "notice"),
+    cols: [
+      { k: "ago", label: "Time", w: "92px", cls: "time", rev: 1, f: timeCell },
+      { k: "level", label: "Level", w: "84px", f: r => `<span class="lvl ${r.level}">${r.level}</span>` },
+      { k: "msg", label: "Message", w: "auto", f: r => esc(r.msg) },
+      { k: "ch", label: "Channel", w: "120px", cls: "opt", f: r => `<span class="dim">${esc(r.ch)}</span>` },
+      { k: "loc", label: "Location", w: "190px", cls: "opt2", f: r => `<span class="loc">${esc(r.loc)}</span>` },
+    ], open: r => `#/c/logs/${r.id}` },
+  { g: "Server", id: "queries", label: "Queries", icon: "k-sql", rows: QRY, sortKey: "ago", bad: () => false, warnCount: r => r.slow,
+    sum: "MySQL through wpdb, bindings filled in", search: "Search SQL, table, file…",
+    filters: [["all", "All"], ["slow", "Slow"], ["select", "SELECT"], ["write", "Writes"]], filt: (r, f) => f === "slow" ? r.slow || r.dur > 100 : f === "select" ? r.sql.startsWith("SELECT") : !r.sql.startsWith("SELECT"),
+    cols: [
+      { k: "ago", label: "Time", w: "92px", cls: "time", rev: 1, f: timeCell },
+      { k: "sql", label: "Query", w: "auto", cls: "wrap-sql", f: r => sqlHi(r.sql) },
+      { k: "rows", label: "Rows", w: "64px", num: 1, cls: "opt", f: r => `<span class="dim">${r.rows}</span>` },
+      { k: "loc", label: "Caller", w: "200px", cls: "opt2", f: r => `<span class="loc">${esc(r.loc)}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: r => durCell(r.dur, 320, r.slow) },
+    ], open: r => `#/c/queries/${r.id}` },
+  { g: "Server", id: "jobs", label: "Jobs", icon: "k-job", rows: JOBS, sortKey: "ago", bad: r => r.status === "failed",
+    sum: "WP-Cron and Action Scheduler", search: "Search hooks…",
+    filters: [["all", "All"], ["failed", "Failed"], ["done", "Done"]], filt: (r, f) => r.status === f,
+    cols: [
+      { k: "ago", label: "Time", w: "92px", cls: "time", rev: 1, f: timeCell },
+      { k: "status", label: "Status", w: "84px", f: r => `<span class="lvl ${r.status}">${r.status}</span>` },
+      { k: "hook", label: "Hook", w: "auto", f: r => `<span class="path">${esc(r.hook)}</span>` },
+      { k: "sql", label: "Queries", w: "84px", num: 1, cls: "opt", f: r => `<span class="dim">${r.sql}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: r => durCell(r.dur, 5100, r.dur > 3000) },
+    ], open: r => `#/c/jobs/${r.id}` },
+  { g: "Server", id: "http", label: "Outgoing HTTP", icon: "i-outgoing", rows: HTTP, sortKey: "ago", bad: r => r.status >= 500, warnCount: r => r.status >= 400,
+    sum: "calls your server made", search: "Search URL, host…",
+    filters: [["all", "All"], ["2", "2xx"], ["4", "4xx"], ["5", "5xx"]], filt: (r, f) => String(r.status)[0] === f,
+    cols: [
+      { k: "ago", label: "Time", w: "92px", cls: "time", rev: 1, f: timeCell },
+      { k: "status", label: "Status", w: "72px", f: r => `<span class="${stCls(r.status)}">${r.status}</span>` },
+      { k: "method", label: "Method", w: "72px", f: r => `<span class="meth">${r.method}</span>` },
+      { k: "url", label: "URL", w: "auto", f: r => pathCell(r.url) },
+      { k: "loc", label: "Caller", w: "200px", cls: "opt", f: r => `<span class="loc">${esc(r.loc)}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: r => durCell(r.dur, 2300, r.dur > 1000) },
+    ], open: r => `#/c/http/${r.id}` },
+  { g: "Browser", id: "browser", label: "Browser", icon: "i-window", rows: BROWSER, sortKey: "ago", bad: r => r.kind === "error",
+    sum: "page loads, fetches and errors from the checkout widget", search: "Search pages, errors…",
+    filters: [["all", "All"], ["error", "Errors"], ["load", "Loads"], ["fetch", "Fetches"]], filt: (r, f) => r.kind === f,
+    cols: [
+      { k: "ago", label: "Time", w: "92px", cls: "time", rev: 1, f: timeCell },
+      { k: "kind", label: "Kind", w: "72px", f: r => `<span class="lvl ${r.kind === "error" ? "error" : "info"}">${r.kind}</span>` },
+      { k: "what", label: "What", w: "auto", f: r => esc(r.what) },
+      { k: "page", label: "Page", w: "200px", cls: "opt", f: r => `<span class="path">${esc(r.page)}</span>` },
+      { k: "ua", label: "Browser", w: "120px", cls: "opt2", f: r => `<span class="side-tag">${tiMark("t-chrome")}${esc(r.ua)}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: r => r.dur ? durCell(r.dur, 2400, r.dur > 2000) : `<span class="dim">–</span>` },
+    ], open: r => `#/c/browser/${r.id}` },
+  { g: "Debugging", id: "values", label: "Values", icon: "k-value", rows: VALUES, sortKey: "ago", bad: () => false,
+    sum: "what you sent with glint()", search: "Search labels, values…",
+    cols: [
+      { k: "ago", label: "Time", w: "92px", cls: "time", rev: 1, f: timeCell },
+      { k: "label", label: "Label", w: "120px", f: r => `<b>${esc(r.label)}</b>` },
+      { k: "val", label: "Value", w: "auto", f: r => `<span class="mono">${esc(r.val)}</span>` },
+      { k: "loc", label: "Location", w: "200px", cls: "opt", f: r => `<span class="loc">${esc(r.loc)}</span>` },
+    ], open: r => `#/c/values/${r.id}` },
+  { g: "Debugging", id: "tests", label: "Test runs", icon: "i-flask", rows: TESTS, sortKey: "ago", bad: r => r.status === "failed",
+    sum: "PHPUnit and Vitest", search: "Search commands…",
+    cols: [
+      { k: "ago", label: "Time", w: "92px", cls: "time", rev: 1, f: timeCell },
+      { k: "status", label: "Result", w: "84px", f: r => `<span class="lvl ${r.status}">${r.status}</span>` },
+      { k: "cmd", label: "Command", w: "auto", f: r => `${tiMark(r.cmd.includes("phpunit") ? "t-php" : "t-vite")}<span class="mono">${esc(r.cmd)}</span>` },
+      { k: "failed", label: "Failed", w: "72px", num: 1, f: r => `${r.failed} / ${r.tests}` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: r => durCell(r.dur, 6300) },
+    ], open: r => `#/c/tests/${r.id}` },
+  { g: "AI", id: "llm", label: "LLM calls", icon: "k-llm", rows: LLM, sortKey: "ago", bad: () => false,
+    sum: "through Ollama, from the description generator", search: "Search prompts…",
+    cols: [
+      { k: "ago", label: "Time", w: "92px", cls: "time", rev: 1, f: timeCell },
+      { k: "model", label: "Model", w: "140px", f: r => `<span class="mono">${esc(r.model)}</span>` },
+      { k: "label", label: "Label", w: "auto", f: r => esc(r.label) },
+      { k: "tin", label: "Tokens in / out", w: "120px", num: 1, cls: "opt", f: r => `<span class="dim">${r.tin} / ${r.tout}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: r => durCell(r.dur, 2400) },
+    ], open: r => `#/c/llm/${r.id}` },
+  { g: "AI", id: "agents", label: "Agent sessions", icon: "k-session", rows: AGENTS, sortKey: "ago", bad: () => false,
+    sum: "what coding agents did here", search: "Search tasks…",
+    cols: [
+      { k: "ago", label: "Started", w: "92px", cls: "time", rev: 1, f: timeCell },
+      { k: "agent", label: "Agent", w: "120px", f: r => esc(r.agent) },
+      { k: "task", label: "Task", w: "auto", f: r => esc(r.task) },
+      { k: "tools", label: "Tool calls", w: "92px", num: 1, cls: "opt", f: r => `<span class="dim">${r.tools}</span>` },
+      { k: "reads", label: "Glint reads", w: "100px", num: 1, cls: "opt2", f: r => `<span class="dim">${r.reads}</span>` },
+      { k: "dur", label: "Duration", w: "100px", num: 1, f: r => `<span class="dim">${Math.round(r.dur / 60000)} min</span>` },
+    ], open: r => `#/c/agents/${r.id}` },
+];
+TYPES.push(
+  { id: "pauses", label: "Pauses", icon: "i-pause", rows: PAUSES, sortKey: "ago", bad: r => !r.answered, badIcon: "i-pause", badCls: "warn",
+    sum: "programs waiting for you", search: "Search pauses…",
+    cols: [
+      { k: "ago", label: "Since", w: "92px", cls: "time", rev: 1, f: timeCell },
+      { k: "run", label: "Program", w: "280px", f: r => `${tiMark(r.mark)}<span class="mono">${esc(r.run)}</span>` },
+      { k: "reason", label: "Question", w: "auto", f: r => esc(r.reason) },
+      { k: "answered", label: "State", w: "120px", f: r => r.answered ? `<span class="pill">${r.answer === "stopped" ? "stopped" : "answered"}</span>` : `<span class="pill warn">waiting</span>` },
+    ], open: r => `#/c/pauses/${r.id}` },
+  { id: "runs", label: "Runs", icon: "i-run", rows: RUNS, sortKey: "ago", bad: r => r.outcome === "failed",
+    sum: "every request, job, script, test command and browser page", search: "Search runs…",
+    filters: [["all", "All"], ["request", "Requests"], ["script", "Scripts"], ["job", "Jobs"], ["test", "Tests"], ["browser", "Browser"]], filt: (r, f) => r.kind === f,
+    cols: [
+      { k: "ago", label: "Time", w: "92px", cls: "time", rev: 1, f: timeCell },
+      { k: "title", label: "Run", w: "auto", f: r => `${tiMark(r.mark)}<span class="${r.kind === "request" || r.kind === "browser" ? "path" : "mono"}">${esc(r.title)}</span>${r.read ? ` <span class="pill read" title="Claude Code read this run 12 s ago">read by ${r.read}</span>` : ""}` },
+      { k: "outcome", label: "Outcome", w: "96px", cls: "opt2", f: r => `<span class="lvl ${r.outcome === "failed" ? "failed" : r.outcome === "waiting" ? "warning" : "done"}">${r.outcome}</span>` },
+      { k: "kind", label: "Kind", w: "84px", cls: "opt", f: r => `<span class="dim">${r.kind}</span>` },
+      { k: "events", label: "Events", w: "76px", num: 1, cls: "opt2", f: r => `<span class="dim">${r.events}</span>` },
+      { k: "dur", label: "Duration", w: "128px", num: 1, f: r => r.dur ? durCell(r.dur, 9200, r.dur > 3000) : `<span class="dim">running</span>` },
+    ], open: r => r.open },
+  { id: "files", label: "Files", icon: "i-file", rows: FILES, sortKey: "score", bad: r => r.fails > 0,
+    sum: "files ranked by where things broke, slow queries, changes and callers", search: "Search files…",
+    filters: [["all", "All"], ["fail", "Failing"], ["slow", "Slow SQL"], ["churn", "Changed often"]], filt: (r, f) => f === "fail" ? r.fails > 0 : f === "slow" ? r.slow > 0 : r.churn >= 5,
+    cols: [
+      { k: "path", label: "File", w: "auto", f: r => `${tiMark(r.mark)}<b class="mono">${esc(r.name)}</b> <span class="loc">${esc(r.dir)}</span>` },
+      { k: "fails", label: "Failures", w: "88px", num: 1, f: r => r.fails ? `<span class="lvl failed">${r.fails}</span>` : `<span class="dim">0</span>` },
+      { k: "slow", label: "Slow SQL", w: "88px", num: 1, cls: "opt", f: r => r.slow ? `<span class="lvl warning">${r.slow}</span>` : `<span class="dim">0</span>` },
+      { k: "churn", label: "Changes, 30 d", w: "112px", num: 1, cls: "opt2", f: r => `<span class="dim">${r.churn}</span>` },
+      { k: "fanin", label: "Callers", w: "80px", num: 1, cls: "opt2", f: r => `<span class="dim">${r.fanin}</span>` },
+      { k: "last", label: "Last failure", w: "112px", num: 1, rev: 1, f: r => r.last ? `<span class="dim">${rel(r.last)}</span>` : `<span class="dim">–</span>` },
+    ], open: r => `#/c/files/${r.id}` },
+);
+const GROUP = { issues: "Needs you", pauses: "Needs you", runs: "Activity", requests: "Activity", jobs: "Activity", tests: "Activity", browser: "Activity",
+  exceptions: "Activity", logs: "Activity", queries: "Activity", http: "Activity", values: "Activity", llm: "Activity", files: "Project", agents: "Project" };
+const ORDER = ["issues", "pauses", "runs", "requests", "jobs", "tests", "browser", "exceptions", "logs", "queries", "http", "values", "llm", "files", "agents"];
+TYPES.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id)).forEach(t => { t.g = GROUP[t.id]; });
+T_LABEL = { browser: "Browser pages" }; TYPES.forEach(t => { if (T_LABEL[t.id]) t.label = T_LABEL[t.id]; });
+["exceptions", "logs", "queries", "http", "values"].forEach(id => { TYPES.find(t => t.id === id).groupable = true; });
+/* the kind's glyph leads every row, ringed by its level, as on the window's event rows */
+const LEAD = {
+  issues: r => r.state === "finding" ? ["i-finding", ""] : r.state === "test" ? ["i-flask", ""] : r.state === "handled" ? ["k-exc", ""] : ["i-x", "lv-error"],
+  pauses: r => r.answered ? ["i-check", ""] : ["i-pause", "lv-warn"],
+  runs: r => r.outcome === "failed" ? ["i-x", "lv-error"] : r.outcome === "waiting" ? ["i-pause", "lv-warn"] : ["i-check", ""],
+  requests: r => ["i-globe", r.status >= 500 ? "lv-error" : r.status >= 400 ? "lv-warn" : ""],
+  jobs: r => ["k-job", r.status === "failed" ? "lv-error" : ""],
+  tests: r => ["i-flask", r.status === "failed" ? "lv-error" : ""],
+  browser: r => [r.kind === "error" ? "k-exc" : r.kind === "load" ? "i-window" : "i-outgoing", r.kind === "error" ? "lv-error" : ""],
+  exceptions: r => ["k-exc", r.handled ? "" : "lv-error"],
+  logs: r => ["k-log", r.level === "error" ? "lv-error" : r.level === "warning" ? "lv-warn" : ""],
+  queries: r => ["k-sql", r.slow ? "lv-warn" : ""],
+  http: r => ["i-outgoing", r.status >= 500 ? "lv-error" : r.status >= 400 ? "lv-warn" : ""],
+  values: () => ["k-value", ""], llm: () => ["k-llm", ""], agents: () => ["k-session", ""],
+  files: r => ["i-file", r.fails ? "lv-error" : r.slow ? "lv-warn" : ""],
+};
+/* only in lists that mix kinds; in a one-kind table the glyph repeats and its ring repeats the status */
+const MIXED = ["issues", "runs", "browser"];
+TYPES.forEach(t => { const L = LEAD[t.id]; if (L && MIXED.includes(t.id)) t.cols.unshift({ k: "_lead", label: "Kind", w: "48px", nosort: 1, cls: "lead", f: r => { const [i, lv] = L(r); return `<span class="r-lead ${lv}">${ico(i)}</span>`; } }); });
+const T = Object.fromEntries(TYPES.map(t => [t.id, t]));
+/* Requests, Jobs, Test runs and Browser pages are kinds of run: one place in the sidebar (Runs), and
+   picking a kind there shows that kind's own columns. Their routes stay, so links and Back work. */
+const KIND_T = { request: "requests", job: "jobs", test: "tests", browser: "browser" };
+const T_KIND = { requests: "request", jobs: "job", tests: "test", browser: "browser" };
+Object.keys(T_KIND).forEach(id => { T[id].nav = false; });
+const viewType = t => t.id === "runs" && KIND_T[S.filter.runs] ? T[KIND_T[S.filter.runs]] : t;
+
+/* ============================================================
+   State and routing: #/answer, #/c/<type>, #/c/<type>/<id>
+   ============================================================ */
+const S = { q: {}, filter: {}, sort: {}, sel: {}, follow: true, alert: true, state: "live", group: {}, closed: new Set(), fview: "rank", moreNeed: false };
+const app = document.getElementById("app");
+const route = () => {
+  const h = location.hash.replace(/^#\/?/, "").split("/");
+  if (h[0] === "answer") return { view: "answer" };
+  const type = T[h[1]] ? h[1] : "requests";
+  return { view: "classic", type, id: h[2] || null };
+};
+
+function render() {
+  const r = route();
+  document.getElementById("vAnswer").setAttribute("aria-pressed", r.view === "answer");
+  document.getElementById("vClassic").setAttribute("aria-pressed", r.view === "classic");
+  if (r.view === "answer") { app.innerHTML = answerView(); document.title = "Glint: Answer first (mockup)"; return; }
+  let t = T[r.type];
+  if (!r.id && T_KIND[r.type]) { S.filter.runs = T_KIND[r.type]; t = T.runs; }
+  else if (!r.id && r.type === "runs" && KIND_T[S.filter.runs]) S.filter.runs = "all";
+  const page = r.id ? detail(t, r.id) : listPage(t);
+  app.innerHTML = `<div class="classic">${sidebar(r.type)}<main class="main" id="main">${alertLine(r)}${page}</main></div>`;
+  document.title = `Glint: ${t.label} (mockup)`;
+  if (!r.id) wireList(t); else wireDetail();
+}
+
+/* ---- sidebar ---- */
+function sidebar(cur) {
+  if (T_KIND[cur]) cur = "runs";
+  let html = `<nav class="side" aria-label="Entry types">`, g = "", n = 0;
+  for (const t of TYPES) {
+    if (t.nav === false) continue;
+    if (t.g !== g) { html += `${g ? "</div>" : ""}<div role="group" aria-labelledby="sg${n}" class="side-g"><p class="cap" id="sg${n}">${t.g}</p>`; g = t.g; n++; }
+    const bad = t.rows.filter(t.bad).length;
+    const badHtml = bad ? `<span class="bad ${t.badCls || ""}" title="${bad} ${t.badCls ? "waiting" : "failed"}">${ico(t.badIcon || "i-x")}${bad}<span class="vh"> ${t.badCls ? "waiting" : "failed"}</span></span>` : "";
+    html += `<a class="nav-i" href="#/c/${t.id}"${t.id === cur ? ' aria-current="page"' : ""}>${ico(t.icon)}<span class="lbl">${t.label}</span>${badHtml}<span class="cnt">${t.rows.length}</span></a>`;
+  }
+  return html + `</div><div role="group" aria-labelledby="sgx" class="side-g"><p class="cap" id="sgx">Glint</p><button class="nav-i" data-toast="Opens Settings: the same page in both layouts">${ico("i-gear")}<span class="lbl">Settings</span><kbd>,</kbd></button><button class="nav-i" data-toast="Opens Docs: the same page in both layouts">${ico("i-help")}<span class="lbl">Docs</span><kbd>?</kbd></button></div></nav>`;
+}
+
+/* ---- the answer, kept as one line ---- */
+function needs(r) {
+  const n = [];
+  if (S.alert && r.id !== "e1" && r.id !== "r1") n.push({ k: "fail" });
+  PAUSES.filter(p => !p.answered && r.id !== p.id).forEach(p => n.push({ k: "pause", p }));
+  return n;
+}
+function needLine(x, more = "") {
+  if (x.k === "fail") return `<div class="alert" role="status">${ico("i-x")}<span class="t"><b>POST /redeem</b> <b class="verb">failed</b> <span class="m">28 s ago · TypeError in Points.php:88</span></span>${more}<a class="btn sm" href="#/c/exceptions/e1">Show <kbd>e</kbd></a><button class="icon-btn" data-act="dismiss" aria-label="Dismiss: POST /redeem failed">${ico("i-close")}</button></div>`;
+  return `<div class="alert pause" role="status">${ico("i-pause")}<span class="t"><b>${esc(x.p.run.split(" ").slice(0, 2).join(" "))}</b> <b class="verb">is waiting for you</b> <span class="m">${rel(x.p.ago)} · ${esc(x.p.reason)}</span></span>${more}<a class="btn sm" href="#/c/pauses/${x.p.id}">Answer <kbd>c</kbd></a></div>`;
+}
+function alertLine(r) {
+  if (S.state === "down") return `<div class="alert down" role="alert">${ico("i-pause")}<span class="t"><b>Not recording.</b> <b class="verb">glintd stopped answering</b> <span class="m">2 min ago · the tables show what was there then</span></span><button class="btn sm" data-toast="Started glintd. Recording again">Start glintd</button></div>`;
+  const n = needs(r);
+  if (!n.length) return "";
+  const more = n.length > 1 ? `<button class="link more-need" data-act="more-need" aria-expanded="${S.moreNeed}">${n.length - 1} more need${n.length === 2 ? "s" : ""} you</button>` : "";
+  return `<div class="needs">${needLine(n[0], more)}${S.moreNeed ? n.slice(1).map(x => needLine(x)).join("") : ""}</div>`;
+}
+
+/* ---- list page ---- */
+function listPage(t) {
+  const v = viewType(t), f = S.filter[t.id] || "all", q = S.q[t.id] || "";
+  const filters = t.filters ? `<span class="seg" role="group" aria-label="Filter ${t.label}">${t.filters.map(([k, l]) => {
+    const n = k === "all" ? t.rows.length : t.rows.filter(r => t.filt(r, k)).length;
+    return `<button class="vbtn" data-filter="${k}" aria-pressed="${k === f}">${l} <span class="c">${n}</span></button>`;
+  }).join("")}</span>` : "";
+  const finding = t.id === "queries" ? `<p class="finding">${ico("i-finding")}<span>N+1 in <span class="mono">ProductBadges.php:54</span>: the same <span class="mono">wp_postmeta</span> query ran 41 times in <a class="link" href="#/c/requests/r7">GET /product/oak-desk-lamp/</a></span></p>` : "";
+  if (S.state === "loading") return `<div class="list-head"><h1>${t.label}</h1></div><div class="tbl-wrap" aria-busy="true"><div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div></div>`;
+  const fview = t.id === "files" ? `<span class="seg" role="group" aria-label="Files view"><button class="vbtn" data-act="fview" data-v="rank" aria-pressed="${S.fview === "rank"}">Ranked</button><button class="vbtn" data-act="fview" data-v="map" aria-pressed="${S.fview === "map"}">Code map</button></span>` : "";
+  const agSum = t.id === "agents" ? `<p class="sumline"><span><b>2</b> sessions</span><span><b>84</b> tool calls</span><span><b>31</b> reads of Glint</span><span><b>4</b> failures it was told about</span><span>most used <code>glint_last_error</code></span></p>` : "";
+  if (t.id === "files" && S.fview === "map") return `<div class="list-head"><h1 title="${esc(t.sum)}">${t.label}</h1>${fview}</div>${codeMap()}`;
+  return `<div class="list-head"><h1 title="${esc(t.sum)}">${t.label}</h1>${fview}<span class="spacer"></span>
+      ${["files", "agents"].includes(t.id) ? "" : `<button class="btn sm follow" data-act="follow" aria-pressed="${S.follow}" title="New entries appear at the top while on"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.9 8.6 8.6 1.9-8.6 1.9L12 22.5l-1.9-8.6L1.5 12l8.6-1.9z"/></svg>${S.follow ? "Following" : "Follow new"}</button>`}</div>
+    <div class="toolbar"><label class="search">${ico("i-search")}<span class="vh">Search ${t.label}</span><input id="q" type="search" placeholder="${v.search}" value="${esc(q)}" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+      ${filters}
+      ${t.groupable ? `<button class="vbtn grp-btn" data-act="group" aria-pressed="${!!S.group[t.id]}" title="Put each entry under the request it ran in">${ico("i-run", "sm")}By request</button>` : ""}
+      <select class="sel" aria-label="Time range"><option>Last hour</option><option>Last 15 min</option><option>Today</option><option>Since glintd started</option></select></div>
+    ${finding}${agSum}
+    <div class="tbl-wrap"><table class="tbl" id="tbl"><colgroup>${v.cols.map(c => `<col${c.w !== "auto" ? ` style="width:${c.w}"` : ""}${c.cls ? ` class="${c.cls}"` : ""}>`).join("")}</colgroup>
+      <thead><tr>${v.cols.map(c => c.nosort ? `<th scope="col" class="lead"><span class="vh">${c.label}</span></th>` : `<th scope="col" class="${c.num ? "num " : ""}${c.cls || ""}" data-k="${c.k}"><button>${c.label}${ico("i-down")}</button></th>`).join("")}</tr></thead>
+      <tbody id="tbody"></tbody></table></div>
+    <div class="tbl-foot"><span id="shown"></span><span class="spacer"></span><span class="keys"><kbd>j</kbd><kbd>k</kbd> move · <kbd>↵</kbd> open · <kbd>/</kbd> search · <kbd>p</kbd><kbd>r</kbd><kbd>f</kbd><kbd>g</kbd> go to · <kbd>⌘K</kbd> jump</span></div>`;
+}
+
+function rowsFor(t) {
+  const v = viewType(t), f = v === t ? (S.filter[t.id] || "all") : "all", q = (S.q[t.id] || "").toLowerCase();
+  const so = S.sort[v.id] || { k: v.sortKey, dir: v.sortAsc || v.cols.find(c => c.k === v.sortKey)?.rev ? "ascending" : "descending" };
+  let rows = v.rows.filter(r => (f === "all" || v.filt(r, f)) && (!q || JSON.stringify(r).toLowerCase().includes(q)));
+  rows = rows.slice().sort((a, b) => { const x = a[so.k], y = b[so.k]; const c = typeof x === "number" ? x - y : String(x).localeCompare(String(y)); return so.dir === "ascending" ? c : -c; });
+  return { rows, so };
+}
+
+function hl(html, q) {
+  if (!q) return html;
+  const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi");
+  return html.replace(/>([^<]+)</g, (m, txt) => ">" + txt.replace(re, '<mark class="mark-hit">$1</mark>') + "<");
+}
+
+function rowHtml(t, r, focus, q, cls = "") {
+  return `<tr tabindex="${focus ? 0 : -1}"${cls ? ` class="${cls}"` : ""} data-href="${t.open(r)}" aria-selected="${S.sel[t.id] === r.id}" data-id="${r.id}"${r.ago != null ? ` title="${rel(r.ago)}"` : ""}>${t.cols.map(c => `<td class="${c.num ? "num " : ""}${c.cls || ""}">${hl(String(c.f(r)), q)}</td>`).join("")}</tr>`;
+}
+function fillTable(t) {
+  const v = viewType(t), { rows, so } = rowsFor(t), q = S.q[t.id] || "";
+  document.querySelectorAll("#tbl th[data-k]").forEach(th => {
+    const c = v.cols.find(c => c.k === th.dataset.k);
+    if (th.dataset.k === so.k) th.setAttribute("aria-sort", c.rev ? (so.dir === "ascending" ? "descending" : "ascending") : so.dir); else th.removeAttribute("aria-sort");
+  });
+  const tb = document.getElementById("tbody");
+  /* a spanning cell spans the columns on screen only, or hidden ones come back as empty columns */
+  const vis = [...document.querySelectorAll("#tbl thead th")].filter(th => getComputedStyle(th).display !== "none").length || v.cols.length;
+  const selId = rows.some(r => r.id === S.sel[v.id]) ? S.sel[v.id] : rows[0] && rows[0].id;
+  let html;
+  if (!rows.length) html = `<tr><td colspan="${vis}"><div class="empty"><b>Nothing matches “${esc(q)}”</b>Try fewer words, or <button class="link" data-act="clear">clear the search and filter</button>.</div></td></tr>`;
+  else if (v.groupable && S.group[v.id]) {
+    const groups = new Map();
+    rows.forEach(r => { const k = r.req || "none"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+    const reqOf = k => REQ.find(x => x.id === k);
+    const keys = [...groups.keys()].sort((a, b) => a === "none" ? 1 : b === "none" ? -1 : reqOf(a).ago - reqOf(b).ago);
+    html = keys.map(k => {
+      const list = groups.get(k), rq = reqOf(k), open = !S.closed.has(t.id + ":" + k);
+      const head = rq ? `<span class="${stCls(rq.status)}">${rq.status}</span><span class="meth">${rq.method}</span>${pathCell(rq.path)}<span class="loc">${clock(rq.ago)} · ${ms(rq.dur)}</span>` : `<span class="dim">Outside any request: cron, CLI, the browser</span>`;
+      return `<tr class="grp" tabindex="-1" data-grp="${k}"${rq ? ` data-href="#/c/requests/${rq.id}"` : ""} aria-expanded="${open}"><td colspan="${vis}"><span class="grp-in"><button class="grp-t" data-act="grp" aria-label="${open ? "Fold" : "Unfold"} this request">${ico("i-right")}</button>${head}<span class="spacer"></span><span class="tag">${list.length}</span></span></td></tr>`
+        + (open ? list.map(r => rowHtml(v, r, false, q, "in-grp")).join("") : "");
+    }).join("");
+  } else html = rows.map(r => rowHtml(v, r, r.id === selId, q)).join("");
+  tb.innerHTML = html;
+  if (!tb.querySelector('tr[tabindex="0"]')) { const f = tb.querySelector("tr[tabindex]"); if (f) f.tabIndex = 0; }
+  const filtered = rows.length !== v.rows.length;
+  document.getElementById("shown").innerHTML = filtered ? `Showing ${rows.length} of ${v.rows.length} · <button class="link" data-act="clear">Clear</button>` : "";
+}
+
+function wireList(t) {
+  if (S.state === "loading") { window.scrollTo(0, 0); return; }
+  if (!document.getElementById("tbody")) { window.scrollTo(0, 0); return; }
+  const v = viewType(t);
+  if (!S.sel[v.id]) window.scrollTo(0, 0);
+  fillTable(t);
+  const q = document.getElementById("q");
+  q.addEventListener("input", () => { S.q[t.id] = q.value; fillTable(t); });
+  document.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => {
+    const k = b.dataset.filter; S.filter[t.id] = k;
+    if (t.id === "runs") go(KIND_T[k] ? `#/c/${KIND_T[k]}` : "#/c/runs"); else render();
+  });
+  document.querySelectorAll("#tbl th button").forEach(b => b.onclick = () => {
+    const k = b.parentElement.dataset.k, cur = rowsFor(t).so;
+    S.sort[v.id] = { k, dir: cur.k === k && cur.dir === "descending" ? "ascending" : "descending" };
+    fillTable(t);
+  });
+  document.getElementById("main").addEventListener("click", e => {
+    if (e.target.closest("[data-act=clear]")) { S.q[t.id] = ""; S.filter[t.id] = "all"; if (t.id === "runs") go("#/c/runs"); else render(); document.getElementById("q").focus(); return; }
+    const g = e.target.closest("[data-act=grp]");
+    if (g) { toggleGroup(t, g.closest("tr")); return; }
+    const tr = e.target.closest("#tbody tr[data-href]"); if (!tr) return;
+    if (e.metaKey || e.ctrlKey) { window.open(tr.dataset.href, "_blank"); return; }
+    S.sel[v.id] = tr.dataset.id; go(tr.dataset.href);
+  });
+  document.getElementById("tbody").addEventListener("auxclick", e => { const tr = e.target.closest("tr[data-href]"); if (tr && e.button === 1) window.open(tr.dataset.href, "_blank"); });
+  /* back from a detail page: the row you opened keeps focus and its place on screen */
+  const sel = document.querySelector('#tbody tr[aria-selected="true"]');
+  if (sel) { sel.focus({ preventScroll: true }); sel.scrollIntoView({ block: "center" }); }
+}
+
+/* ============================================================
+   Detail pages
+   ============================================================ */
+const crumbs = (t, title) => `<nav class="crumbs" aria-label="Breadcrumb"><a class="link" href="#/c/${t.id}" data-back>${ico("i-left")}${t.label}</a><span class="sep" aria-hidden="true">/</span><span class="here">${esc(title)}</span><span class="spacer"></span>
+  <button class="link sib" data-act="sib" data-dir="1" title="Older in this list"><kbd>[</kbd>Older</button><button class="link sib" data-act="sib" data-dir="-1" title="Newer in this list">Newer<kbd>]</kbd></button></nav>`;
+const tree = rows => `<div class="tree">${rows.map(r => `<div class="row">${r}</div>`).join("")}</div>`;
+const facts = (title, pairs) => `<div class="facts"><h4>${title}</h4><dl>${pairs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></div>`;
+
+function detail(t, id) {
+  if (t.id === "issues") { const p = ISSUES.find(x => x.id === id); return excPage(EXC.find(e => e.id === (p ? p.lead : "e1")), t); }
+  if (t.id === "exceptions") return excPage(EXC.find(e => e.id === id) || EXC[0], t);
+  if (t.id === "requests") return reqPage(REQ.find(r => r.id === id) || REQ[0], t);
+  if (t.id === "pauses") return pausePage(PAUSES.find(p => p.id === id) || PAUSES[0], t);
+  if (t.id === "files") return filePage(FILES.find(f => f.id === id) || FILES[0], t);
+  if (t.id === "runs") { const r = RUNS.find(x => x.id === id) || RUNS[0]; if (r.open !== `#/c/runs/${r.id}`) { const [, , ty, rid] = r.open.split("/"); return detail(T[ty], rid); } return runPage(r, t); }
+  return genericPage(t, t.rows.find(r => r.id === id) || t.rows[0]);
+}
+
+/* ---- exception page (Sentry's issue page, Glint's data) ---- */
+function excPage(e, t) {
+  const issue = ISSUES.find(p => p.id === e.issue), rich = e.issue === "p1", js = e.issue === "p2";
+  const occ = EXC.filter(x => x.issue === e.issue);
+  const req = e.req && REQ.find(r => r.id === e.req);
+  const snippet = rich ? `<div class="snippet"><div class="file">${ico("i-file", "sm")}<span class="mono">wp-content/plugins/acme-loyalty/src/Points.php:88</span><span class="spacer"></span><button class="link" data-toast="Opened Points.php:88 in VS Code">${ico("i-open", "sm")}Open</button></div><ol>
+      <li><span>84</span><span>        <span class="kw">$raw</span> = get_user_meta( <span class="kw">$user_id</span>, <span class="s">'acme_points'</span>, <span class="kw">true</span> );</span></li>
+      <li><span>85</span><span>        <span class="kw">$tier</span> = Tiers::<span>for_user</span>( <span class="kw">$user_id</span> );</span></li>
+      <li><span>86</span><span> </span></li>
+      <li><span>87</span><span>        <span class="c">// Shown in the checkout badge as "1,250 pts"</span></span></li>
+      <li class="hit"><span>88</span><span>        <span class="kw">return</span> <span class="err">number_format( <span class="kw">$raw</span> )</span> . <span class="s">' pts'</span>;</span></li>
+      <li><span>89</span><span>    }</span></li>
+      <li><span>90</span><span> </span></li></ol></div>`
+    : js ? `<div class="snippet"><div class="file">${ico("i-file", "sm")}<span class="mono">assets/checkout/src/LoyaltyBadge.jsx:24</span><span class="spacer"></span><button class="link" data-toast="Opened LoyaltyBadge.jsx:24 in VS Code">${ico("i-open", "sm")}Open</button></div><ol>
+      <li><span>22</span><span><span class="kw">export function</span> LoyaltyBadge({ customer }) {</span></li>
+      <li><span>23</span><span>  <span class="kw">const</span> { data } = useLoyalty(customer.id);</span></li>
+      <li class="hit"><span>24</span><span>  <span class="kw">const</span> pts = <span class="err">data.points.balance</span>;</span></li>
+      <li><span>25</span><span>  <span class="kw">return</span> &lt;span className=<span class="s">"badge"</span>&gt;{pts} pts&lt;/span&gt;;</span></li></ol></div>`
+    : `<div class="snippet"><div class="file">${ico("i-file", "sm")}<span class="mono">${esc(e.file)}:${e.line}</span></div><ol><li class="hit"><span>${e.line}</span><span>        <span class="err">…</span></span></li></ol></div>`;
+  const frames = rich ? `<ul class="frames">
+      <li class="app cur" tabindex="0" role="button" aria-pressed="true" data-frame="0"><span class="idx">0</span><span class="fn">Acme\\Loyalty\\Points::format()</span><span class="fpath"><span>src/Points.php:88</span></span></li>
+      <li class="app" tabindex="0" role="button" aria-pressed="false" data-frame="1"><span class="idx">1</span><span class="fn">Acme\\Loyalty\\RedeemController::handle()</span><span class="fpath"><span>src/RedeemController.php:41</span></span></li>
+      <li class="fold" tabindex="0" role="button" aria-expanded="false"><span class="idx"></span>${ico("i-right")}<span>9 WordPress frames</span><span class="fpath"><span>wp-includes/rest-api/…</span></span></li>
+      ${["WP_REST_Server::respond_to_request()|class-wp-rest-server.php:1230", "WP_REST_Server::dispatch()|class-wp-rest-server.php:1063", "WP_REST_Server::serve_request()|class-wp-rest-server.php:439", "apply_filters('rest_pre_dispatch')|plugin.php:205","WP_Hook::apply_filters()|class-wp-hook.php:324", "WP_Hook::do_action()|class-wp-hook.php:348", "do_action_ref_array()|plugin.php:565", "WP->parse_request()|class-wp.php:412", "WP->main()|class-wp.php:796"].map((x, i) => { const [fn, p] = x.split("|"); return `<li class="vendor folded" hidden><span class="idx">${i + 2}</span><span class="fn">${fn}</span><span class="fpath"><span>wp-includes/${p}</span></span></li>`; }).join("")}
+      <li class="vendor"><span class="idx">11</span><span class="fn">rest_api_loaded()</span><span class="fpath"><span>wp-includes/rest-api.php:420</span></span></li>
+      <li class="vendor"><span class="idx">12</span><span class="fn">do_action('parse_request')</span><span class="fpath"><span>wp-includes/class-wp.php:415</span></span></li>
+      <li class="vendor"><span class="idx">13</span><span class="fn">{main}</span><span class="fpath"><span>index.php:17</span></span></li></ul>`
+    : js ? `<ul class="frames"><li class="app cur"><span class="idx">0</span><span class="fn">LoyaltyBadge</span><span class="fpath"><span>src/LoyaltyBadge.jsx:24</span></span></li><li class="app"><span class="idx">1</span><span class="fn">CheckoutSidebar</span><span class="fpath"><span>src/CheckoutSidebar.jsx:58</span></span></li><li class="fold"><span class="idx"></span>${ico("i-right")}<span>14 React frames</span><span class="fpath"><span>node_modules/react-dom/…</span></span></li></ul>` : "";
+  const vals = rich ? tree([
+      `<span class="k">$raw</span>     <span class="bad"><span class="s">"1,250"</span></span><span class="ty">string(5)</span>`,
+      `<span class="k">$user_id</span> <span class="n">42</span><span class="ty">int</span>`,
+      `<span class="k">$tier</span>    { <span class="k">name</span>: <span class="s">"gold"</span>, <span class="k">rate</span>: <span class="n">0.05</span>, <span class="k">min</span>: <span class="n">1000</span> }<span class="ty">Acme\\Loyalty\\Tier</span>`,
+    ]) : js ? tree([`<span class="k">customer</span> { <span class="k">id</span>: <span class="n">42</span>, <span class="k">email</span>: <span class="s">"ana@example.test"</span> }`, `<span class="k">data</span>     { <span class="k">points</span>: <span class="bad"><span class="z">undefined</span></span>, <span class="k">error</span>: <span class="s">"500 from /redeem"</span> }`]) : "";
+  const before = rich ? `<ol class="trail">
+      <li><span class="r-lead">${ico("i-globe")}</span><span class="what">POST <span class="mono">/wp-json/acme-loyalty/v1/redeem</span> started</span><span class="when">+0 ms</span></li>
+      <li><span class="r-lead">${ico("k-sql")}</span><span class="what"><span class="mono">SELECT meta_value FROM wp_usermeta WHERE user_id = 42 AND meta_key = 'acme_points'</span></span><span class="when">+212 ms</span></li>
+      <li><span class="r-lead">${ico("k-log")}</span><span class="what">Redeeming 500 points for user 42 (tier gold)</span><span class="when">+214 ms</span></li>
+      <li><span class="r-lead">${ico("k-value")}</span><span class="what">glint <b>points</b> <span class="mono">"1,250"</span></span><span class="when">+215 ms</span></li>
+      <li class="last"><span class="r-lead lv-error">${ico("i-x")}</span><span class="what">TypeError at Points.php:88</span><span class="when">+216 ms</span></li></ol>` : "";
+  const occRows = occ.map(o => `<tr tabindex="-1" data-href="#/c/exceptions/${o.id}"${o.id === e.id ? ' aria-selected="true"' : ""}><td class="time">${clock(o.ago)}</td><td class="dim">${rel(o.ago)}</td><td>${o.req ? pathCell(REQ.find(r => r.id === o.req).path) : o.issue === "p1" ? pathCell("/wp-json/acme-loyalty/v1/redeem") + ` <span class="side-tag">request older than the list</span>` : `<span class="dim">${o.side === "Browser" ? "/checkout/ in Chrome 131" : "WP-Cron: wc_scheduled_sales"}</span>`}</td></tr>`).join("");
+
+  return `${crumbs(t, e.cls)}
+  <div class="d-head"><div class="t">
+      <h1 class="d-title">${esc(e.cls)}</h1>
+      <p class="d-msg">${esc(e.msg)}</p>
+      <div class="d-meta">${e.handled ? `<span class="pill">handled</span>` : `<span class="pill fail">${ico("i-x")}failed</span>`}
+        <span>${issue.events} ${issue.events === 1 ? "time" : "times"} in ${issue.runs} ${issue.runs === 1 ? "run" : "runs"}</span><span class="dot" aria-hidden="true">·</span>
+        <span>first ${rel(issue.first)}, last ${rel(issue.last)}</span>
+        ${rich ? `<span class="pill read" title="Claude Code read this with glint_last_error 12 s ago">read by Claude Code</span>` : ""}</div></div>
+    <div class="d-acts"><button class="btn primary" data-toast="Copied: stack, values and request, ready to paste into your agent">${ico("i-copy")}Copy for agent</button></div></div>
+  <div class="d-grid"><div class="d-main">
+    <section class="blk"><h3>Stack trace <span class="m">${rich ? "14 frames, 2 in your code" : js ? "16 frames, 2 in your code" : "1 frame"}</span></h3>${snippet}${frames}</section>
+    ${vals ? `<section class="blk"><h3>Values in the failing frame</h3>${vals}</section>` : ""}
+    ${rich ? `<section class="blk"><h3>Who passed the bad value</h3><div class="caller">${ico("i-jump")}<div><code>RedeemController::handle()</code> at <code>RedeemController.php:41</code> calls <code>Points::format($user_id)</code>; <code>$raw</code> comes from <code>get_user_meta()</code>, which stores what the admin form saved as text.<span class="m">From the code index · 2 other callers: <code>BadgeShortcode::render()</code>, <code>MyAccount::points_tab()</code></span></div></div></section>` : ""}
+    ${before ? `<section class="blk"><h3>What ran before it <span class="m">same request</span></h3>${before}</section>` : ""}
+    ${req ? `<section class="blk"><h3>Request<span class="spacer"></span><button class="link" data-toast="Replayed as a new run, replay-01JE8R2A: 500 again">${ico("i-play")}Replay</button><a class="link" href="#/c/requests/${req.id}">Open request${ico("i-right")}</a></h3>
+      <table class="kvt"><tr><th>method, path</th><td>${req.method} ${esc(req.path)}</td></tr><tr><th>status</th><td><span class="${stCls(req.status)}">${req.status}</span> after ${ms(req.dur)}</td></tr><tr><th>content-type</th><td>application/json</td></tr><tr><th>body</th><td>{"points": 500, "order_id": 1284}</td></tr><tr><th>cookie</th><td class="red">redacted: wordpress_logged_in_*</td></tr></table></section>` : ""}
+    <section class="blk"><h3>Occurrences <span class="m">${occ.length} in the last hour</span></h3><div class="tbl-wrap"><table class="tbl occ"><colgroup><col style="width:92px"><col style="width:100px"><col></colgroup><tbody>${occRows}</tbody></table></div></section>
+  </div>
+  <aside class="rail">
+    ${facts("Where", [["Side", e.side === "PHP" ? `${tiMark("t-php")}PHP 8.3.4 · php-fpm` : `${tiMark("t-chrome")}Chrome 131`], ["Framework", e.side === "PHP" ? `${tiMark("t-wordpress")}WordPress 6.7.1` : `${tiMark("t-react")}React 18 · ${tiMark("t-vite")}Vite 5`], ["Plugin", e.file.includes("acme-loyalty") ? "acme-loyalty 0.4.0" : e.file.includes("woocommerce") ? "WooCommerce 9.4" : "–"], ["Run", `<span class="mono">${e.req ? REQ.find(r => r.id === e.req).run || "req-01JE7Z…" : "browser-01JE8P…"}</span>`]])}
+    <div class="facts"><h4>Next</h4>
+      <a class="lnk" href="#/c/requests/${e.req || "r1"}">${ico("i-compare")}Compare with last good run<span class="spacer"></span>${ico("i-right", "sm")}</a>
+      <button class="lnk" data-toast="Copied a PHPUnit test that sends this request and expects 200">${ico("i-flask")}Write a test for it<span class="spacer"></span>${ico("i-copy", "sm")}</button></div>
+  </aside></div>`;
+}
+
+/* ---- request page (Telescope's request page, Glint's data) ---- */
+function reqPage(r, t) {
+  const rich = r.id === "r1", exc = r.exc && EXC.find(e => e.id === r.exc);
+  const qs = QRY.filter(q => q.req === r.id);
+  const logs = rich ? LOGS.filter(l => l.ago >= 28 && l.ago <= 33) : [];
+  const tabs = [["req", "Request"], ["res", "Response"], ["sql", "Queries", r.sql], ["logs", "Logs", logs.length], ["time", "Timeline"]];
+  const spans = rich ? [
+    ["wp-load.php", 0, 0, 118], ["plugins_loaded", 1, 118, 74], ["init", 1, 192, 21], ["rest_api_init", 1, 213, 6],
+    ["RedeemController::handle()", 2, 219, 189], ["SELECT … wp_usermeta (acme_points)", 3, 222, 0.4, "sql"], ["SELECT … wp_users WHERE ID = 42", 3, 224, 0.4, "sql"],
+    ["Tiers::for_user()", 3, 226, 3], ["Points::format() TypeError", 3, 231, 1, "err"], ["shutdown", 1, 408, 4],
+  ] : [["wp-load.php", 0, 0, Math.round(r.dur * .3)], ["plugins_loaded", 1, Math.round(r.dur * .3), Math.round(r.dur * .2)], ["template / handler", 1, Math.round(r.dur * .5), Math.round(r.dur * .45)], ["shutdown", 1, Math.round(r.dur * .96), Math.round(r.dur * .04)]];
+  const wf = `<div class="wf">${spans.map(([n, d, l, w, k]) => `<div class="wf-row ${k || ""}" style="--depth:${d}"><span class="nm">${k === "sql" ? `<span class="mono">${esc(n)}</span>` : esc(n)}</span><span class="track"><i style="--l:${(l / r.dur * 100).toFixed(1)}%;--w:${(w / r.dur * 100).toFixed(1)}%"></i></span><span class="ms">${w < 1 ? w + " ms" : ms(Math.round(w))}</span></div>`).join("")}</div>`;
+  const qTable = `<div class="tbl-wrap"><table class="tbl"><colgroup><col><col style="width:200px" class="opt"><col style="width:96px"></colgroup><tbody>${(qs.length ? qs : QRY.slice(2, 8)).slice(0, 14).map(q => `<tr tabindex="-1" data-href="#/c/queries/${q.id}"><td class="wrap-sql">${sqlHi(q.sql)}</td><td class="opt"><span class="loc">${esc(q.loc)}</span></td><td class="num"><span class="dur"><span>${ms(q.dur)}</span></span></td></tr>`).join("")}</tbody></table></div>`;
+  const panes = {
+    req: `<div class="two"><section class="blk"><h3>Headers</h3><table class="kvt">
+        <tr><th>host</th><td>acme-shop.test</td></tr><tr><th>content-type</th><td>application/json</td></tr><tr><th>accept</th><td>application/json, */*;q=0.1</td></tr>
+        <tr><th>x-wp-nonce</th><td>7c1f0a9be2</td></tr><tr><th>user-agent</th><td>Mozilla/5.0 (Macintosh) Chrome/131.0</td></tr><tr><th>cookie</th><td class="red">redacted: wordpress_logged_in_*, wp_woocommerce_session_*</td></tr></table></section>
+      <section class="blk"><h3>Payload</h3>${r.method === "GET" ? `<p class="note">No body. Query:</p>${tree([`<span class="k">per_page</span> <span class="n">12</span>`])}` : tree([`{`, `  <span class="k">points</span>: <span class="n">500</span>,`, `  <span class="k">order_id</span>: <span class="n">1284</span>,`, `  <span class="k">source</span>: <span class="s">"checkout-badge"</span>`, `}`])}
+      <h3 style="margin-top:var(--sp-5)">Route</h3><table class="kvt"><tr><th>handler</th><td>${rich || r.path.includes("redeem") ? "Acme\\<wbr>Loyalty\\<wbr>RedeemController::<wbr>handle" : "WP::main → template-loader.php"}</td></tr><tr><th>user</th><td>42 (ana@example.test)</td></tr></table></section></div>`,
+    res: `<section class="blk"><h3>Response <span class="m">${r.status} · ${ms(r.dur)}</span></h3>${r.status >= 500 ? tree([`{`, `  <span class="k">code</span>: <span class="s">"internal_server_error"</span>,`, `  <span class="k">message</span>: <span class="s">"There has been a critical error on this website."</span>,`, `  <span class="k">data</span>: { <span class="k">status</span>: <span class="n">500</span> }`, `}`]) : tree([`<span class="z">text/html, 48.2 KB</span>`])}</section>`,
+    exc: exc ? `<section class="blk"><div class="caller">${ico("i-x")}<div><b>${esc(exc.cls)}</b> ${esc(exc.msg)}<span class="m"><span class="mono">${esc(exc.file)}:${exc.line}</span></span></div><a class="btn sm" href="#/c/exceptions/${exc.id}">Open exception</a></div></section>` : "",
+    sql: `<section class="blk"><h3>Queries <span class="m">${r.sql} queries${rich ? ", 1.2 ms in all" : ""}</span></h3>${r.id === "r7" ? `<p class="finding">${ico("i-finding")}<span>N+1: the same <span class="mono">wp_postmeta</span> query ran 41 times from <span class="mono">ProductBadges.php:54</span></span></p>` : ""}${qTable}</section>`,
+    logs: `<section class="blk"><h3>Logs</h3>${logs.length ? `<div class="tbl-wrap"><table class="tbl"><colgroup><col style="width:92px"><col style="width:84px"><col></colgroup><tbody>${logs.map(l => `<tr tabindex="-1" data-href="#/c/logs/${l.id}"><td class="time">${clock(l.ago)}</td><td><span class="lvl ${l.level}">${l.level}</span></td><td>${esc(l.msg)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty"><b>No logs in this request</b>Logs written while it ran appear here.</div>`}</section>`,
+    time: `<section class="blk"><h3>Timeline <span class="m">${ms(r.dur)}</span></h3>${wf}</section>`,
+  };
+  return `${crumbs(t, `${r.method} ${r.path}`)}
+  <div class="d-head"><div class="t">
+      <h1 class="d-title"><span class="${stCls(r.status)}">${r.status}</span><span class="meth">${r.method}</span><span class="path">${esc(r.path)}</span></h1>
+      <div class="d-meta"><span>${clock(r.ago)}, ${rel(r.ago)}</span><span class="dot" aria-hidden="true">·</span><span>${ms(r.dur)}</span><span class="dot" aria-hidden="true">·</span><span>${r.mem}</span><span class="dot" aria-hidden="true">·</span><span>${tiMark("t-wordpress")}WordPress 6.7 on ${tiMark("t-php")}PHP 8.3</span>${r.run ? `<span class="pill read" title="Claude Code read this run 12 s ago">read by Claude Code</span>` : ""}</div></div>
+    <div class="d-acts">${r.status >= 500 ? `<button class="btn primary" data-toast="Last good run: same request 14 min ago, 200. Differs in $raw: 1250 then, &quot;1,250&quot; now">${ico("i-compare")}Compare with last good</button>` : ""}<button class="btn" data-toast="Copied as curl, cookies as placeholders">${ico("i-copy")}Copy as curl</button><button class="btn" data-toast="Replayed as a new run, replay-01JE8R2A">${ico("i-play")}Replay</button></div></div>
+  ${exc ? `<div class="alert inline" role="note">${ico("i-x")}<span class="t"><b>${esc(exc.cls)}</b> <span class="m">${esc(exc.msg)} · ${esc(exc.file.split("/").pop())}:${exc.line}</span></span><a class="btn sm" href="#/c/exceptions/${exc.id}">Open exception</a></div>` : ""}
+  <div class="tabs" role="tablist" aria-label="Request details">${tabs.map(([k, l, n, bad], i) => `<button class="tab" role="tab" id="tab-${k}" aria-controls="pane-${k}" data-tab="${k}" aria-selected="${i === 0}">${l}${n != null ? ` <span class="n${bad ? " bad" : ""}">${n}</span>` : ""}</button>`).join("")}</div>
+  ${Object.entries(panes).filter(([k]) => tabs.some(x => x[0] === k)).map(([k, h], i) => `<div role="tabpanel" id="pane-${k}" aria-labelledby="tab-${k}" tabindex="0" data-pane="${k}"${i ? " hidden" : ""}>${h}</div>`).join("")}`;
+}
+
+/* ---- any other entry: the same frame, fields and raw payload ---- */
+function genericPage(t, r) {
+  const title = r.msg || r.sql || r.hook || r.url || r.what || r.label || r.cmd || r.task || r.id;
+  const raw = Object.entries(r).filter(([k]) => k !== "id").map(([k, v]) => `<span class="k">${esc(k)}</span>: ${typeof v === "number" ? `<span class="n">${v}</span>` : v === null ? `<span class="z">null</span>` : `<span class="s">"${esc(v)}"</span>`}`);
+  const req = r.req && REQ.find(x => x.id === r.req);
+  return `${crumbs(t, t.label.replace(/s$/, ""))}
+  <div class="d-head"><div class="t"><h1 class="d-title" style="font-size:var(--fs-6)">${t.id === "queries" ? `<span class="path">${sqlHi(title)}</span>` : esc(title)}</h1>
+    <div class="d-meta"><span>${clock(r.ago)}, ${rel(r.ago)}</span>${r.dur != null ? `<span class="dot" aria-hidden="true">·</span><span>${ms(r.dur)}</span>` : ""}${r.loc ? `<span class="dot" aria-hidden="true">·</span><span class="loc">${esc(r.loc)}</span>` : ""}</div></div>
+    <div class="d-acts">${r.loc ? `<button class="btn" data-toast="Opened ${esc(r.loc)} in VS Code">${ico("i-open")}Open in editor</button>` : ""}<button class="btn" data-toast="Copied as JSON">${ico("i-copy")}Copy</button></div></div>
+  <div class="d-grid"><div class="d-main">
+    ${t.id === "queries" ? `<section class="blk"><h3>SQL <span class="m">bindings filled in</span></h3><pre class="code">${sqlHi(r.sql).replace(/<b>/g, '<span class="kw">').replace(/<\/b>/g, "</span>")}</pre></section>` : ""}
+    <section class="blk"><h3>Payload</h3>${tree(raw)}</section>
+    ${req ? `<section class="blk"><h3>Ran in<span class="spacer"></span><a class="link" href="#/c/requests/${req.id}">Open request${ico("i-right")}</a></h3><table class="kvt"><tr><th>request</th><td>${req.method} ${esc(req.path)} → <span class="${stCls(req.status)}">${req.status}</span></td></tr></table></section>` : ""}
+  </div><aside class="rail">${facts("Where", [["Kind", t.label], ["Run", `<span class="mono">req-01JE8…</span>`]])}</aside></div>`;
+}
+
+const FRAME1 = `<div class="file">${ico("i-file", "sm")}<span class="mono">wp-content/plugins/acme-loyalty/src/RedeemController.php:41</span><span class="spacer"></span><button class="link" data-toast="Opened RedeemController.php:41 in VS Code">${ico("i-open", "sm")}Open</button></div><ol>
+      <li><span>37</span><span>        <span class="kw">$this</span>->log->info( <span class="s">"Redeeming {$points} points for user {$user_id}"</span> );</span></li>
+      <li><span>38</span><span>        <span class="kw">$order</span> = wc_get_order( <span class="kw">$req</span>[<span class="s">'order_id'</span>] );</span></li>
+      <li><span>39</span><span>        glint( <span class="kw">$this</span>->points->raw( <span class="kw">$user_id</span> ), <span class="s">'points'</span> );</span></li>
+      <li><span>40</span><span> </span></li>
+      <li class="hit"><span>41</span><span>        <span class="kw">$label</span> = <span class="err"><span class="kw">$this</span>->points->format( <span class="kw">$user_id</span> )</span>;</span></li>
+      <li><span>42</span><span>        <span class="kw">return</span> <span class="kw">new</span> WP_REST_Response( [ <span class="s">'label'</span> => <span class="kw">$label</span> ] );</span></li></ol>`;
+
+/* ---- pause page: answer a program that waits (ctl.pause, POST /v1/ctl/{id}/resume) ---- */
+function pausePage(p, t) {
+  const pl = Object.entries(p.payload).map(([k, v]) => `<span class="k">${k}</span>  ${typeof v === "number" ? `<span class="n${k === "price" ? " bad" : ""}">${v}</span>` : `<span class="s">"${esc(v)}"</span>`}`);
+  return `${crumbs(t, p.run)}
+  <div class="d-head"><div class="t"><h1 class="d-title">${tiMark(p.mark)}<span class="path">${esc(p.run)}</span></h1><p class="d-msg">${esc(p.reason)}</p>
+    <div class="d-meta">${p.answered ? `<span class="pill">${ico("i-check")}${p.answer === "stopped" ? "stopped" : `continued with ${esc(p.answer)}`}</span>` : `<span class="pill warn">${ico("i-pause")}waiting for you, ${rel(p.ago)}</span>`}<span>row ${p.payload.row} of ${p.payload.of}</span></div></div></div>
+  <div class="d-grid"><div class="d-main">
+    ${p.answered ? "" : `<section class="blk"><div class="answer-card"><label class="fld" for="pval">Continue with</label>
+      <div class="ans-row"><input id="pval" class="field mono" value="${esc(p.def)}" autocomplete="off" aria-describedby="pval-h"><button class="btn primary" data-act="continue" data-id="${p.id}">${ico("i-play")}Continue<kbd>↵</kbd></button><span class="spacer"></span><button class="btn danger" data-act="stop" data-id="${p.id}">Stop the program</button></div>
+      <p class="note" id="pval-h">The program gets this value back from <code>glint()-&gt;pause()</code> and goes on. Stop ends it; Glint asks first.</p></div></section>`}
+    <section class="blk"><h3>What it sent</h3>${tree(pl)}</section>
+    <section class="blk"><h3>Where it waits</h3><div class="snippet"><div class="file">${ico("i-file", "sm")}<span class="mono">${esc(p.file)}:${p.line}</span><span class="spacer"></span><button class="link" data-toast="Opened import-products.php:58 in VS Code">${ico("i-open", "sm")}Open</button></div><ol>
+      <li><span>56</span><span>    <span class="kw">if</span> ( <span class="kw">$price</span> &lt; <span class="n">0</span> ) {</span></li>
+      <li><span>57</span><span>        <span class="c">// ask instead of guessing</span></span></li>
+      <li class="hit"><span>58</span><span>        <span class="kw">$price</span> = glint()-&gt;pause( <span class="s">"Price is negative for SKU {$sku}. Continue with 0?"</span>, <span class="kw">compact</span>( <span class="s">'sku'</span>, <span class="s">'price'</span>, <span class="s">'row'</span> ) );</span></li>
+      <li><span>59</span><span>    }</span></li></ol></div></section>
+  </div><aside class="rail">${facts("Where", [["Program", `${tiMark(p.mark)}wp-cli on PHP 8.3`], ["Run", `<span class="mono">script-01JE8P7Q</span>`], ["Started", rel(p.ago + 52)]])}</aside></div>`;
+}
+
+/* ---- file page: why a file ranks where it does, and what calls it ---- */
+function filePage(f, t) {
+  const fails = EXC.filter(e => e.file.endsWith(f.name));
+  const probs = ISSUES.filter(p => p.where.startsWith(f.name));
+  const fileOf = name => { const base = name.replace(/::.*|\(\)$/g, ""); const hit = FILES.find(x => x.name.replace(/\.\w+$/, "") === base); return hit ? `#/c/files/${hit.id}` : null; };
+  const node = (dir, c) => { const href = fileOf(c); return href ? `<a class="lnk-in" href="${href}">${ico(dir, "sm")}<code>${esc(c)}</code>${ico("i-right", "sm")}</a>` : `${ico(dir, "sm")}<code>${esc(c)}</code>`; };
+  const slow = QRY.filter(q => q.loc.startsWith(f.name) && (q.slow || q.dur > 100));
+  const list = (items, empty) => items.length ? `<ul class="links">${items.map(x => `<li>${x}</li>`).join("")}</ul>` : `<p class="note">${empty}</p>`;
+  return `${crumbs(t, f.name)}
+  <div class="d-head"><div class="t"><h1 class="d-title">${tiMark(f.mark)}<span class="path">${esc(f.name)}</span></h1><p class="d-msg loc">${esc(f.dir)}/</p>
+    <div class="d-meta">${f.fails ? `<span class="pill fail">${ico("i-x")}${f.fails} failures in 7 days</span><span>last ${rel(f.last)}</span>` : `<span class="pill">no failures in 7 days</span>`}${f.slow ? `<span class="pill warn">${f.slow} slow queries</span>` : ""}</div></div>
+    <div class="d-acts"><button class="btn primary" data-toast="Opened ${esc(f.name)} in VS Code">${ico("i-open")}Open in editor<kbd>o</kbd></button></div></div>
+  <div class="d-grid"><div class="d-main">
+    <section class="blk"><h3>Problems here <span class="m">${fails.length} failures</span></h3>${probs.length ? `<div class="tbl-wrap"><table class="tbl"><colgroup><col style="width:48px"><col><col style="width:88px"><col style="width:104px"></colgroup><tbody>${probs.map(p => `<tr tabindex="-1" data-href="${p.open || `#/c/exceptions/${p.lead}`}"><td class="lead"><span class="r-lead ${p.state === "new" || p.state === "ongoing" ? "lv-error" : ""}">${ico(p.state === "test" ? "i-flask" : "k-exc")}</span></td><td class="two-line"><span class="l1">${esc(p.cls)}</span><span class="l2">${esc(p.msg)}</span></td><td class="num dim">${p.events} ${p.events === 1 ? "time" : "times"}</td><td class="num dim">${rel(p.last)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="note">Nothing failed in this file in the last 7 days.</p>`}</section>
+    ${slow.length ? `<section class="blk"><h3>Slow queries from here <span class="m">${slow.length}</span></h3><div class="tbl-wrap"><table class="tbl"><colgroup><col style="width:48px"><col><col style="width:96px"></colgroup><tbody>${slow.map(q => `<tr tabindex="-1" data-href="#/c/queries/${q.id}"><td class="lead"><span class="r-lead lv-warn">${ico("k-sql")}</span></td><td class="wrap-sql">${sqlHi(q.sql)}</td><td class="num"><span class="dur slow"><span>${ms(q.dur)}</span></span></td></tr>`).join("")}</tbody></table></div></section>` : ""}
+    <section class="blk"><h3>Call graph <span class="m">from the code index</span></h3><div class="two">
+      <div><h4 class="sub">Called by <span class="m">${f.callers.length}</span></h4>${list(f.callers.map(c => node("i-left", c)), "Nothing in this project calls it.")}</div>
+      <div><h4 class="sub">Calls <span class="m">${f.callees.length}</span></h4>${list(f.callees.map(c => node("i-right", c)), "It calls nothing indexed.")}</div></div></section>
+  </div><aside class="rail">${facts("Why it ranks here", [["Failures, 7 days", f.fails], ["Slow queries", f.slow], ["Changes, 30 days", f.churn], ["Callers", f.fanin], ["Rank", `${FILES.slice().sort((a, b) => b.score - a.score).indexOf(f) + 1} of ${FILES.length}`]])}</aside></div>`;
+}
+
+/* ---- code map: every file as a tree, folders with their totals ---- */
+function codeMap() {
+  const dirs = {};
+  FILES.forEach(f => { (dirs[f.dir] = dirs[f.dir] || []).push(f); });
+  const keys = Object.keys(dirs).sort((a, b) => dirs[b].reduce((n, f) => n + f.score, 0) - dirs[a].reduce((n, f) => n + f.score, 0));
+  return `<div class="tbl-wrap map" role="tree" aria-label="Code map">${keys.map(d => {
+    const open = !S.closed.has("map:" + d), fails = dirs[d].reduce((n, f) => n + f.fails, 0);
+    return `<div class="m-dir" role="treeitem" aria-expanded="${open}" tabindex="0" data-act="mapdir" data-d="${esc(d)}">${ico("i-right", "sm")}<span class="mono">${esc(d)}/</span><span class="spacer"></span>${fails ? `<span class="bad">${ico("i-x")}${fails}</span>` : ""}<span class="cnt">${dirs[d].length} ${dirs[d].length === 1 ? "file" : "files"}</span></div>`
+      + (open ? dirs[d].map(f => `<a class="m-file" role="treeitem" href="#/c/files/${f.id}">${tiMark(f.mark)}<span class="mono">${esc(f.name)}</span><span class="spacer"></span>${f.fails ? `<span class="bad">${ico("i-x")}${f.fails}</span>` : ""}${f.slow ? `<span class="bad warn">${ico("k-sql")}${f.slow}</span>` : ""}<span class="cnt">${f.churn} changes</span></a>`).join("") : "");
+  }).join("")}</div>`;
+}
+
+/* ---- a run that has no page of its own kind: its events in order ---- */
+function runPage(r, t) {
+  const evs = [["k-log", "", "vite v5.4.11 building for production…"], ["k-log", "", "✓ 214 modules transformed."], ["k-log", "lv-warn", "(!) Some chunks are larger than 500 kB after minification"], ["k-value", "", "manifest.json: 18 entries"], ["k-measure", "", `build finished in ${ms(r.dur)}`]];
+  const sibs = RUNS.filter(x => x.title === r.title);
+  return `${crumbs(t, r.title)}
+  <div class="d-head"><div class="t"><h1 class="d-title">${tiMark(r.mark)}<span class="path">${esc(r.title)}</span></h1>
+    <div class="d-meta"><span class="pill ok">${ico("i-check")}${r.outcome}</span><span>${clock(r.ago)}, ${rel(r.ago)}</span><span class="dot" aria-hidden="true">·</span><span>${ms(r.dur)}</span><span class="dot" aria-hidden="true">·</span><span>${r.events} events</span><span class="dot" aria-hidden="true">·</span><span>${sibs.length} runs of this command</span></div></div>
+    <div class="d-acts"><button class="btn" data-toast="Copied: command, output and timings">${ico("i-copy")}Copy for agent</button></div></div>
+  <section class="blk" style="margin-top:var(--sp-5)"><div class="tbl-wrap"><table class="tbl"><colgroup><col style="width:48px"><col style="width:92px"><col></colgroup><tbody>${evs.map(([i, lv, txt], n) => `<tr><td class="lead"><span class="r-lead ${lv}">${ico(i)}</span></td><td class="time">+${(n * 1.6).toFixed(1)} s</td><td class="mono">${esc(txt)}</td></tr>`).join("")}</tbody></table></div></section>`;
+}
+
+function toggleGroup(t, tr) {
+  const k = t.id + ":" + tr.dataset.grp;
+  if (S.closed.has(k)) S.closed.delete(k); else S.closed.add(k);
+  fillTable(t);
+  const back = document.querySelector(`#tbody tr[data-grp="${tr.dataset.grp}"]`); if (back) back.focus();
+}
+function stepSib(dir) {
+  const cur = route(); if (cur.view !== "classic" || !cur.id) return;
+  const t = T[cur.type], { rows } = rowsFor(t);
+  const i = rows.findIndex(r => r.id === cur.id || t.open(r).endsWith("/" + cur.id));
+  const n = rows[i + dir];
+  if (!n) { toast(dir > 0 ? "This is the oldest in the list" : "This is the newest in the list"); return; }
+  S.sel[t.id] = n.id; go(t.open(n));
+}
+
+function wireDetail() {
+  const tabs = [...document.querySelectorAll(".tab")];
+  const pick = b => {
+    tabs.forEach(x => { x.setAttribute("aria-selected", x === b); x.tabIndex = x === b ? 0 : -1; });
+    document.querySelectorAll("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
+  };
+  tabs.forEach((b, i) => {
+    b.tabIndex = i ? -1 : 0;
+    b.onclick = () => pick(b);
+    b.onkeydown = e => { /* WAI tabs: arrows move, Home and End jump */
+      const n = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : null;
+      if (n == null) return; e.preventDefault(); const t = tabs[(n + tabs.length) % tabs.length]; pick(t); t.focus();
+    };
+  });
+  document.querySelectorAll("tr[data-href]").forEach(tr => tr.onclick = () => go(tr.dataset.href));
+  /* stack: a frame shows its source; the fold opens the framework frames */
+  const snip = document.querySelector(".snippet"), frame0 = snip && snip.innerHTML;
+  document.querySelectorAll(".frames li[data-frame]").forEach(li => {
+    const act = () => {
+      document.querySelectorAll(".frames li[data-frame]").forEach(x => { x.classList.toggle("cur", x === li); x.setAttribute("aria-pressed", x === li); });
+      if (snip) snip.innerHTML = li.dataset.frame === "1" ? FRAME1 : frame0;
+    };
+    li.onclick = act; li.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); } };
+  });
+  document.querySelectorAll(".frames li.fold").forEach(li => {
+    const act = () => { const open = li.getAttribute("aria-expanded") !== "true"; li.setAttribute("aria-expanded", open); document.querySelectorAll(".frames li.folded").forEach(x => x.hidden = !open); };
+    li.onclick = act; li.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); } };
+  });
+  window.scrollTo(0, 0);
+}
+
+/* feedback for every action: one ink toast, as in the window */
+let toastT;
+function toast(text) {
+  let el = document.getElementById("toast");
+  if (!el) { el = document.createElement("div"); el.id = "toast"; el.className = "toast"; el.setAttribute("role", "status"); document.body.append(el); }
+  el.textContent = text; el.classList.add("on");
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("on"), 3200);
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-toast]"); if (b) toast(b.dataset.toast); });
+
+/* ============================================================
+   Answer first: today's view, simplified, for the switch
+   ============================================================ */
+function answerView() {
+  const row = (lv, icon, title, meta, trail, href) => `<a class="r" href="${href}"><span class="r-lead ${lv}">${ico(icon)}</span><span class="r-body"><span class="r-title">${title}</span><span class="r-meta">${meta}</span></span><span class="r-trail">${trail}</span></a>`;
+  const pz = PAUSES.find(p => !p.answered);
+  return `<div class="answer-view"><h1 class="vh">acme-shop</h1>
+    <div class="say"><svg class="i glyph" aria-hidden="true"><use href="#i-x"/></svg><div class="text"><b>POST /redeem</b> <b class="verb">failed</b><span class="ago">28 s ago</span>
+      <span class="sub">TypeError in Points.php:88 · number_format(): Argument #1 ($num) must be of type float, string given · 5th time this hour</span></div>
+      <div class="actions"><a class="btn primary" href="#/c/exceptions/e1">Show</a><button class="btn" data-toast="Copied: stack, values and request, ready to paste into your agent">${ico("i-copy")}Copy for agent</button></div></div>
+    ${pz ? `<div class="say quiet-more"><button class="link" data-act="go-pause">1 more needs you: ${esc(pz.run.split(" ").slice(0, 2).join(" "))} is waiting</button></div>` : ""}
+    <nav class="sections" aria-label="Sections"><a class="sec" href="#/answer" aria-current="page">Problems <span class="n">3</span></a><a class="sec" href="#/answer">Runs</a><a class="sec" href="#/answer">Code</a><a class="sec" href="#/answer">Agents</a></nav>
+    ${row("lv-error", "i-x", "TypeError: number_format(): Argument #1 ($num) must be of type float", "Points.php:88", "<span>5 times</span><span>28 s ago</span>", "#/c/exceptions/e1")}
+    ${row("lv-error", "i-x", "TypeError: Cannot read properties of undefined (reading 'balance')", "LoyaltyBadge.jsx:24", "<span>2 times</span><span>2 min ago</span>", "#/c/exceptions/e3")}
+    ${row("lv-error", "i-x", "wpdb: Deadlock found when trying to get lock", "class-wpdb.php:1718", "<span>once</span><span>28 min ago</span>", "#/c/exceptions/e8")}
+    ${row("", "i-finding", "N+1: wp_postmeta queried 41 times in GET /product/oak-desk-lamp/", "ProductBadges.php:54", "<span>finding</span>", "#/c/requests/r7")}
+    <p class="switch-note">This is today's window, cut down for the mockup: one answer line, then the section bar. Switch to <b>Classic</b> from ⋯ in the header, ⌘K or Settings for entry types, tables and a page per entry. Both read the same events.</p>
+  </div>`;
+}
+
+/* ============================================================
+   Wiring: switch, theme, keys
+   ============================================================ */
+const lastClassic = () => sessionStorage.getItem("glint-classic-last") || "#/c/requests";
+document.getElementById("vAnswer").onclick = () => { go("#/answer"); };
+document.getElementById("vClassic").onclick = () => { go(lastClassic()); };
+function go(h) { try { history.pushState(null, "", h); } catch (e) { location.hash = h; return; } onRoute(); }
+function onRoute() { S.moreNeed = false; if (location.hash.startsWith("#/c/")) try { sessionStorage.setItem("glint-classic-last", location.hash); } catch (e) {} render(); }
+window.addEventListener("hashchange", onRoute);
+window.addEventListener("popstate", onRoute);
+document.addEventListener("click", e => { const a = e.target.closest('a[href^="#/"]'); if (!a || e.metaKey || e.ctrlKey) return; e.preventDefault(); go(a.getAttribute("href")); });
+document.querySelectorAll("[data-theme-pick]").forEach(b => b.onclick = () => {
+  const v = b.dataset.themePick, root = document.documentElement;
+  if (v === "system") delete root.dataset.pin; else root.dataset.pin = v;
+  window.glintTheme();
+  document.querySelectorAll("[data-theme-pick]").forEach(x => x.setAttribute("aria-pressed", x === b));
+});
+document.querySelectorAll("[data-state-pick]").forEach(b => b.onclick = () => {
+  S.state = b.dataset.statePick;
+  document.querySelectorAll("[data-state-pick]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  document.body.classList.toggle("stale", S.state === "down");
+  document.querySelector(".live span").textContent = S.state === "down" ? "Offline" : "Live";
+  render();
+});
+app.addEventListener("click", e => {
+  const a = e.target.closest("[data-act]"); if (!a) return;
+  if (a.dataset.act === "dismiss") { S.alert = false; toast("Dismissed. It stays in Problems"); render(); }
+  if (a.dataset.act === "go-pause") go("#/c/pauses/z1");
+  if (a.dataset.act === "more-need") { S.moreNeed = !S.moreNeed; render(); }
+  if (a.dataset.act === "group") { const t = T[route().type]; S.group[t.id] = !S.group[t.id]; render(); }
+  if (a.dataset.act === "fview") { S.fview = a.dataset.v; render(); }
+  if (a.dataset.act === "mapdir") { const k = "map:" + a.dataset.d; if (S.closed.has(k)) S.closed.delete(k); else S.closed.add(k); render(); const el = document.querySelector(`[data-act=mapdir][data-d="${a.dataset.d}"]`); if (el) el.focus(); }
+  if (a.dataset.act === "sib") stepSib(+a.dataset.dir);
+  if (a.dataset.act === "continue") { const p = PAUSES.find(x => x.id === a.dataset.id), v = document.getElementById("pval").value; p.answered = true; p.answer = v; RUNS.find(r => r.id === "run-s1").outcome = "ok"; toast(`Continued with ${v}. import-products goes on`); render(); }
+  if (a.dataset.act === "stop") {
+    if (a.dataset.armed) { const p = PAUSES.find(x => x.id === a.dataset.id); p.answered = true; p.answer = "stopped"; RUNS.find(r => r.id === "run-s1").outcome = "failed"; toast("Stopped wp import-products at row 418"); render(); }
+    else { a.dataset.armed = "1"; a.textContent = "Stop it? Click again"; setTimeout(() => { if (a.isConnected) { delete a.dataset.armed; a.textContent = "Stop the program"; } }, 3000); }
+  }
+  if (a.dataset.act === "follow") { S.follow = !S.follow; render(); }
+});
+document.addEventListener("keydown", e => {
+  const el = e.target instanceof Element ? e.target : document.body, inField = el.matches("input, select, textarea");
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
+  if (document.getElementById("palette")) return;
+  if (e.key === "Escape") {
+    if (closeMenu()) return;
+    if (inField) { el.blur(); return; }
+    const back = document.querySelector("[data-back]"); if (back) go(back.getAttribute("href"));
+    return;
+  }
+  if (el.id === "pval" && e.key === "Enter") { e.preventDefault(); document.querySelector("[data-act=continue]").click(); return; }
+  if (e.key === "/" && !inField) { const q = document.getElementById("q"); if (q) { e.preventDefault(); q.focus(); q.select(); } else { e.preventDefault(); openPalette(); } return; }
+  if (inField || e.metaKey || e.ctrlKey || e.altKey) return;
+  const goKeys = { p: "#/c/issues", r: "#/c/runs", f: "#/c/files", g: "#/c/agents" };
+  if (goKeys[e.key]) { go(goKeys[e.key]); return; }
+  if (e.key === "e") { go("#/c/exceptions/e1"); return; }
+  if (e.key === "a") { toast("Copied the last failure for your agent: stack, values, request"); return; }
+  if (e.key === "c") { const p = PAUSES.find(x => !x.answered); if (p) go(`#/c/pauses/${p.id}`); else toast("Nothing is waiting for you"); return; }
+  if (e.key === "o" && route().type === "files" && route().id) { document.querySelector(".d-acts .btn").click(); return; }
+  if (e.key === "?") { toast("Opens Docs: the same page in both layouts"); return; }
+  if (e.key === ",") { toast("Opens Settings: the same page in both layouts"); return; }
+  if (e.key === "[" || e.key === "]") { stepSib(e.key === "[" ? 1 : -1); return; }
+  const tree = el.closest(".map");
+  if (tree) {
+    const items = [...document.querySelectorAll(".map [role=treeitem]")], i = items.indexOf(el);
+    if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); (items[i + 1] || items[0]).focus(); }
+    if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); (items[i - 1] || items[0]).focus(); }
+    if ((e.key === "ArrowLeft" && el.getAttribute("aria-expanded") === "true") || (e.key === "ArrowRight" && el.getAttribute("aria-expanded") === "false") || (e.key === "Enter" && el.dataset.act === "mapdir")) { e.preventDefault(); el.click(); }
+    return;
+  }
+  const rows = [...document.querySelectorAll("#tbody tr[tabindex]")];
+  if (!rows.length) { if (e.key === "j" || e.key === "ArrowDown") { const m = document.querySelector(".map [role=treeitem]"); if (m) { e.preventDefault(); m.focus(); } } return; }
+  const i = rows.indexOf(document.activeElement);
+  if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); (rows[i + 1] || rows[0]).focus(); }
+  if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); (rows[i - 1] || rows[0]).focus(); }
+  if (e.key === "Home") { e.preventDefault(); rows[0].focus(); }
+  if (e.key === "End") { e.preventDefault(); rows[rows.length - 1].focus(); }
+  const cur = rows[i];
+  if (cur && cur.classList.contains("grp") && ((e.key === "ArrowLeft" && cur.getAttribute("aria-expanded") === "true") || (e.key === "ArrowRight" && cur.getAttribute("aria-expanded") === "false"))) { e.preventDefault(); toggleGroup(T[route().type], cur); return; }
+  if (e.key === "Enter" && cur && cur.dataset.href) cur.click();
+});
+
+/* ============================================================
+   Header: project menu, more menu, the jump palette (⌘K)
+   ============================================================ */
+let menuEl = null, menuBtn = null;
+function closeMenu() { if (!menuEl) return false; menuEl.remove(); menuBtn.setAttribute("aria-expanded", "false"); menuBtn.focus(); menuEl = menuBtn = null; return true; }
+function openMenu(btn, html, label) {
+  if (menuBtn === btn) { closeMenu(); return; }
+  closeMenu();
+  const m = document.createElement("div");
+  m.className = "menu"; m.setAttribute("role", "menu"); m.setAttribute("aria-label", label); m.innerHTML = html;
+  document.body.append(m);
+  const b = btn.getBoundingClientRect(), w = m.offsetWidth;
+  m.style.top = `${b.bottom + 6}px`;
+  m.style.left = `${Math.max(16, Math.min(b.left, innerWidth - w - 16))}px`;
+  btn.setAttribute("aria-expanded", "true"); menuEl = m; menuBtn = btn;
+  const first = m.querySelector("[role=menuitem]"); if (first) first.focus();
+  m.addEventListener("keydown", e => {
+    const items = [...m.querySelectorAll("[role^=menuitem]")], i = items.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { e.preventDefault(); (items[i + 1] || items[0]).focus(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); (items[i - 1] || items[items.length - 1]).focus(); }
+  });
+  m.addEventListener("click", e => {
+    const pin = e.target.closest("[data-pin]");
+    if (pin) { e.stopPropagation(); const on = pin.getAttribute("aria-pressed") !== "true"; pin.setAttribute("aria-pressed", on); pin.setAttribute("aria-checked", on); toast(on ? `Pinned ${pin.dataset.pin}` : `Unpinned ${pin.dataset.pin}`); return; }
+    const hide = e.target.closest("[data-hide]");
+    if (hide) { e.stopPropagation(); hide.closest(".m-row").remove(); toast(`Hid ${hide.dataset.hide}. It is under Hidden`); return; }
+    const lay = e.target.closest("[data-go-layout]");
+    if (lay) { closeMenu(); go(lay.dataset.goLayout === "answer" ? "#/answer" : lastClassic()); toast(lay.dataset.goLayout === "answer" ? "Answer first. Switch back from ⋯ or ⌘K" : "Classic. Switch back from ⋯ or ⌘K"); return; }
+    if (e.target.closest(".m-item")) closeMenu();
+  });
+}
+document.addEventListener("click", e => { if (menuEl && !menuEl.contains(e.target) && !menuBtn.contains(e.target)) closeMenu(); });
+const projRow = (name, sub, cur) => `<div class="m-row"><button class="m-item" role="menuitem"${cur ? ' aria-current="true"' : ` data-toast="Switched to ${name} (the mockup has data for acme-shop only)"`}><span class="m-name">${name}</span><span class="m-sub">${sub}</span>${cur ? ico("i-check") : ""}</button><button class="icon-btn sm" data-pin="${name}" role="menuitemcheckbox" aria-checked="${cur}" aria-pressed="${cur}" aria-label="Pin ${name}" title="Pin">${ico("i-pin")}</button><button class="icon-btn sm" data-hide="${name}" role="menuitem" aria-label="Hide ${name}" title="Hide">${ico("i-hide")}</button></div>`;
+document.querySelector(".proj").addEventListener("click", e => openMenu(e.currentTarget, `<p class="m-cap">This week</p>${projRow("acme-shop", "28 s ago · 3 problems", true)}${projRow("shop-api", "2 h ago", false)}${projRow("worker", "yesterday", false)}<p class="m-cap">Elsewhere</p><button class="m-item" role="menuitem" data-toast="Shows folders outside any repository"><span class="m-name">2 folders</span><span class="m-sub">inline code, ~/scripts</span>${ico("i-right")}</button>`, "Projects"));
+document.querySelector('[aria-label="Settings, docs and more"]').addEventListener("click", e => openMenu(e.currentTarget, `
+  <button class="m-item" role="menuitem" data-go-layout="${route().view === "answer" ? "classic" : "answer"}">${ico("i-compare")}<span class="m-name">${route().view === "answer" ? "Switch to Classic" : "Switch to Answer first"}</span></button>
+  <button class="m-item" role="menuitem" data-toast="Opens Settings: the same page in both layouts. Window layout is set there">${ico("i-gear")}<span class="m-name">Settings</span><kbd>,</kbd></button>
+  <button class="m-item" role="menuitem" data-toast="Opens Docs: the same page in both layouts">${ico("i-help")}<span class="m-name">Docs</span><kbd>?</kbd></button>
+  <button class="m-item" role="menuitem" data-toast="Setting up glint() for PHP, Python and Node…">${ico("i-play")}<span class="m-name">Set up this Mac</span></button>
+  <button class="m-item" role="menuitem" data-toast="Saved glint-report-2026-12-02.zip in Downloads">${ico("i-file")}<span class="m-name">Report a problem</span></button>
+  <button class="m-item" role="menuitem" data-toast="Sent an example run to the project example">${ico("i-spark")}<span class="m-name">Show me an example run</span></button>
+  <p class="m-foot">Glint 0.9.4 · up to date</p>`, "More"));
+document.querySelector(".cmdk-btn").addEventListener("click", () => openPalette());
+
+function paletteItems() {
+  const items = [], add = (g, label, run, key = "", icon = "i-jump") => items.push({ g, label, run, key, icon });
+  if (S.alert) { add("Needs you", "Show the failure: POST /redeem", () => go("#/c/exceptions/e1"), "e", "i-x"); add("Needs you", "Copy the failure for your agent", () => toast("Copied the last failure for your agent"), "a", "i-copy"); }
+  PAUSES.filter(p => !p.answered).forEach(p => add("Needs you", `Answer ${p.run}`, () => go(`#/c/pauses/${p.id}`), "c", "i-pause"));
+  TYPES.filter(t => t.nav !== false).forEach(t => add("Go to", t.label, () => go(`#/c/${t.id}`), { issues: "p", runs: "r", files: "f", agents: "g" }[t.id] || "", t.icon));
+  add("Window", route().view === "answer" ? "Switch to Classic" : "Switch to Answer first", () => go(route().view === "answer" ? lastClassic() : "#/answer"), "", "i-compare");
+  RUNS.slice().sort((a, b) => a.ago - b.ago).slice(0, 6).forEach(r => add("Runs", r.title, () => go(r.open), "", r.outcome === "failed" ? "i-x" : "i-run"));
+  add("Actions", "Search this list", () => { const q = document.getElementById("q"); if (q) q.focus(); }, "/", "i-search");
+  add("Actions", "Save diagnostics report", () => toast("Saved glint-report-2026-12-02.zip in Downloads"), "", "i-file");
+  add("Actions", "Set up this Mac", () => toast("Setting up glint() for PHP, Python and Node…"), "", "i-gear");
+  add("Editor", "Open files in VS Code", () => toast("Files open in VS Code"), "", "i-open");
+  add("Editor", "Open files in PhpStorm", () => toast("Files open in PhpStorm"), "", "i-open");
+  return items;
+}
+function openPalette() {
+  if (document.getElementById("palette")) return;
+  closeMenu();
+  const back = document.activeElement;
+  const wrap = document.createElement("div");
+  wrap.id = "palette"; wrap.className = "scrim";
+  wrap.innerHTML = `<div class="palette" role="dialog" aria-modal="true" aria-label="Jump to"><label class="p-in">${ico("i-search")}<input id="pq" placeholder="Jump to a run, a list or an action" autocomplete="off" spellcheck="false" role="combobox" aria-controls="plist" aria-expanded="true"><kbd>esc</kbd></label><div class="p-list" id="plist" role="listbox"></div></div>`;
+  document.body.append(wrap);
+  const all = paletteItems(), input = wrap.querySelector("#pq"), list = wrap.querySelector("#plist");
+  let sel = 0, shown = all;
+  const draw = () => {
+    const q = input.value.trim().toLowerCase();
+    shown = all.filter(x => !q || x.label.toLowerCase().includes(q));
+    let g = "", html = "";
+    shown.forEach((x, i) => { if (x.g !== g) { g = x.g; html += `<p class="m-cap">${g}</p>`; } html += `<div class="p-opt" role="option" id="po${i}" aria-selected="${i === sel}" data-i="${i}">${ico(x.icon)}<span class="m-name">${esc(x.label)}</span>${x.key ? `<kbd>${x.key}</kbd>` : ""}</div>`; });
+    list.innerHTML = html || `<p class="empty"><b>Nothing called “${esc(input.value)}”</b>Try a run's path or a list's name.</p>`;
+    input.setAttribute("aria-activedescendant", shown.length ? "po" + sel : "");
+    const s = list.querySelector('[aria-selected="true"]'); if (s) s.scrollIntoView({ block: "nearest" });
+  };
+  const close = () => { wrap.remove(); if (back && back.isConnected) back.focus(); };
+  const run = i => { const x = shown[i]; close(); if (x) x.run(); };
+  input.addEventListener("input", () => { sel = 0; draw(); });
+  input.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(sel + 1, shown.length - 1); draw(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(sel - 1, 0); draw(); }
+    if (e.key === "Enter") { e.preventDefault(); run(sel); }
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+    if (e.key === "Tab") e.preventDefault();
+  });
+  list.addEventListener("click", e => { const o = e.target.closest(".p-opt"); if (o) run(+o.dataset.i); });
+  wrap.addEventListener("mousedown", e => { if (e.target === wrap) close(); });
+  draw(); input.focus();
+}
+
+let resizeT;
+window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { const r = route(); if (r.view === "classic" && !r.id && document.getElementById("tbody")) fillTable(T[r.type]); }, 150); });
+if (!location.hash) history.replaceState(null, "", "#/c/requests");
+render();
+</script>
+</body>
+</html>

@@ -39,6 +39,17 @@ Crashes of system tools are not recorded: an exception whose every frame is syst
 system tools** in Settings (`system_crashes`, `GLINT_SYSTEM_CRASHES`) to keep them. A script of
 yours that fails inside the standard library is always recorded, in your project.
 
+## Window layout
+
+**Answer first** (the default) opens on one line about what needs you, then Problems, Runs, Code
+and Agents. **Classic** is for people used to Laravel Telescope or Sentry: a sidebar of entry types
+(Problems, Pauses, Runs, Exceptions, Logs, Queries, Outgoing HTTP, Values, LLM calls, Files, Agent
+sessions), a sortable, searchable table per type and a page per entry; one line over every page
+still names the newest failure or pause. Switch from ⋯, ⌘K (Window) or Settings, Window. The choice
+is stored by glintd as `ui.layout` (`answer` or `classic`, `GLINT_UI_LAYOUT`), so the app window
+and a browser tab agree. Both layouts read the same events. Classic's addresses are
+`#/project/<p>/classic/<type>[/<id>]`; an address of the other layout opens the same place.
+
 ## Projects, problems and runs
 
 A project is a git repository: every linked worktree of a repository is the same project. Events

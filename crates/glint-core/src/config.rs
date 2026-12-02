@@ -49,7 +49,19 @@ pub struct Settings {
     #[serde(default = "default_extension_origins")]
     pub extension_origins: Vec<String>,
     pub db: String,
+    /// The window's layout: `answer` (Answer first, the default) or `classic` (a sidebar of entry
+    /// types, a table per type, a page per entry). Stored here so the app window and a browser tab
+    /// agree; glintd runs per OS account, so it is per user.
+    #[serde(rename = "ui.layout", default = "default_layout")]
+    pub ui_layout: String,
 }
+
+fn default_layout() -> String {
+    "answer".into()
+}
+
+/// The layouts the window knows (`ui.layout`).
+pub const LAYOUTS: &[&str] = &["answer", "classic"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -71,6 +83,7 @@ impl Default for Settings {
             browser_origins: Vec::new(),
             extension_origins: default_extension_origins(),
             db: "~/.glint/glint.db".into(),
+            ui_layout: default_layout(),
         }
     }
 }
@@ -94,6 +107,7 @@ pub const KEYS: &[(&str, &str, bool)] = &[
     ("browser_origins", "GLINT_BROWSER_ORIGINS", false),
     ("extension_origins", "GLINT_EXTENSION_ORIGINS", false),
     ("db", "GLINT_DB", true),
+    ("ui.layout", "GLINT_UI_LAYOUT", false),
 ];
 
 const MB: u64 = 1024 * 1024;
@@ -285,6 +299,13 @@ impl Settings {
             "browser_origins" => self.browser_origins = parse_list(v, ','),
             "extension_origins" => self.extension_origins = parse_list(v, ','),
             "db" => self.db = v.trim().to_owned(),
+            // An unknown layout keeps the current one, as a bad number keeps its value.
+            "ui.layout" => {
+                let v = v.trim().to_ascii_lowercase();
+                if LAYOUTS.contains(&v.as_str()) {
+                    self.ui_layout = v;
+                }
+            }
             _ => {}
         }
     }
@@ -365,9 +386,12 @@ impl Settings {
              # Docker bridge address (172.17.0.1:23600), not 0.0.0.0. Docker Desktop (Mac,\n\
              # Windows) needs nothing: containers reach host.docker.internal.  GLINT_REMOTE_ADDR\n\
              remote_addr = \"{}\"\n\
-             db = \"{}\"         # GLINT_DB\n",
+             db = \"{}\"         # GLINT_DB\n\
+             \n\
+             # The window's layout: answer (Answer first) or classic (tables per type).   GLINT_UI_LAYOUT\n\
+             ui.layout = \"{}\"\n",
             self.keep_days, self.max_events, self.max_db_bytes, self.editor, self.agent_context, self.stop_guard, self.system_crashes, self.redact,
-            toml_list(&self.redact_keys), toml_list(&self.redact_patterns), toml_list(&self.redact_allow), toml_list(&self.browser_origins), toml_list(&self.extension_origins), self.addr, self.otlp_addr, self.remote_addr, self.db
+            toml_list(&self.redact_keys), toml_list(&self.redact_patterns), toml_list(&self.redact_allow), toml_list(&self.browser_origins), toml_list(&self.extension_origins), self.addr, self.otlp_addr, self.remote_addr, self.db, self.ui_layout
         )
     }
 
@@ -425,6 +449,7 @@ mod tests {
             redact_allow: vec!["csrf_token".into()],
             browser_origins: vec!["*.ddev.site".into(), "https://*.local.example.com".into()],
             extension_origins: vec![GLINT_EXTENSION_ORIGIN.into(), "chrome-extension://abcdefghijklmnopabcdefghijklmnop".into()],
+            ui_layout: "classic".into(),
             ..Settings::default()
         };
         s.validate().unwrap();
@@ -469,6 +494,23 @@ mod tests {
         s.validate().unwrap();
         s.max_db_bytes = 123 * MB;
         assert_eq!(parse(&s.to_file()).get("max_db_bytes").map(String::as_str), Some("128974848"));
+    }
+
+    #[test]
+    fn layout_is_answer_unless_set_to_a_known_one() {
+        let mut s = Settings::default();
+        assert_eq!(s.ui_layout, "answer");
+        s.set("ui.layout", " Classic ");
+        assert_eq!(s.ui_layout, "classic");
+        s.set("ui.layout", "sideways");
+        assert_eq!(s.ui_layout, "classic");
+        assert_eq!(serde_json::to_value(&s).unwrap()["ui.layout"], "classic");
+        let old: Settings = serde_json::from_value(serde_json::json!({
+            "keep_days": 7, "max_events": 0, "max_db_bytes": 0, "editor": "", "agent_context": true, "stop_guard": true,
+            "redact": true, "redact_keys": [], "redact_patterns": [], "redact_allow": [], "addr": "", "otlp_addr": "", "remote_addr": "", "db": ""
+        }))
+        .unwrap();
+        assert_eq!(old.ui_layout, "answer");
     }
 
     #[test]
