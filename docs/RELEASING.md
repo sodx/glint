@@ -19,6 +19,12 @@ starts, it:
 - restarts glintd when the running one reports an older version in `/v1/info`: through launchd
   when it runs as the login service, otherwise by stopping it and starting the bundled copy.
 
+- runs `glint sync-sdk`, which brings the SDK copies in `~/.glint/sdk` up to this version and copies
+  the Chrome extension to `~/.glint/extension` when it is missing or its manifest names an older
+  version (a new folder, then a rename). Chrome keeps loading that path; the new version reaches it
+  when the user presses reload on Glint in `chrome://extensions`. `app/release.sh` sets
+  `extension/manifest.json`'s version with the others (a test checks they match).
+
 It never replaces a newer glintd or CLI, so a developer's own build is left alone. The same
 happens after an update made by hand from a disk image.
 

@@ -15,6 +15,8 @@
 //! - **python**: a `.pth` file in the user site-packages that puts `glint` into builtins.
 //! - **node** (18.19+ / 20.6+, which have `--import`): `NODE_OPTIONS=--import …/global.mjs` in the
 //!   shell profile, set only while that file exists, so `glint` is a global.
+//! - **extension**: Glint's Chrome extension copied to `~/.glint/extension`, for Chrome's "Load
+//!   unpacked" (`extension.rs`).
 //!
 //! The SDKs are embedded in this binary and written to `~/.glint/sdk`. Every file and profile
 //! block written outside `~/.glint/sdk` is recorded in `~/.glint/installed.json`, which
@@ -71,10 +73,11 @@ pub enum Target {
     Python,
     Node,
     Agents,
+    Extension,
 }
 
 impl Target {
-    pub const ALL: [Target; 6] = [Target::Service, Target::Login, Target::Php, Target::Python, Target::Node, Target::Agents];
+    pub const ALL: [Target; 7] = [Target::Service, Target::Login, Target::Php, Target::Python, Target::Node, Target::Agents, Target::Extension];
     pub fn parse(s: &str) -> Result<Target, String> {
         match s {
             "service" => Ok(Target::Service),
@@ -83,7 +86,8 @@ impl Target {
             "python" => Ok(Target::Python),
             "node" | "js" => Ok(Target::Node),
             "agents" | "mcp" => Ok(Target::Agents),
-            other => Err(format!("unknown target `{other}` (service, login, php, python, node, agents)")),
+            "extension" | "chrome" => Ok(Target::Extension),
+            other => Err(format!("unknown target `{other}` (service, login, php, python, node, agents, extension)")),
         }
     }
 }
@@ -149,7 +153,7 @@ fn manifest_path(a: &Args) -> PathBuf {
 }
 
 fn target_name(t: &str) -> Option<&'static str> {
-    ["service", "login", "php", "python", "node"].into_iter().find(|n| *n == t)
+    ["service", "login", "php", "python", "node", "extension"].into_iter().find(|n| *n == t)
 }
 
 /// `~/.glint/installed.json`, or nothing when it is missing or unreadable.
@@ -247,6 +251,7 @@ pub fn install(a: &Args) -> Vec<Step> {
             Target::Python => vec![install_python(a, &mut wrote)],
             Target::Node => vec![install_node(a, &mut wrote)],
             Target::Agents => crate::agents::install(a),
+            Target::Extension => vec![install_extension(a, &mut wrote)],
         })
         .collect();
     // Earlier entries stay: a PHP or profile set up before is still ours to remove.
@@ -1005,6 +1010,40 @@ pub(crate) fn node_block(fish: bool, bin: &Path, global: Option<&Path>) -> Strin
     out
 }
 
+/// Glint's Chrome extension in `~/.glint/extension`: copied when missing or older.
+fn install_extension(a: &Args, wrote: &mut Vec<Written>) -> Step {
+    let dir = crate::extension::dir(&a.home);
+    if a.dry_run {
+        return done("extension", format!("would copy the Chrome extension to {}", dir.display()));
+    }
+    match crate::extension::sync(&a.home) {
+        Ok(synced) => {
+            wrote.push(file("extension", &dir));
+            let how = match synced {
+                crate::extension::Synced::Created => "copied".to_owned(),
+                crate::extension::Synced::Updated(v) => format!("updated from {v}"),
+                crate::extension::Synced::Current(_) => "up to date".to_owned(),
+            };
+            done("extension", format!("Chrome extension {how} in {} (load it once: `glint extension`)", dir.display()))
+        }
+        Err(e) => fail("extension", e),
+    }
+}
+
+/// For `glint sync-sdk` (Glint.app at every start) and `glint extension`: the copy in
+/// `~/.glint/extension`, made or brought up to date, and recorded for uninstall and doctor.
+pub fn sync_extension(home: &Path) -> Result<crate::extension::Synced, String> {
+    let synced = crate::extension::sync(home)?;
+    let a = Args { targets: vec![], dry_run: false, home: home.to_path_buf(), php_ini_dir: None, shell_profile: None, url: String::new(), probe: false };
+    let mut all = load_manifest(&a);
+    let w = file("extension", &crate::extension::dir(home));
+    if !all.contains(&w) {
+        all.push(w);
+        save_manifest(&a, &all)?;
+    }
+    Ok(synced)
+}
+
 fn install_node(a: &Args, wrote: &mut Vec<Written>) -> Step {
     let version = run("node", &["--version"], &a.home);
     let usable = version.as_deref().is_some_and(node_has_import);
@@ -1183,6 +1222,22 @@ pub fn uninstall(a: &Args) -> Vec<Step> {
                 }
             }
             Target::Agents => steps.extend(crate::agents::uninstall(a)),
+            Target::Extension => {
+                let mut dirs: Vec<PathBuf> = recorded(a, "extension").into_iter().map(|w| w.path).collect();
+                dirs.push(crate::extension::dir(&a.home));
+                dirs.dedup();
+                let mut removed = Vec::new();
+                for d in dirs.into_iter().filter(|d| crate::extension::ours(d)) {
+                    if a.dry_run || fs::remove_dir_all(&d).is_ok() {
+                        removed.push(d.display().to_string());
+                    } else {
+                        steps.push(fail("extension", format!("could not remove {}", d.display())));
+                    }
+                }
+                outcome(&mut steps, removed.is_empty(), skip("extension", "not copied".into()), || {
+                    done("extension", format!("removed {}; remove Glint in chrome://extensions too", removed.join(", ")))
+                });
+            }
         }
         let name = match t {
             Target::Service => "service",
@@ -1191,6 +1246,7 @@ pub fn uninstall(a: &Args) -> Vec<Step> {
             Target::Python => "python",
             Target::Node => "node",
             Target::Agents => "agents",
+            Target::Extension => "extension",
         };
         manifest.retain(|w| w.target != name);
     }
@@ -1382,6 +1438,7 @@ pub fn doctor(a: &Args, base_url: &str) -> Vec<Step> {
     }
     let check = |cmd: &Path, args: &[&str], stdin: &str| says_yes(&a.home, cmd, args, stdin);
     steps.extend(phones);
+    steps.push(doctor_extension(a));
     steps.push(doctor_service(a, answering_pid));
     steps.push(doctor_login(a));
     steps.push(match which("php") {
@@ -1482,6 +1539,17 @@ fn python_binaries(home: &Path) -> Vec<PathBuf> {
 }
 
 /// Is glintd's login service there and running, and is it the glintd that answers?
+/// Whether the copy Chrome loads is there and this release's.
+fn doctor_extension(a: &Args) -> Step {
+    let dir = crate::extension::dir(&a.home);
+    let want = crate::extension::bundled_version();
+    match crate::extension::installed_version(&a.home) {
+        None => skip("extension", "the Chrome extension is not copied yet: run `glint extension`".into()),
+        Some(v) if v == want => done("extension", format!("Chrome extension {v} in {}", dir.display())),
+        Some(v) => fail("extension", format!("Chrome extension {v} in {}, this glint has {want}: run `glint extension`, then reload Glint in chrome://extensions", dir.display())),
+    }
+}
+
 fn doctor_service(a: &Args, answering_pid: Option<u64>) -> Step {
     let log = a.glint_dir().join("glintd.log");
     let why = || last_log_line(&log).map(|l| format!("; glintd.log says: {l}")).unwrap_or_default();
@@ -1539,6 +1607,34 @@ mod tests {
         ] {
             assert!(body.contains(&format!("{v}\"")) || body.contains(&format!("{v}'")), "sdks/{file} does not name version {v}");
         }
+    }
+
+    /// `glint install --only extension` copies the Chrome extension and records it; `glint sync-sdk`
+    /// (the app at start) makes it when missing; doctor names its version; uninstall removes it.
+    #[test]
+    fn extension_is_copied_recorded_checked_and_removed() {
+        let home = std::env::temp_dir().join(format!("glint-ext-install-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        fs::create_dir_all(&home).unwrap();
+        let a = Args { targets: vec![Target::Extension], dry_run: false, home: home.clone(), php_ini_dir: None, shell_profile: None, url: "http://127.0.0.1:1".into(), probe: false };
+        let dir = crate::extension::dir(&home);
+
+        let steps = install(&a);
+        assert!(steps.iter().any(|s| s.name == "extension" && s.result.as_ref().is_ok_and(|d| d.contains("copied"))), "{:?}", steps.iter().map(|s| &s.result).collect::<Vec<_>>());
+        assert!(dir.join("manifest.json").is_file());
+        assert_eq!(recorded(&a, "extension"), vec![file("extension", &dir)]);
+        assert!(doctor_extension(&a).result.is_ok_and(|d| d.contains(env!("CARGO_PKG_VERSION"))));
+
+        let steps = uninstall(&a);
+        assert!(steps.iter().any(|s| s.name == "extension" && s.result.is_ok() && !s.skipped));
+        assert!(!dir.exists());
+        assert!(recorded(&a, "extension").is_empty());
+        assert!(doctor_extension(&a).skipped);
+
+        // The app's start makes it again, and records it.
+        assert_eq!(sync_extension(&home), Ok(crate::extension::Synced::Created));
+        assert_eq!(recorded(&a, "extension").len(), 1);
+        let _ = fs::remove_dir_all(&home);
     }
 
     /// An app update rewrites an old SDK copy (0.1.0 had no tests.js or locals.js), leaves a

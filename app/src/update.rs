@@ -268,7 +268,8 @@ pub fn sync_tools() {
         eprintln!("glint: updated ~/.glint/bin from {have} to {VERSION}");
     }
     // The SDK copies that PHP, Python and Node load (~/.glint/sdk) follow the app too; the CLI
-    // keeps a version stamp there, so this costs nothing once they match.
+    // keeps a version stamp there, so this costs nothing once they match. It also makes or updates
+    // the Chrome extension's copy in ~/.glint/extension, which Chrome's "Load unpacked" points at.
     if new_cli.is_file() {
         let _ = Command::new(&new_cli).arg("sync-sdk").stdin(Stdio::null()).stdout(Stdio::null()).status();
     }

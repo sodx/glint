@@ -150,6 +150,22 @@ async fn listed_extensions_send_events_only() {
     }
 }
 
+/// Settings reads where the Chrome extension's copy is and which ID glintd allows; only the window
+/// or a program with `X-Glint` may ask.
+#[tokio::test]
+async fn says_where_the_chrome_extension_is() {
+    let addr = start().await;
+    let v: Value = client().get(format!("http://{addr}/v1/extension")).send().await.unwrap().json().await.unwrap();
+    assert!(v["path"].as_str().unwrap().ends_with(".glint/extension"), "{v}");
+    assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(v["id"], "lnfjipcjcibfhooimndncmjjeebbdmfe");
+    assert!(v["current"].is_boolean());
+    let bare = reqwest::Client::new().get(format!("http://{addr}/v1/extension")).send().await.unwrap();
+    assert_eq!(bare.status(), 403);
+    let page = reqwest::Client::new().post(format!("http://{addr}/v1/extension/reveal")).header("origin", "http://localhost:5173").send().await.unwrap();
+    assert_eq!(page.status(), 403);
+}
+
 #[tokio::test]
 async fn serves_ui_and_info() {
     let addr = start().await;

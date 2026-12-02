@@ -9,8 +9,18 @@ teammates without the extension still use.
 
 ## Load it
 
+Glint keeps a copy in `~/.glint/extension`: Glint.app writes it at start, and so do
+`glint install` and `glint extension` (which prints the path and opens the folder). Settings →
+Browser pages → Chrome extension has the same path, **Show the folder** and **Copy path**.
+
 1. `chrome://extensions`, turn on **Developer mode**.
-2. **Load unpacked**, pick this `extension/` folder.
+2. **Load unpacked**, pick `~/.glint/extension`. The folder is hidden: on a Mac press ⌘⇧G in the
+   picker and paste the path.
+
+After Glint updates, the copy is replaced (a new folder and a rename, same path) when its
+manifest names an older version; press the reload arrow on Glint in `chrome://extensions` to use
+it. `glint doctor` says whether the copy is this release's; `glint uninstall` removes it. Working
+on the extension itself? Load this `extension/` folder instead.
 
 Its ID is always `lnfjipcjcibfhooimndncmjjeebbdmfe` (the manifest's `key`). glintd accepts it by
 default (`extension_origins` in Settings → Browser pages); empty that list to turn it off.

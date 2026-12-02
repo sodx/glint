@@ -28,7 +28,7 @@ page lists its requests (PROTOCOL.md §7.4). For an API on another origin, list 
 
 ### The Chrome extension
 
-In Chrome, `extension/` (load it unpacked, see its README) does the same with no tag and no
+In Chrome, Glint's extension does the same with no tag and no
 `browser_origins` entry: turn a site on in its popup and every page of that site gets the script,
 its events go through the extension (`extension_origins`, which allows Glint's extension by
 default), and its fetch and XHR calls carry the page's `traceparent`, also to APIs on other
@@ -36,6 +36,12 @@ origins and with no CORS change (one more switch in the popup asks Chrome for th
 popup says whether glintd is running, shows the tab's last failure and opens the page's run.
 The tag is still the way for Safari, Firefox, Playwright and CI, and for teammates without the
 extension (ADR 0009).
+
+Glint.app (at start), `glint install` and `glint extension` keep a copy in `~/.glint/extension`,
+replaced when a newer Glint brings a newer one. Load it once: `chrome://extensions`, Developer
+mode, Load unpacked, pick that folder (⌘⇧G in the picker, then paste the path: `~/.glint` is
+hidden). After an update, press reload on Glint there. Settings → Browser pages → Chrome extension
+shows the path, with Show the folder and Copy path; `glint doctor` says whether it is current.
 
 ### glint() in bundled code
 

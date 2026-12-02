@@ -1623,7 +1623,8 @@ body.stale .cl-wrap, body.stale .cl-grid, body.stale .cl-tabs ~ [role=tabpanel] 
     <section class="set-group">
       <h2>Browser pages</h2>
       <div class="set-row"><label for="s-browser_origins">Also accept pages from</label><div class="set-ctl"><input id="s-browser_origins" data-key="browser_origins" data-list="," spellcheck="false" placeholder="*.ddev.site, https://*.local.example.com"></div><p class="set-help">Dev sites with their own names. Pages on <code>localhost</code>, <code>*.localhost</code> and <code>*.test</code> are always accepted.</p></div>
-      <div class="set-row"><label for="s-extension_origins">Accept browser extensions</label><div class="set-ctl"><input id="s-extension_origins" data-key="extension_origins" data-list="," spellcheck="false" placeholder="chrome-extension://…"></div><p class="set-help">They may only send events, for the sites you turn on in them. The default is Glint's Chrome extension (<code>extension/</code>); empty turns it off.</p></div>
+      <div class="set-row"><label for="s-extension_origins">Accept browser extensions</label><div class="set-ctl"><input id="s-extension_origins" data-key="extension_origins" data-list="," spellcheck="false" placeholder="chrome-extension://…"></div><p class="set-help">They may only send events, for the sites you turn on in them. The default is Glint's Chrome extension, below; empty turns it off.</p></div>
+      <div class="set-row" id="ext-row"><label for="ext-show">Chrome extension</label><div class="set-ctl decided"><code class="mono" id="ext-path">~/.glint/extension</code><button class="btn" id="ext-show" data-act="ext-show">Show the folder</button><button class="link" data-act="ext-copy">Copy path</button></div><p class="set-help">Sends a dev site's errors and links its API calls with no script tag. Load it once: open <code>chrome://extensions</code>, turn on Developer mode, choose Load unpacked and pick this folder. <code>~/.glint</code> is hidden: press ⌘⇧G in the picker and paste the path. <span id="ext-state"></span> <button class="link" data-act="docs" data-hash="#d-nocode">How it works</button></p></div>
     </section>
 
     <section class="set-group">
@@ -1743,7 +1744,7 @@ curl -s &quot;localhost:23600/v1/ctl/p-42?timeout_s=25&quot;</code></pre></div><
 </table>
 <pre class="code cmd"><code data-lang="html">&lt;script src=&quot;http://127.0.0.1:23600/v1/browser.js&quot; data-project=&quot;shop&quot;&gt;&lt;/script&gt;</code><button class="cc" data-cc aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></pre>
 <p>Pages on <code>localhost</code>, <code>127.0.0.1</code>, <code>*.localhost</code> or <code>*.test</code> can send. For a dev site with its own name, such as <code>*.ddev.site</code> or <code>site.local</code>, add it under Browser pages in Settings (<code>browser_origins</code>). Leave the tag out of production builds.</p>
-<p>In Chrome, the Glint extension (<code>extension/</code> in the repository, loaded unpacked) does the same with no tag and no setting: turn a site on in its popup and it adds the script to that site's pages, sends their events through the extension, and links their API calls to the page, also on other origins. The tag is still what Safari, Firefox, Playwright and CI runs use.</p>
+<p>In Chrome, the Glint extension does the same with no tag and no setting: turn a site on in its popup and it adds the script to that site's pages, sends their events through the extension, and links their API calls to the page, also on other origins. Glint keeps a copy in <code>~/.glint/extension</code> (Settings, Browser pages, Chrome extension, or <code>glint extension</code>): open <code>chrome://extensions</code>, turn on Developer mode, choose Load unpacked and pick that folder (press ⌘⇧G in the picker and paste the path, since <code>~/.glint</code> is hidden). After an update to Glint, press the reload arrow on Glint there. The tag is still what Safari, Firefox, Playwright and CI runs use.</p>
 <p>A wrapper around <code>fetch</code> or a logger that only passes its arguments on is skipped, so an event names the line that called it, and requests and logs keep the next five callers. Name a wrapper the SDK misses with <code>GLINT_ORIGIN_SKIP=ledgered,withRetry</code> (in the browser: <code>data-origin-skip</code> on the tag).</p>
 <p>A request to this machine that finds nothing listening (a script polling a server that is still starting) is recorded as a warning, not a failure.</p>
 <p class="aside">Frameworks catch exceptions to render an error page, so those are never uncaught. Glint hooks into WordPress, Laravel, Symfony, Django, Flask, FastAPI, Celery, RQ, Express and Next.js to report them anyway (see each one's page). For another framework, call <code>glint($e)</code> in its error handler.</p>
@@ -3770,6 +3771,7 @@ const SETUP_ROWS = [
   ["python", "glint() in Python"],
   ["node", "glint() in Node"],
   ["agents", "Coding agents know about Glint"],
+  ["extension", "Chrome extension ready to load"],
 ];
 /* The check runs every installer's status; if it hangs, say so after a while and offer to try again
    instead of "Checking…" forever. A late answer still replaces the message. */
@@ -4390,6 +4392,8 @@ document.addEventListener("click", ev => {
   if (act === "copy-text") { copy(b.dataset.text || ""); return toast("Copied"); }
   if (act === "setup-later") { const m = setupMissing(); store.set("setupNoteOff", { key: m ? [...m.parts, m.service ? "service" : "", m.fpm ? "fpm" : ""].join(",") : "", at: Date.now() }); return render(); }
   if (act === "report") return working(b, sendReport());
+  if (act === "ext-show") return working(b, showExtension().catch(err => toast(err.message)));
+  if (act === "ext-copy") { copy(S.ext?.path || $("ext-path").textContent); return toast("Path copied"); }
   if (act === "bug") return reportProblem();
   if (act === "setup-check") { S.setup = null; render(); return loadSetup().then(drawSetMac); }
   if (act === "sample") return working(b, sendSample());
@@ -4882,6 +4886,7 @@ async function showSettings(focus) {
   try { setInfo = await api("/v1/settings"); } catch (err) { $("setLoading").hidden = false; $("setLoading").textContent = `Settings are not available: ${err.message}`; $("setData").textContent = ""; body.removeAttribute("aria-busy"); return; }
   body.classList.remove("set-loading"); body.removeAttribute("aria-busy"); $("setLoading").hidden = true;
   drawSettings(); if (focus && !d.contains(document.activeElement)) d.querySelector("[data-key]:not(:disabled)")?.focus({ preventScroll: true });
+  drawExtension();
   drawSetMac(); if (!S.setup || S.setup.error) loadSetup().then(drawSetMac);
 }
 /* The parts that make Glint useful beyond this window; "Glint opens at login" is not one of them. */
@@ -4953,6 +4958,21 @@ async function saveSetting(el) {
   clearTimeout(setTimer); setTimer = setTimeout(() => { if (!saved.classList.contains("err")) saved.textContent = ""; }, 2500);
 }
 const i18nSaved = k => (setInfo.restart_keys.includes(k) ? "Saved · takes effect after a restart" : "Saved");
+/* The Chrome extension's copy for "Load unpacked" (~/.glint/extension): where it is, and whether it
+   is this release's. "Show the folder" makes or updates the copy first (glint extension). */
+S.ext = null;
+async function drawExtension() {
+  try { S.ext = await api("/v1/extension"); } catch { S.ext = null; }
+  const e = S.ext; if (!e) return;
+  $("ext-path").textContent = e.path;
+  $("ext-state").textContent = !e.installed ? "Show the folder copies it there first."
+    : e.current ? `Version ${e.installed}.` : `Version ${e.installed} there; Show the folder brings ${e.version}, then reload Glint in chrome://extensions.`;
+}
+async function showExtension() {
+  const r = await api("/v1/extension/reveal", { method: "POST" });
+  if (r.did && r.did !== "up to date") toast(`Chrome extension ${r.did} in ${r.path}`);
+  return drawExtension();
+}
 $("settings").addEventListener("change", ev => { const el = ev.target.closest("[data-key]"); if (el) saveSetting(el); });
 $("settings").addEventListener("click", ev => { if (!ev.target.closest('[data-act="ed-change"]')) return; const c = $("s-editor").closest(".sel"); c.hidden = !c.hidden; if (!c.hidden) $("s-editor").focus(); });
 /* ---------------- docs ---------------- */

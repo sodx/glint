@@ -23,6 +23,7 @@ mod docker;
 mod docker_live;
 mod eval;
 mod expect;
+mod extension;
 mod fragile;
 mod hook;
 mod install;
@@ -222,6 +223,15 @@ enum Command {
     /// Bring the SDK copies in ~/.glint/sdk up to this version (the app runs it after an update).
     #[command(hide = true)]
     SyncSdk,
+    /// Glint's Chrome extension: copy it to ~/.glint/extension, print the steps to load it and open the folder.
+    Extension {
+        /// Do not open the folder in Finder.
+        #[arg(long)]
+        no_open: bool,
+        /// Also print one machine-readable line, `GLINT_JSON:{path, version, did, …}`.
+        #[arg(long)]
+        json: bool,
+    },
     /// Set PHP and Python up again when an upgrade lost glint() (glintd runs it at start).
     #[command(hide = true)]
     Repair {
@@ -516,6 +526,37 @@ impl Setup {
     }
 }
 
+/// `glint extension`: the Chrome extension's copy in ~/.glint/extension, made or brought up to
+/// date, its path and the steps to load it; the folder opens unless `--no-open`.
+fn extension_cmd(no_open: bool, json: bool) -> Result<(), String> {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).ok_or("no HOME")?;
+    let synced = install::sync_extension(&home)?;
+    let dir = extension::dir(&home);
+    let version = extension::installed_version(&home).unwrap_or_default();
+    let did = match &synced {
+        extension::Synced::Created => "copied".to_owned(),
+        extension::Synced::Updated(v) => format!("updated from {v}"),
+        extension::Synced::Current(_) => "up to date".to_owned(),
+    };
+    let opened = !no_open && open_folder(&dir);
+    if json {
+        let v = serde_json::json!({ "path": dir, "version": version, "did": did, "id": extension::ID, "opened": opened, "steps": extension::STEPS });
+        println!("GLINT_JSON:{v}");
+        return Ok(());
+    }
+    println!("Glint's Chrome extension {version} ({did}):\n  {}\n\n{}", dir.display(), extension::STEPS);
+    if matches!(synced, extension::Synced::Updated(_)) {
+        println!("Already loaded? Press the reload arrow on Glint in chrome://extensions to use the new version.");
+    }
+    Ok(())
+}
+
+/// Shows a folder in the file manager; false when that is not possible.
+fn open_folder(dir: &std::path::Path) -> bool {
+    let opener = if cfg!(target_os = "macos") { "open" } else if cfg!(windows) { "explorer" } else { "xdg-open" };
+    std::process::Command::new(opener).arg(dir).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success() || cfg!(windows))
+}
+
 fn devices_cmd(url: &str, action: &str, port: u16) -> Result<(), String> {
     let agent = client::builder().timeout(std::time::Duration::from_secs(5)).build();
     let at = format!("{}/v1/devices", url.trim_end_matches('/'));
@@ -664,8 +705,16 @@ fn main() -> ExitCode {
         Command::Docker { live: Some(container), undo, path_map, dir, project, lang, .. } => docker_live_cmd(&cli.url, container, undo, path_map, dir, project, &lang),
         Command::Docker { run, devcontainer, ssh, lang, app_dir, dir, project, .. } => docker_cmd(&cli.url, run, devcontainer, ssh, lang, app_dir, dir, project),
         Command::Devices { action, port } => devices_cmd(&cli.url, &action, port),
+        Command::Extension { no_open, json } => extension_cmd(no_open, json),
         Command::SyncSdk => {
             let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+            // The Chrome extension's copy follows the app too, and is made on the first start.
+            match install::sync_extension(&home) {
+                Ok(extension::Synced::Created) => eprintln!("glint: Chrome extension copied to ~/.glint/extension"),
+                Ok(extension::Synced::Updated(v)) => eprintln!("glint: Chrome extension in ~/.glint/extension updated from {v}"),
+                Ok(extension::Synced::Current(_)) => {}
+                Err(e) => eprintln!("glint: could not copy the Chrome extension: {e}"),
+            }
             return match install::refresh_sdk(&home) {
                 Ok(done) if done.is_empty() => ExitCode::SUCCESS,
                 Ok(done) => {

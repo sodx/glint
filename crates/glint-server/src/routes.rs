@@ -91,6 +91,8 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/devices", get(devices_get).post(devices_post))
         .route("/v1/setup", get(crate::setup::status).post(crate::setup::install))
         .route("/v1/report", post(crate::setup::report))
+        .route("/v1/extension", get(crate::setup::extension_status))
+        .route("/v1/extension/reveal", post(crate::setup::extension_reveal))
         .route("/v1/data/prune", post(data_prune))
         .route("/v1/data/clear", post(data_clear))
         .route("/v1/source", get(crate::source::source))

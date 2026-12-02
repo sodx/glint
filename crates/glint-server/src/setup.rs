@@ -293,6 +293,49 @@ pub async fn report() -> Response {
     }
 }
 
+/// Glint's Chrome extension (ADR 0009): where its copy for Chrome's "Load unpacked" is, and whether
+/// it is this release's. Read only; `POST /v1/extension/reveal` makes the copy.
+pub async fn extension_status() -> Response {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let path = home.join(".glint/extension");
+    let have = std::fs::read_to_string(path.join("manifest.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v["version"].as_str().map(str::to_owned));
+    let version = env!("CARGO_PKG_VERSION");
+    Json(json!({
+        "path": path.display().to_string(),
+        "installed": have,
+        "version": version,
+        "current": have.as_deref() == Some(version),
+        "id": glint_core::config::GLINT_EXTENSION_ORIGIN.trim_start_matches("chrome-extension://"),
+    }))
+    .into_response()
+}
+
+/// "Show the folder": `glint extension` copies the extension to ~/.glint/extension when it is
+/// missing or older, then the folder is shown in Finder.
+pub async fn extension_reveal() -> Response {
+    let ran = {
+        let _turn = SHELLS.lock().await;
+        run("extension --no-open", Duration::from_secs(30)).await
+    };
+    match ran {
+        Ok((v, _)) => {
+            let path = v.get("path").and_then(Value::as_str).map(PathBuf::from).filter(|p| p.join("manifest.json").is_file());
+            match path {
+                Some(p) => {
+                    let shown = p.clone();
+                    let _ = tokio::task::spawn_blocking(move || crate::report::reveal(&shown)).await;
+                    Json(v).into_response()
+                }
+                None => crate::routes::error(StatusCode::INTERNAL_SERVER_ERROR, format!("glint extension gave no folder: {v}")),
+            }
+        }
+        Err(e) => crate::routes::error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;

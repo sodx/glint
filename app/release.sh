@@ -160,8 +160,10 @@ sed -i '' -E "s#^export const VERSION = \"$v\"#export const VERSION = \"$version
 sed -i '' -E "s#^__version__ = \"$v\"#__version__ = \"$version\"#" sdks/python/glint/__init__.py
 sed -i '' -E "1,5 s#\"version\": \"$v\"#\"version\": \"$version\"#" sdks/js/package.json sdks/browser/package.json
 sed -i '' -E "s#^version = \"$v\"#version = \"$version\"#" sdks/python/pyproject.toml
+# The Chrome extension's copy in ~/.glint/extension is replaced when its manifest names an older version.
+sed -i '' -E "1,5 s#\"version\": \"$v\"#\"version\": \"$version\"#" extension/manifest.json
 grep -q "^version = \"$version\"" Cargo.toml && grep -q "^version = \"$version\"" app/Cargo.toml \
-  && grep -q "\"version\": \"$version\"" app/tauri.conf.json || { echo "could not set the version" >&2; exit 1; }
+  && grep -q "\"version\": \"$version\"" app/tauri.conf.json && grep -q "\"version\": \"$version\"" extension/manifest.json || { echo "could not set the version" >&2; exit 1; }
 echo "version $version"
 
 # 2. Glint.app and the disk image.
